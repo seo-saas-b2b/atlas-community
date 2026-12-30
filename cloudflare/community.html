@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Atlas Community · Self-hosted team workspace</title>
+<meta name="description" content="Run a private workspace for pages, databases and AI agents. Import a Notion export, invite a team and control what each agent can read.">
+<meta property="og:title" content="Atlas Community · Self-hosted team workspace"><meta property="og:image" content="/atlas-card.png">
+<link rel="icon" href="/favicon.svg">
+<style>
+*{box-sizing:border-box} :root{color-scheme:light dark;--paper:#f9f9f7;--panel:white;--ink:#1b222a;--faint:#535e6c;--rule:#dfe3e3;--accent:#1554bd;--tint:#e7f1ff;--btn:#20252d;--btntext:white;--green:#16634e;--pale:#def5eb}
+@media(prefers-color-scheme:dark){:root{--paper:#17191d;--panel:#202329;--ink:#f2f4f7;--faint:#b5beca;--rule:#383d46;--accent:#9ec5ff;--tint:#20385c;--btn:#e6eeff;--btntext:#1b2330;--green:#a4e7d4;--pale:#1b4038}}
+body{margin:0 auto;width:min(1080px,90%);font:16px/1.58 system-ui,sans-serif;background:var(--paper);color:var(--ink)}header,footer,.row,.brand,nav{display:flex;align-items:center;gap:14px;flex-wrap:wrap}header,footer{justify-content:space-between;padding:24px 0}header{border-bottom:1px solid var(--rule)}.brand{font-size:21px;letter-spacing:-.7px;gap:9px}a{color:var(--accent);text-underline-offset:4px}header a,nav a{font-size:14px;color:var(--ink);text-decoration:none;font-weight:580}a:hover{text-decoration:underline}a:focus-visible{outline:3px solid var(--accent);outline-offset:5px}.hero{padding:80px 0;display:grid;grid-template-columns:1.04fr 1fr;gap:55px;align-items:center}h1{font-size:clamp(39px,5.1vw,65px);letter-spacing:-.057em;line-height:1.06;margin:20px 0}h2,h3{letter-spacing:-.038em;line-height:1.2}p,small,footer,summary{color:var(--faint)}p{max-width:57ch;margin:12px 0 22px}.hero p{font-size:18px}span,.label{font-size:13px;font-weight:580}b{font-weight:620}.eyebrow{display:inline-flex;color:var(--accent);background:var(--tint);padding:4px 11px;border-radius:20px}.primary{background:var(--btn);color:var(--btntext);padding:12px 18px;text-decoration:none;border-radius:9px;font-size:15px;font-weight:600}.panel{padding:25px;border:1px solid var(--rule);border-radius:16px;background:var(--panel);box-shadow:0 12px 36px #152b4610}.panel h2{margin:8px 0 18px;font-size:27px}.row{display:grid;grid-template-columns:1fr auto;gap:4px;border-top:1px solid var(--rule);padding:13px 0;font-size:14px}.row span{background:var(--tint);color:var(--accent);padding:2px 8px;border-radius:6px;font-size:12px}.row span.ready{color:var(--green);background:var(--pale)}.grant{padding:13px;border-radius:9px;margin-top:12px;background:var(--paper);font-size:14px}.grant small{display:block;font-size:13px}.features{display:grid;grid-template-columns:repeat(3,1fr);gap:35px;padding:22px 0;border-block:1px solid var(--rule)}.features p{font-size:15px}.install{padding:32px 0}pre{padding:18px 22px;border:1px solid var(--rule);background:var(--panel);border-radius:10px;font-size:16px}code{overflow-wrap:anywhere}footer{border-top:1px solid var(--rule);font-size:14px}details{font-size:14px}summary{cursor:pointer;padding:12px 0}
+@media(max-width:780px){.hero,.features{grid-template-columns:1fr;gap:18px}.hero{padding:36px 0}.features{gap:2px}.features h3{margin:9px 0}.panel{padding:18px}nav{gap:12px}.hero p{font-size:16px}.brand{font-size:18px}header{gap:8px; padding:16px 0}header a{font-size:13px}header img{width:26px;height:26px}.panel h2{font-size:22px}}
+</style></head>
+<body><header><strong class="brand"><img src="/favicon.svg" width="32" height="32" alt="">Atlas Community</strong><a href="/">Sign in →</a></header>
+<main><div class="hero"><section><span class="eyebrow">v%%VERSION%% · MIT license</span>
+<h1>One workspace.<br>Your own server.</h1>
+<p>Keep project notes, tasks and files together. Invite your team and give each AI agent access to the pages it needs.</p>
+<nav><a class="primary" download href="./atlas-community-v%%VERSION%%.zip">Download source ↓</a><a href="#install">Install locally</a></nav></section>
+<section class="panel" aria-label="Example project"><small>Example workspace / Studio</small><h2>Spring launch</h2>
+<div class="row"><b>Campaign brief</b><span class="ready">Approved</span></div>
+<div class="row"><b>Review landing page</b><span>In progress</span></div>
+<div class="row"><b>Schedule newsletter</b><span>Planned</span></div>
+<div class="grant"><b>Copy review agent</b><small>Campaign brief only · Read access · 7 days</small></div></section></div>
+<section class="features">
+<div><h3>Bring your work</h3><p>Preview a Notion Markdown and CSV export, choose folders and verify the import. <a href="./studio.zip" download>Try the sample ZIP</a>.</p></div>
+<div><h3>Work with a team</h3><p>Invite editors, commenters or viewers using single-use codes. Each person has a separate password and can enable an authenticator app.</p></div>
+<div><h3>Connect an agent</h3><p>Use MCP or REST with an expiring token. Start with one page and revoke access when the work is done.</p></div>
+</section>
+<section class="install" id="install"><h2>Run Atlas locally</h2>
+<p>Extract the source ZIP. Open its folder in a terminal with Node.js 24.15 or a newer 24.x release and npm installed.</p>
+<pre><code>npm ci
+npm start</code></pre>
+<p>Open <code>http://127.0.0.1:8787</code> and choose your local <code>.atlas/server/activation.txt</code>. Set a password and enable two-step verification under Settings → Security.</p>
+<p>The README covers Cloudflare, Docker and the experimental Vercel adapter. Review the security guide and test a restore before adding client data.</p>
+<details><summary>Verify the source archive with SHA-256</summary><code>%%DIGEST%%</code></details></section></main>
+<footer>Atlas Community · Stefan Delaunay<nav><a href="./security.txt">Security review</a><a href="./license.txt">MIT license</a></nav></footer>
+</body></html>

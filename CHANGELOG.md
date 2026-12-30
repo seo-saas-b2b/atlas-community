@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.3.0
+
+Atlas now supports individual accounts for private team workspaces.
+
+- Grant viewer, commenter or editor access with a one-use invitation that expires after 24 hours. Owners deliver codes privately. Changing access revokes the member's sessions.
+- Enable an authenticator app for an owner or a member. Setup uses a local QR code or a manual key. Codes expire and cannot be replayed.
+- Keep accounts, roles and enabled authenticators in verified SQLite backups. Restores exclude sessions, pending invitations and incomplete enrollments.
+- Build a Cloudflare Pages ZIP with a dedicated D1 binding. Public release downloads are optional and separate from the private workspace.
+- Test both account types on desktop and mobile, including sign-in, recovery and offboarding.
+
+Existing installations retain their owner and content. Back up the database and installation key before upgrading. Atlas creates the extra tables as needed. Review teamspace and direct page grants before inviting anyone.
+
 ## 0.2.0
 
 This release adds owner account controls and a verified restore path for Node and SQLite.

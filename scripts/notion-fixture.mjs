@@ -90,6 +90,10 @@ This fictional note is intentionally outside the Studio folder. Use it to check 
 ];
 
 export function exampleArchive() {
+  return archiveEntries(files);
+}
+
+export function archiveEntries(files) {
   // Fixed DOS date and no metadata keep the archive free of usernames,
   // machine paths and timestamps from the host running the example.
   const local = [],

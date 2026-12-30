@@ -1,8 +1,8 @@
 {
   "name": "atlas-community-workspace",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
-  "description": "A self-hosted workspace for people and agents, built for Cloudflare Workers and D1.",
+  "description": "A self-hosted team workspace for pages, databases and scoped AI agents.",
   "license": "MIT",
   "type": "module",
   "engines": {
@@ -26,7 +26,8 @@
     "backup": "node scripts/backup.mjs create",
     "backup:verify": "node scripts/backup.mjs verify",
     "restore": "node scripts/backup.mjs restore",
-    "test:browser": "npm run build && node scripts/browser-smoke.mjs"
+    "test:browser": "npm run build && node scripts/browser-smoke.mjs && node scripts/member-browser.mjs",
+    "pages:prepare": "npm run build && node scripts/pages.mjs"
   },
   "devDependencies": {
     "@libsql/client": "0.18.0",
@@ -34,6 +35,7 @@
     "jsdom": "31.3.0",
     "miniflare": "5.20261217.1",
     "playwright-core": "1.66.1",
+    "qrcode": "1.5.4",
     "sharp": "0.35.5",
     "wrangler": "4.177.0"
   }

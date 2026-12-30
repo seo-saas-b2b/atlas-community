@@ -6,7 +6,7 @@
 
 [Notion import](docs/notion.md) · [Install](#choose-an-installation) · [Releases](docs/releases.md) · [Agent quickstart](docs/agents.md) · [Architecture](docs/architecture.md) · [Account recovery](docs/account.md) · [Backups](docs/backup.md) · [Security](SECURITY.md)
 
-**0.2.0 · MIT · Single owner · English by default**
+**0.3.0 · MIT · Private team workspaces · English by default**
 
 A client brief sits next to internal pricing. An assistant needs the brief to produce a summary. In Atlas, issue a seven-day read token for that one page, check the response and revoke it after delivery. A database token also includes its records. Other pages stay outside that token’s scope.
 
@@ -20,6 +20,7 @@ I built Atlas to use this workflow in agency work. This edition starts with a bl
 | --- | --- | --- |
 | Try Atlas on my computer | [Quick start](#quick-start) | Local SQLite file |
 | Run a private instance on Cloudflare | [Workers setup](docs/deploy.md) | One dedicated D1 database |
+| Upload a ZIP through the Cloudflare dashboard | [Pages setup](docs/pages.md) | One dedicated D1 database |
 | Deploy on Vercel | [Vercel setup](docs/vercel.md) | Remote Turso libSQL database |
 | Use my own server | [Node.js or Docker Compose](docs/self-host.md) | SQLite on a persistent volume |
 
@@ -36,10 +37,14 @@ npm start
 
 1. Open [http://127.0.0.1:8787](http://127.0.0.1:8787). Use this exact address.
 2. On the first visit, choose `.atlas/server/activation.txt` in the setup form or paste its contents. Set a unique password of at least 12 characters. In a macOS file picker, press **Command + Shift + .** to show hidden files.
-3. In the account menu, open **Settings → Security**. [Create a single-use recovery code](docs/account.md) and store it separately from your password.
+3. Open **Settings → Security → Authenticator app**. [Enable two-step verification](docs/account.md) and save your recovery code somewhere safe.
 4. On **Home**, start typing, create a database, choose **Import from Notion** or connect an agent.
 
 Stop with Ctrl+C. Run `npm run serve` again to reopen the same installation. Stop the server to [create and verify a backup](docs/backup.md). Keep a separate protected copy of `.atlas/server/atlas.key`. Keep the entire `.atlas/` directory private. Developers can run `npm run dev` for a separate Cloudflare simulator using `.atlas/local/`. Stop one server before switching to the other.
+
+## Invite a teammate
+
+In **Settings → Members**, create a private invitation code for a viewer, commenter or editor. Deliver it directly to the intended person. Codes expire in 24 hours. Atlas sends no email. The recipient chooses **Member → Use an invitation code** at sign-in. Each account can enable two-step verification. Review [member access and recovery](docs/account.md) before sharing.
 
 ## Try a migration without sharing real data
 
@@ -48,6 +53,8 @@ Run `npm run example` in another terminal. In Atlas, choose **Import from Notion
 For your own data, [follow the migration guide](docs/notion.md). Use a Markdown & CSV export for files or connect a trusted MCP client to Notion and Atlas. Both methods create a separate private workspace. Check the preview and verify the result before retiring your source.
 
 ## Deploy on Cloudflare
+
+For a dashboard upload, see the [Pages setup guide](docs/pages.md). To use Workers directly, follow the steps below.
 
 After `npm ci`, choose an unused Worker name and create an empty D1 database. Replace the sample names, subdomain and UUID in these commands.
 
@@ -78,7 +85,7 @@ Set a dedicated HTTPS origin and run `ATLAS_ORIGIN=https://atlas.example.com doc
 | Track delivery | Tables, boards, lists, calendars, galleries, templates, formulas, grouping, CSV and bulk changes |
 | Find and recover work | Search, favorites, recent items, teamspace organization, page and record history |
 | Connect an agent | 12 operations over MCP and REST, OpenAPI, expiring read scopes, revocation and version checks |
-| Protect access | Password changes, browser session controls, single-use recovery codes and verified backups for Node and SQLite |
+| Protect access | Individual accounts, optional authenticator MFA, session revocation, owner recovery and verified backups for Node and SQLite |
 | Work across devices | Responsive editor, light and dark themes, English by default, French and Spanish in settings |
 
 Gemini assistance and Unsplash search are optional. Review [data flows](docs/architecture.md) before enabling them.
@@ -93,14 +100,14 @@ npm run check
 
 This builds the Worker, tests the editor and API, starts a disposable D1 installation, activates a fictional owner, saves and reloads content, checks agent boundaries and restores a copy of the test database. It also checks the source tree for common packaging mistakes. No cloud credentials are used.
 
-For the optional browser test, install Chromium with `node_modules/.bin/playwright-core install chromium --only-shell`, then run `npm run test:browser`. Or set `ATLAS_CHROMIUM` to an existing Chromium executable. This starts an isolated local server, imports fictional data, revokes a mobile session and recovers the account.
+For the optional browser test, install Chromium with `node_modules/.bin/playwright-core install chromium --only-shell`, then run `npm run test:browser`. Or set `ATLAS_CHROMIUM` to an existing Chromium executable. This starts an isolated local server, imports fictional data, checks invitations, changes roles, revokes a mobile session, tests both authenticators and recovers the owner account.
 
 ## Scope of this release
 
-- One owner per installation. Teamspaces organize content. Member invitations, public links and public sign-up are disabled.
+- One owner per installation and individual member accounts. Anonymous page links and public sign-up are disabled.
 - A token for one page or database is read-only. Write access applies to an entire eligible workspace and requires an explicit choice.
 - This is an early self-hosted release. It has no password reset by email, live multiplayer editing, automatic Notion synchronization or built-in scheduled backup.
-- The Cloudflare and Node paths have local integration tests. Hosted Vercel and Turso, live Cloudflare deployment and a Docker image start still need operator validation.
+- Test your own hosted deployment, proxy and database recovery before using critical data. Vercel and Turso remain experimental.
 - Start with non-sensitive data. Read the [security review](docs/security-review.md) and [operating policy](SECURITY.md) before introducing client work.
 
 ## Maintain one release line

@@ -14,8 +14,8 @@ Proposed work for future releases.
 - Show a preview and require explicit confirmation for bulk agent changes.
 - Add a local activity log with per-token attribution and a configurable retention period.
 
-## Can I open this to a team?
+## How can larger teams manage access?
 
-- Map every authenticated person to a unique principal and test membership changes across pages, files, search and history.
-- Verify offboarding and permission revocation before enabling invitations.
-- Evaluate alternate storage adapters and deployment targets after the backup format stabilizes.
+- Add optional organization-wide MFA enforcement and additional recovery methods.
+- Provide an effective-permissions report that combines direct, teamspace and inherited grants.
+- Offer an opt-in email delivery service and verify mailbox ownership before accepting email-based invitations.
