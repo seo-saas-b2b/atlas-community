@@ -5,11 +5,6 @@ window.AtlasI18n.register({
     "Could not log out. Please try again.",
     "No se pudo cerrar la sesión. Inténtalo de nuevo.",
   ],
-  "Les invitations et les liens publics sont désactivés sur cette instance privée.":
-    [
-      "Invitations and public links are disabled on this private instance.",
-      "Las invitaciones y los enlaces públicos están desactivados en esta instancia privada.",
-    ],
   "Les accès directs seront conservés.": [
     "Direct access will be preserved.",
     "Se conservarán los permisos directos.",

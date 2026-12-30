@@ -1,10 +1,5 @@
 window.AtlasI18n.register({
   "Ex. Marketing": ["e.g. Marketing", "Ej. Marketing"],
-  "Cette instance Atlas est réservée à son propriétaire. Les liens internes nécessitent une connexion.":
-    [
-      "Only the owner can use this Atlas instance. Internal links require sign-in.",
-      "Solo el propietario puede usar esta instancia de Atlas. Los enlaces internos requieren iniciar sesión.",
-    ],
   "Gère l’espace et ses accès.": [
     "Manages the workspace and its permissions.",
     "Gestiona el espacio y los permisos.",

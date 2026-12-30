@@ -9,6 +9,7 @@ import { chromium } from "playwright-core";
 import { atlasServer, serverConfig } from "./serve.mjs";
 import { exampleArchive } from "./notion-fixture.mjs";
 
+import { authenticator } from "./browser-authenticator.mjs";
 const dataDir = mkdtempSync(join(tmpdir(), "atlas-browser-"));
 const config = serverConfig({
   ATLAS_PORT: String(randomInt(19000, 45000)),
@@ -162,10 +163,31 @@ try {
     await phone.fill("textarea#title", "Temporary draft");
   }
   await verifySignedOut(phone);
-  step("Download a single-use code and recover on mobile");
-  await action(desktop, "recovery");
+  step("Enable an authenticator and verify the locally generated QR");
+  await action(desktop, "mfa");
   await desktop.fill("#security-current", initial);
   await submit(desktop);
+  await desktop.waitForSelector("#security-qr");
+  const secret = (await desktop.textContent("#security-key")).trim();
+  secrets.push(secret);
+  assert.ok(/^[A-Z2-7]{32}$/.test(secret));
+  assert.ok(
+    await desktop.locator("#security-qr").evaluate((canvas) => {
+      const rgba = canvas
+        .getContext("2d")
+        .getImageData(0, 0, canvas.width, canvas.height).data;
+      return (
+        canvas.width > 150 &&
+        canvas.width === canvas.height &&
+        rgba.includes(0) &&
+        rgba.includes(255)
+      );
+    }),
+  );
+  const stepIndex = Math.floor(Date.now() / 30000);
+  await desktop.fill("#security-otp", authenticator(secret, stepIndex));
+  await submit(desktop);
+  step("Save a recovery code and verify the second factor on a phone");
   const code = await desktop.inputValue("#security-code");
   secrets.push(code);
   assert.ok(/^[0-9a-f]{64}$/.test(code));
@@ -179,6 +201,18 @@ try {
   const buffer = readFileSync(await file.path());
   assert.ok(buffer.toString().trim() === code);
   await action(desktop, "done");
+  await phone.fill("#password", initial);
+  await phone.click("#submit");
+  await phone.waitForSelector("#otp:enabled");
+  await phone.fill("#otp", authenticator(secret, stepIndex + 1));
+  await phone.click("#submit");
+  await phone.waitForSelector("#body.notion-editor");
+  await settings(phone);
+  await action(phone, "all");
+  await action(phone, "confirm");
+  await phone.waitForSelector("#toggle:enabled");
+  await verifySignedOut(desktop);
+  step("Use emergency recovery, then log in without the old authenticator");
   await phone.click("#toggle");
   await phone.setInputFiles("#file", {
     name: file.suggestedFilename(),

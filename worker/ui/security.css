@@ -189,3 +189,31 @@
     flex-grow: 1;
   }
 }
+
+#atlas-security #security-qr {
+  display: block;
+  width: min(204px, 100%);
+  height: auto;
+  margin: 10px auto 14px;
+  image-rendering: pixelated;
+  border-radius: 8px;
+}
+#atlas-security summary {
+  color: var(--muted);
+  cursor: pointer;
+}
+#atlas-security #security-key {
+  display: block;
+  padding: 10px;
+  user-select: all;
+  word-break: break-all;
+  border-radius: 6px;
+  background: var(--surface);
+  margin: 8px 0;
+}
+#atlas-security #security-otp {
+  font:
+    600 19px/1.5 ui-monospace,
+    monospace;
+  letter-spacing: 0.25em;
+}

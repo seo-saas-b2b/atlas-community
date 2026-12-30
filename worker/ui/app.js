@@ -18,8 +18,8 @@ const $ = (s) => document.querySelector(s),
     ),
   id = () => crypto.randomUUID();
 const params = new URLSearchParams(location.hash.slice(1));
-const communityVersion = document.documentElement.dataset.version || "0.2.0";
-const shared = false; // Public views are disabled in this single-owner build.
+const communityVersion = document.documentElement.dataset.version || "0.3.0";
+const shared = false; // Public views are disabled on private installations.
 let me,
   w,
   p,
@@ -452,7 +452,22 @@ function settings(from = "") {
                 "",
                 "nest",
               )
-            : "") +
+            : me.user.isMember
+              ? btn(
+                  "member-password",
+                  "li:key-round",
+                  window.AtlasMembers.t("password"),
+                  "",
+                  "nest",
+                ) +
+                btn(
+                  "member-mfa",
+                  "li:shield-check",
+                  window.AtlasMembers.t("mfa"),
+                  "",
+                  "nest",
+                )
+              : "") +
           btn("members", "team", tr("Membres"), "", "nest") +
           btn("team-hub", "layers", tr("Espaces d’équipe"), "", "nest") +
           btn("prefs", "bolt", tr("Réglages de Calm"), "", "nest") +
@@ -791,13 +806,20 @@ async function start() {
   me = await api("me");
   setupLanguage(me.user ? me.language : i18n.lang);
   if (!me.user) return location.replace("/");
+  if (me.user.isMember && !me.workspaces.length) {
+    history.replaceState(null, "", location.pathname);
+    document.title = window.AtlasMembers.t("noAccess") + " · Atlas";
+    root.innerHTML = `<section class="auth">${landscape()}<div class="signin">
+      <h1>${esc(window.AtlasMembers.t("noAccess"))}</h1>
+      <p>${esc(window.AtlasMembers.t("checkAccess"))}</p>
+      ${btn("reload", "refresh", window.AtlasMembers.t("refresh"), "", "blue")}
+      ${logoutButton()}
+    </div></section>`;
+    return;
+  }
   if (params.has("join") || params.has("public")) {
     history.replaceState(null, "", location.pathname);
-    throw Error(
-      tr(
-        "Les invitations et les liens publics sont désactivés sur cette instance privée.",
-      ),
-    );
+    throw Error(window.AtlasMembers.t("disabledLink"));
   }
   if (
     params.has("page") &&
@@ -1978,6 +2000,26 @@ async function action(a, v, anchor = document.activeElement) {
       return;
     case "unsplash-settings":
       return photoSettings();
+    case "invite-member":
+    case "member-mfa":
+    case "member-password": {
+      const member = a !== "invite-member";
+      if (
+        shared ||
+        (member ? !me.user.isMember : w.role !== "owner") ||
+        !(await flush())
+      )
+        return;
+      return window.AtlasMembers.open({
+        workspace: w,
+        member,
+        factor: a === "member-mfa",
+        icon: ico,
+        esc,
+        onSignOut: exitWorkspace,
+        onClose: () => modal.close(),
+      });
+    }
     case "security":
       if (shared || w.role !== "owner" || !(await flush())) return;
       return window.AtlasSecurity.open({
@@ -2352,16 +2394,21 @@ async function action(a, v, anchor = document.activeElement) {
           (w.role === "owner"
             ? btn("agents", "layers", tr("Agents et applications"))
             : "") +
-          btn("space", "plus", tr("Créer un espace")) +
+          (me.user.isMember
+            ? ""
+            : btn("space", "plus", tr("Créer un espace"))) +
           (!canAdmin()
             ? ""
             : btn("rename", "pen", tr("Renommer cet espace")) +
               btn("wicons", "layers", tr("Changer l’icône"))) +
           btn("export", "download", tr("Exporter cet espace")) +
-          `<label class="act">${tr("Importer un espace JSON")}<input type="file" id="import" accept=".json" hidden></label>` +
+          (me.user.isMember
+            ? ""
+            : `<label class="act">${tr("Importer un espace JSON")}<input type="file" id="import" accept=".json" hidden></label>`) +
           logoutButton(),
       );
-      $("#import").onchange = (e) => importData(e.target.files[0]);
+      if ($("#import"))
+        $("#import").onchange = (e) => importData(e.target.files[0]);
       break;
     case "load":
       await load(v);
@@ -2549,7 +2596,9 @@ modal.addEventListener("keydown", (e) => {
 document.addEventListener("keydown", (e) => {
   if (
     e.defaultPrevented ||
-    e.target.closest?.(".ah-dialog, #atlas-import, #atlas-security")
+    e.target.closest?.(
+      ".ah-dialog, #atlas-import, #atlas-security, #atlas-members",
+    )
   )
     return;
   if (

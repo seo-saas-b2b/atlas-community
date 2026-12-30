@@ -1,3 +1,5 @@
+import { buildSync } from "esbuild";
+import { fileURLToPath } from "node:url";
 import { readFileSync } from "node:fs";
 const read = (file) =>
   readFileSync(new URL("../worker/ui/" + file, import.meta.url), "utf8");
@@ -5,6 +7,30 @@ const concatenate = (parts) =>
   parts
     .map((p) => (p.endsWith(".js") || p.endsWith(".css") ? read(p) : p))
     .join("\n");
+// Render authenticator QR codes entirely on the device. Never pass a setup
+// URI to a third-party image service or create a network URL for it.
+let qr;
+function localQRCode() {
+  const base = new URL("../", import.meta.url);
+  const notice = ["qrcode/license", "dijkstrajs/LICENSE.md"]
+    .map((file) => readFileSync(new URL("node_modules/" + file, base), "utf8"))
+    .join("\n");
+  qr ??= buildSync({
+    stdin: {
+      contents:
+        'import qr from "qrcode"; window.AtlasQR = (canvas, uri) => qr.toCanvas(canvas,uri,{margin:4,scale:6,errorCorrectionLevel:"M"});',
+      resolveDir: fileURLToPath(base),
+    },
+    banner: { js: "/*!" + notice + "*/" },
+    bundle: true,
+    write: false,
+    platform: "browser",
+    format: "iife",
+    minify: true,
+    target: "es2022",
+  }).outputFiles[0].text;
+  return qr;
+}
 export function frontend() {
   return {
     "/index.html": read("index.html"),
@@ -25,6 +51,7 @@ export function frontend() {
       "teamspaces.css",
       "import-wizard.css",
       "security.css",
+      "members.css",
     ]),
     "/db.css": concatenate([
       "db.css",
@@ -98,7 +125,9 @@ export function frontend() {
       "notion-archive.js",
       "import-coordinator.js",
       "import-wizard.js",
+      localQRCode(),
       "security.js",
+      "members.js",
       "editor.js",
       "picker.js",
       "record.js",

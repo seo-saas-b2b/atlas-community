@@ -1,0 +1,192 @@
+#atlas-members {
+  width: min(94vw, 454px);
+  max-width: 100vw;
+  max-height: min(90dvh, 800px);
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  padding: 0;
+  font-size: 14px;
+  line-height: 1.45;
+}
+#atlas-members[open] {
+  display: flex;
+  flex-direction: column;
+}
+#atlas-members .am-head,
+#atlas-members .am-actions,
+#atlas-members li,
+#atlas-members button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+#atlas-members .am-head {
+  justify-content: space-between;
+}
+#atlas-members > .am-head {
+  border-bottom: 1px solid var(--line);
+  padding: 8px;
+  flex-shrink: 0;
+}
+#atlas-members .am-body {
+  padding: 16px 20px 20px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+#atlas-members .am-actions {
+  margin-top: 16px;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+#atlas-members h2,
+#atlas-members h3,
+#atlas-members strong {
+  font-weight: 600;
+  margin: 0;
+  font-size: inherit;
+}
+#atlas-members h2 {
+  font-size: 16px;
+  outline: none;
+}
+#atlas-members p {
+  margin: 8px 0 16px;
+}
+#atlas-members label {
+  display: block;
+  margin: 14px 0 5px;
+  font-weight: 500;
+}
+#atlas-members small {
+  color: var(--muted);
+  display: block;
+  margin-top: 3px;
+  font-size: 13px;
+}
+#atlas-members button,
+#atlas-members input,
+#atlas-members select {
+  min-height: 38px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 7px 10px;
+}
+#atlas-members button {
+  justify-content: center;
+  font-weight: 500;
+  line-height: 1.35;
+}
+#atlas-members button:enabled:hover {
+  background: var(--hover);
+}
+#atlas-members button.am-mini {
+  border-color: transparent;
+  width: 38px;
+  padding: 0;
+  color: var(--muted);
+  flex-shrink: 0;
+}
+#atlas-members button[data-member="back"] svg {
+  transform: rotate(180deg);
+}
+#atlas-members button.am-primary {
+  border-color: transparent;
+  background: var(--accent);
+  color: var(--bg);
+}
+#atlas-members button.am-primary:enabled:hover {
+  background: color-mix(in srgb, var(--accent) 87%, var(--ink));
+}
+#atlas-members form > button,
+#atlas-members input,
+#atlas-members select {
+  width: 100%;
+}
+#atlas-members input,
+#atlas-members select {
+  display: block;
+  font-size: 16px;
+}
+#member-code {
+  font-family: ui-monospace, monospace;
+}
+#atlas-members section {
+  border-top: 1px solid var(--line);
+  margin-top: 16px;
+  padding-top: 10px;
+}
+#atlas-members ul {
+  list-style: none;
+  padding: 0;
+  margin: 6px 0 0;
+}
+#atlas-members li {
+  padding: 9px 0;
+  justify-content: space-between;
+}
+#atlas-members li + li {
+  border-top: 1px solid var(--line);
+}
+#atlas-members li div {
+  min-width: 0;
+}
+#atlas-members li button {
+  flex-shrink: 0;
+}
+#atlas-members .am-status:not(:empty) {
+  padding: 12px 20px;
+  border-top: 1px solid var(--line);
+  flex-shrink: 0;
+  color: var(--accent);
+}
+#atlas-members .am-status[role="alert"]:not(:empty),
+#atlas-members [data-member="revoke"] {
+  color: var(--danger);
+}
+@media (max-width: 560px) {
+  #atlas-members {
+    position: fixed;
+    inset: auto 0 0;
+    margin: 0;
+    width: 100vw;
+    border-radius: 18px 18px 0 0;
+    padding-bottom: env(safe-area-inset-bottom);
+    border-bottom: 0;
+  }
+  #atlas-members button {
+    min-height: 44px;
+  }
+  #atlas-members .am-actions button {
+    flex-grow: 1;
+  }
+}
+#atlas-members #member-qr {
+  display: block;
+  width: min(204px, 100%);
+  height: auto;
+  margin: 10px auto 14px;
+  image-rendering: pixelated;
+  border-radius: 8px;
+}
+#atlas-members summary {
+  color: var(--muted);
+  cursor: pointer;
+}
+#atlas-members #member-secret {
+  display: block;
+  padding: 10px;
+  user-select: all;
+  word-break: break-all;
+  border-radius: 6px;
+  background: var(--surface);
+  margin: 8px 0;
+}
+#atlas-members #member-otp {
+  font:
+    600 19px/1.5 ui-monospace,
+    monospace;
+  letter-spacing: 0.25em;
+}
+#atlas-members .am-danger {
+  color: var(--danger);
+}

@@ -3,6 +3,73 @@
 (() => {
   "use strict";
   const messages = {
+    mfa: [
+      "Authenticator app",
+      "Application d’authentification",
+      "Aplicación de autenticación",
+    ],
+    active: ["Enabled", "Activée", "Activada"],
+    setup: [
+      "Set up authenticator",
+      "Configurer l’application",
+      "Configurar la aplicación",
+    ],
+    disable: [
+      "Turn off two-step verification",
+      "Désactiver la double authentification",
+      "Desactivar la verificación en dos pasos",
+    ],
+    mfaIntro: [
+      "Verify your password to get a private setup key. Then scan it with an authenticator app.",
+      "Confirmez votre mot de passe pour obtenir une clé privée à scanner avec votre application.",
+      "Confirma tu contraseña para obtener una clave privada y escanéala con la aplicación.",
+    ],
+    scan: [
+      "Scan with your authenticator app or enter the setup key manually. This key expires in ten minutes. Keep it private.",
+      "Scannez ce code ou saisissez la clé manuellement. Cette clé expire dans dix minutes. Gardez-la secrète.",
+      "Escanea el código o introduce la clave manualmente. La clave caduca en diez minutos. Mantenla en secreto.",
+    ],
+    setupKey: [
+      "Show manual setup key",
+      "Afficher la clé de configuration",
+      "Mostrar clave de configuración",
+    ],
+    enable: ["Verify and enable", "Vérifier et activer", "Verificar y activar"],
+    otp: [
+      "Six-digit app code",
+      "Code à six chiffres",
+      "Código de seis dígitos",
+    ],
+    activated: [
+      "Two-step verification is on. Save your new recovery code. It replaces any previous code.",
+      "La double authentification est activée. Enregistrez votre nouveau code de récupération. Il remplace l’ancien.",
+      "Verificación en dos pasos activada. Guarda el nuevo código de recuperación. Sustituye al anterior.",
+    ],
+    deactivated: [
+      "Two-step verification is off.",
+      "Double authentification désactivée.",
+      "Verificación en dos pasos desactivada.",
+    ],
+    disableWarning: [
+      "Your password alone will allow sign-in. Other owner sessions will end.",
+      "Votre mot de passe suffira pour vous connecter. Les autres sessions du propriétaire seront fermées.",
+      "Bastará la contraseña para iniciar sesión. Se cerrarán las otras sesiones del propietario.",
+    ],
+    enableWarning: [
+      "Enabling ends other owner sessions and replaces your recovery code.",
+      "L’activation ferme vos autres sessions et remplace votre code de récupération.",
+      "La activación cierra tus otras sesiones y sustituye tu código de recuperación.",
+    ],
+    checkOtp: [
+      "Check your password and use a fresh six-digit code. Each code works once.",
+      "Vérifiez votre mot de passe et utilisez un nouveau code à six chiffres. Chaque code est à usage unique.",
+      "Revisa la contraseña y usa un nuevo código de seis dígitos. Cada código funciona una vez.",
+    ],
+    restart: [
+      "Return to Security and refresh before trying again.",
+      "Retournez dans Sécurité et actualisez avant de réessayer.",
+      "Vuelve a Seguridad y actualiza antes de reintentar.",
+    ],
     title: ["Security", "Sécurité", "Seguridad"],
     back: ["Back", "Retour", "Volver"],
     close: ["Close", "Fermer", "Cerrar"],
@@ -252,7 +319,9 @@
       status();
       title.focus({ preventScroll: true });
     }
+    let setupPassword;
     function dispose() {
+      setupPassword = undefined;
       if (closed) return;
       closed = true;
       reset();
@@ -264,6 +333,7 @@
     function leave(exit = false) {
       if (busy || closed) return;
       if (screen === "save" && !confirm(t("leave"))) return;
+      setupPassword = undefined;
       if (!exit && screen !== "home") return home();
       dispose();
       if (exit) onClose();
@@ -307,11 +377,15 @@
           if (!summary)
             body.innerHTML = button("refresh", "refresh", "", "refresh");
           status(
-            e.status === 401
-              ? "credentials"
-              : e.status === 429
-                ? "limit"
-                : "error",
+            e.status === 409
+              ? "restart"
+              : e.status === 401
+                ? $("#security-otp")
+                  ? "checkOtp"
+                  : "credentials"
+                : e.status === 429
+                  ? "limit"
+                  : "error",
             true,
           );
         }
@@ -348,6 +422,7 @@
         "title",
         `
         ${option("password", "lock")}
+        ${option("mfa", "li:shield-check", summary.mfaEnabled ? t("active") : t("inactive"))}
         ${option("recovery", "li:key-round", summary.recoveryExpires ? expires(summary.recoveryExpires) : t("inactive"))}
         <section>
           <div class="as-heading"><h3>${esc(t("sessions"))} <span>${sessions.length}</span></h3>${mini("refresh", "refresh")}</div>
@@ -356,6 +431,49 @@
           <small>${esc(t("agents"))}</small>
         </section>`,
       );
+    }
+    const otpField = () =>
+      `<label for="security-otp">${esc(t("otp"))}</label><input id="security-otp" autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required>`;
+    function factorForm() {
+      const enabled = summary.mfaEnabled,
+        label = enabled ? "disable" : "setup";
+      frame(
+        enabled ? "mfa-disable" : "mfa-start",
+        label,
+        `<form>
+        <p>${esc(t(enabled ? "disableWarning" : "mfaIntro"))}</p>
+        <label for="security-current">${esc(t("current"))}</label>
+        <input id="security-current" type="password" required autocomplete="current-password">
+        ${enabled ? otpField() : ""}
+        <div class="as-actions">${button("back", "cancel", "as-plain")}<button class="${enabled ? "as-danger" : "as-primary"}" type="submit">${esc(t(label))}</button></div></form>`,
+      );
+      $("#security-current").focus();
+    }
+    async function enroll(reply, password) {
+      if (
+        !/^[A-Z2-7]{32}$/.test(reply.secret) ||
+        !reply.uri?.startsWith("otpauth://totp/Atlas:")
+      )
+        throw Error();
+      setupPassword = password;
+      frame(
+        "mfa-enable",
+        "setup",
+        `<form>
+        <p>${esc(t("scan"))}</p>
+        <canvas id="security-qr" aria-hidden="true"></canvas>
+        <details><summary>${esc(t("setupKey"))}</summary><code id="security-key"></code></details>
+        ${otpField()}<small>${esc(t("enableWarning"))}</small>
+        <div class="as-actions">${button("back", "cancel", "as-plain")}<button type="submit" class="as-primary">${esc(t("enable"))}</button></div></form>`,
+      );
+      $("#security-key").textContent = reply.secret;
+      const canvas = $("#security-qr");
+      try {
+        await window.AtlasQR(canvas, reply.uri);
+      } catch {
+        canvas.remove();
+        if (!closed) $("details").open = true;
+      }
     }
     function form(id) {
       const changing = id === "password",
@@ -377,6 +495,7 @@
         <p>${esc(t(changing ? "passwordNote" : revoking ? "revokeNote" : "purpose"))}</p>
         ${!changing && !revoking && issued ? `<p>${esc(t("previous"))}</p>` : ""}
         ${field("current", "current")}
+        ${summary.mfaEnabled ? otpField() : ""}
         ${changing ? field("new", "next") + `<small id="security-length">${esc(t("length"))}</small>` + field("confirm", "again") : ""}
         <div class="as-actions">${button("back", "cancel", "as-plain")}<button class="${revoking ? "as-danger" : "as-primary"}" type="submit">${esc(t(label))}</button></div>
         ${!changing && !revoking && issued ? button("revoke", "revoke", "as-plain as-danger") : ""}
@@ -384,7 +503,7 @@
       );
       $("#security-current").focus();
     }
-    function displayCode(result) {
+    function displayCode(result, enabled = false) {
       if (
         typeof result.code !== "string" ||
         !/^[a-f0-9]{64}$/.test(result.code)
@@ -395,7 +514,7 @@
         "save",
         "save",
         `
-        <p>${esc(t("once"))}</p>
+        <p>${esc(t(enabled ? "activated" : "once"))}</p>
         <label for="security-code">${esc(expires(result.expires))}</label>
         <input id="security-code" type="password" autocomplete="off" readonly spellcheck="false">
         <div class="as-actions">${button("reveal", "reveal")}${button("copy", "copy", "", "copy")}${button("download", "download", "", "download")}</div>
@@ -427,6 +546,22 @@
         if (current.value === next.value) return invalid("duplicate", next);
       }
       perform(async () => {
+        const otp = $("#security-otp")?.value;
+        if ($("#security-otp")) $("#security-otp").value = "";
+        if (screen.startsWith("mfa-")) {
+          const password = current
+            ? await derive(current.value, summary.salt)
+            : setupPassword;
+          if (current) current.value = "";
+          const result = await post(screen, { password, otp });
+          if (screen === "mfa-start") return enroll(result, password);
+          setupPassword = undefined;
+          summary.mfaEnabled = screen === "mfa-enable";
+          summary.sessions = summary.sessions.filter((s) => s.current);
+          if (summary.mfaEnabled) return displayCode(result, true);
+          home();
+          return status("deactivated");
+        }
         const path =
           screen === "password"
             ? "password"
@@ -443,7 +578,7 @@
         ]);
         const reply = await post(
           path,
-          newPassword ? { password, newPassword } : { password },
+          newPassword ? { password, newPassword, otp } : { password, otp },
         );
         if (screen === "password") return signOut();
         if (screen === "revoke") {
@@ -465,6 +600,8 @@
           return leave();
         case "refresh":
           return perform(refresh);
+        case "mfa":
+          return factorForm();
         case "password":
         case "recovery":
         case "revoke":

@@ -49,7 +49,8 @@
       if (summaries.has(team.id)) return summaries.get(team.id);
       const members = list(team.members);
       const mine = userId && members.find((m) => m.userId === userId);
-      const manager = admin || mine?.role === "manager";
+      const manager =
+        admin || (mine?.role === "manager" && !userId?.startsWith("collab-"));
       const create = admin || (w.role === "editor" && manager);
       const roots = [
         ...new Set(list(w.teamPages?.[team.id]).filter((id) => byId.has(id))),

@@ -58,6 +58,10 @@
     .go { width: 100%; border-radius: 8px; font-weight: 600; background: var(--action); color: var(--label); margin: 5px 0 }
     .go:hover:not(:disabled) { opacity: .9 }
     .switch { display: block; margin: 6px auto 0 }
+    .modes {display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;margin:0 0 20px;border-radius:11px;background:color-mix(in srgb,var(--dim) 11%,var(--paper))}
+    .modes button {min-height:40px;border-radius:8px;color:var(--dim);font-size:.94rem}
+    .modes button[aria-pressed=true] {background:var(--paper);color:var(--text);box-shadow:0 1px 3px #0002}
+    #otp {font-variant-numeric:tabular-nums;letter-spacing:.24em;margin-bottom:6px}
     small { display: block; color: var(--dim); font-size: .875rem; margin-bottom: 14px }
     #password[aria-describedby] { margin-bottom: 6px }
     #status { color: var(--warning); font-size: .9375rem; margin: 0 0 10px }
@@ -88,7 +92,19 @@
     <h1 id="title">Sign in to Atlas</h1>
     <p id="intro">Enter your password to open your private workspace.</p>
     <noscript>Enable JavaScript to sign in to Atlas.</noscript>
+    <div class="modes" id="modes" role="group" aria-labelledby="title" hidden>
+      <button type="button" id="owner-login" aria-pressed="true">Owner</button>
+      <button type="button" id="member-login" aria-pressed="false">Member</button>
+    </div>
     <form method="post" action="/_atlas/login">
+      <div id="member-fields" hidden>
+        <label id="emailLabel" for="email">Email</label>
+        <input type="email" id="email" autocomplete="username" inputmode="email" maxlength="254" autocapitalize="off" spellcheck="false" disabled>
+        <div id="member-name" hidden>
+          <label id="nameLabel" for="display-name">Name</label>
+          <input type="text" id="display-name" autocomplete="name" maxlength="80" disabled>
+        </div>
+      </div>
       <div id="activation" hidden>
         <div class="code">
           <label for="code" id="codeLabel">Activation code</label>
@@ -104,9 +120,15 @@
         <label id="confirmLabel" for="confirm">Confirm password</label>
         <input type="password" id="confirm" autocomplete="new-password" disabled>
       </div>
+      <div id="authenticator" hidden>
+        <label id="otpLabel" for="otp">Authenticator code</label>
+        <input id="otp" type="text" autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" aria-describedby="otpHelp" disabled>
+        <small id="otpHelp">Use the current six-digit code from your authenticator app.</small>
+      </div>
       <p role="alert" id="status"></p>
       <button id="submit" class="go" type="submit" disabled>Sign in</button>
       <button id="toggle" type="button" class="link switch" disabled>Activate account</button>
+      <button type="button" class="link switch" id="member-join" hidden>Use an invitation code</button>
     </form>
   </main>
   <script>
@@ -115,7 +137,7 @@
       // Credentials are accepted only in the form. Discard misplaced activation parameters.
       const here = new URL(location.href);
       const fragment = new URLSearchParams(here.hash.slice(1));
-      const secretNames = ["code", "activation", "activate", "secret", "activation_code","recovery","recovery_code","password","token"];
+      const secretNames = ["code", "activation", "activate", "secret", "activation_code","recovery","recovery_code","password","token","otp","invite","invitation","invite_code","member_code"];
       let changed = false;
       for (const params of [here.searchParams, fragment]) {
         for (const key of secretNames) {
@@ -131,7 +153,23 @@
       const $ = id => document.getElementById(id);
       const form = document.querySelector("form");
       const lang = $("lang"), code = $("code"), password = $("password"), confirm = $("confirm");
+      const email = $("email"), displayName = $("display-name"), otp = $("otp");
       const strings = {
+        ownerTab: ["Owner", "Propriétaire", "Propietario"],
+        memberTab: ["Member", "Membre", "Miembro"],
+        memberIntro: ["Use the email and password for your Atlas account.", "Utilisez l’adresse e-mail et le mot de passe de votre compte Atlas.", "Usa el correo y la contraseña de tu cuenta de Atlas."],
+        claimTitle: ["Join a workspace", "Rejoindre un espace", "Unirse a un espacio"],
+        claimIntro: ["Enter the invited email and code. Choose a password or use your existing member password.", "Saisissez l’e-mail invité et le code reçu. Créez un mot de passe ou utilisez celui de votre compte membre.", "Introduce el correo de la invitación y el código. Crea una contraseña o usa la de tu cuenta de miembro."],
+        emailLabel: ["Email address", "Adresse e-mail", "Correo electrónico"],
+        nameLabel: ["Name", "Nom", "Nombre"],
+        invitation: ["Invitation code", "Code d’invitation", "Código de invitación"],
+        useInvitation: ["Use an invitation code", "Utiliser un code d’invitation", "Usar un código de invitación"],
+        join: ["Join workspace", "Rejoindre l’espace", "Unirse al espacio"],
+        invalidMember: ["Check your email and password.", "Vérifiez votre e-mail et votre mot de passe.", "Comprueba tu correo y contraseña."],
+        invalidInvite: ["Check the invited email, code and password. Ask the owner for a new code if yours has expired.", "Vérifiez l’e-mail invité, le code et le mot de passe. Demandez un nouveau code au propriétaire si nécessaire.", "Comprueba el correo de la invitación, el código y la contraseña. Si el código ha caducado, solicita otro al propietario."],
+        otpLabel: ["Authenticator code", "Code d’authentification", "Código de autenticación"],
+        otpHelp: ["Use the current six-digit code from your authenticator app.", "Saisissez les six chiffres affichés dans votre application d’authentification.", "Introduce el código de seis dígitos de tu aplicación de autenticación."],
+        invalidOtp: ["Check your password and try the next code from your authenticator.", "Vérifiez votre mot de passe et essayez le prochain code de l’application.", "Comprueba tu contraseña y prueba el siguiente código de tu aplicación."],
         language: ["Language", "Langue", "Idioma"],
         title: ["Sign in to Atlas", "Connexion à Atlas", "Inicia sesión en Atlas"],
         intro: [
@@ -142,9 +180,9 @@
         recover: ["Recover your account","Récupérer votre compte","Recupera tu cuenta"],
         useCode: ["Use a recovery code","Utiliser un code de récupération","Usar un código de recuperación"],
         recoverIntro: [
-          "Use the code you saved in Security. Resetting your password signs out all devices and revokes agent and import tokens.",
-          "Utilisez le code enregistré dans Sécurité. La réinitialisation déconnectera tous les appareils et révoquera les jetons des agents et des imports.",
-          "Usa el código guardado en Seguridad. El cambio cerrará todas las sesiones y revocará los tokens de agentes e importación."
+          "Use your saved recovery code. This signs you out on all devices, removes two-step verification and revokes agent and import tokens.",
+          "Ce code déconnectera tous vos appareils, désactivera la validation en deux étapes et révoquera les jetons des agents et des imports.",
+          "Este código cerrará todas tus sesiones, desactivará la verificación en dos pasos y revocará los tokens de agentes e importación."
         ],
         recoverLabel: ["Recovery code","Code de récupération","Código de recuperación"],
         badCodeFile: ["Choose a text file containing only your recovery code.","Choisissez un fichier texte contenant uniquement votre code de récupération.","Elige un archivo de texto que solo contenga el código de recuperación."],
@@ -183,7 +221,8 @@
       };
       const setup = document.querySelector('meta[name="atlas-setup"]').content;
       const installed = setup === "no";
-      let activating = false, busy = false, message = "";
+      let member = false, activating = false, challenge = false, busy = false, message = "";
+      const modes = { owner: $("owner-login"), member: $("member-login") };
       try {
         const locale = localStorage.getItem("atlas.language");
         if (["en","fr","es"].includes(locale)) lang.value = locale;
@@ -200,46 +239,70 @@
         if (field) field.focus();
       }
       function render() {
+        const claim = member && activating;
+        const recovery = activating && installed && !member;
+        const heading = claim ? "claimTitle" : recovery ? "recover" : activating ? "activate" : "title";
         document.documentElement.lang = lang.value;
         lang.setAttribute("aria-label", t("language"));
-        $("title").textContent = t(activating ? (installed ? "recover" : "activate") : "title");
-        document.title = $("title").textContent + (activating ? " · Atlas" : "");
-        $("intro").textContent = t(activating ? (installed ? "recoverIntro" : "setup") : "intro");
-        for (const id of ["codeLabel","pick","confirmLabel","hint"]) $(id).textContent = t(id);
-        if(installed)$("codeLabel").textContent=t("recoverLabel");
-        $("passLabel").textContent = t(activating ? "newPass" : "passLabel");
-        $("toggle").textContent = t(activating ? "back" : (installed ? "useCode" : "activate"));
-        $("submit").textContent = t(busy ? "wait" : activating ? (installed ? "reset" : "activate") : "enter");
-        for (const id of ["toggle","submit","pick"]) $(id).disabled = busy;
+        $("title").textContent = t(heading);
+        document.title = t(heading) + (activating ? " · Atlas" : "");
+        $("intro").textContent = t(claim ? "claimIntro" : recovery ? "recoverIntro" : activating ? "setup" : member ? "memberIntro" : "intro");
+        for (const id of ["pick","confirmLabel","hint","emailLabel","nameLabel","otpLabel","otpHelp"]) $(id).textContent = t(id);
+        $("modes").hidden = !installed || activating;
+        modes.member.textContent = t("memberTab");
+        modes.owner.textContent = t("ownerTab");
+        modes.member.setAttribute("aria-pressed", String(member));
+        modes.owner.setAttribute("aria-pressed", String(!member));
+        $("member-fields").hidden = !member;
+        $("member-name").hidden = !claim;
+        $("authenticator").hidden = !challenge;
+        $("codeLabel").textContent = t(claim ? "invitation" : recovery ? "recoverLabel" : "codeLabel");
+        $("pick").hidden = claim;
+        $("passLabel").textContent = t(activating && !claim ? "newPass" : "passLabel");
+        $("toggle").hidden = member;
+        $("toggle").textContent = t(activating ? "back" : installed ? "useCode" : "activate");
+        $("member-join").hidden = !member;
+        $("member-join").textContent = t(activating ? "back" : "useInvitation");
+        $("submit").textContent = t(busy ? "wait" : claim ? "join" : recovery ? "reset" : activating ? "activate" : "enter");
+        for (const id of ["toggle","submit","pick","member-join","owner-login","member-login"]) $(id).disabled = busy;
+        for (const id of ["activation","confirmation","hint"]) $(id).hidden = !activating;
+        for (const [field,active] of [[code,activating],[confirm,activating],[email,member],[displayName,claim],[otp,challenge]]) {
+          field.disabled = !active;
+          field.required = active;
+          field.readOnly = busy;
+        }
+        password.readOnly = busy;
+        password.autocomplete = activating ? "new-password" : "current-password";
+        if (activating) password.setAttribute("aria-describedby", "hint");
+        else password.removeAttribute("aria-describedby");
         form.setAttribute("aria-busy", String(busy));
-        for (const field of [password, confirm, code]) field.readOnly = busy;
         notify(message);
       }
       lang.onchange = () => {
         try { localStorage.setItem("atlas.language", lang.value); } catch {}
         render();
       };
-      $("toggle").onclick = () => {
+      function selectMode(asMember, create) {
         if (busy) return;
-        activating = !activating;
+        const keepEmail = member && asMember ? email.value : "";
+        member = asMember;
+        activating = create;
+        challenge = false;
         form.reset();
-        for (const id of ["activation","confirmation","hint"]) $(id).hidden = !activating;
-        for (const field of [code,confirm]) {
-          field.disabled = !activating;
-          field.required = activating;
-        }
-        password.autocomplete = activating ? "new-password" : "current-password";
-        if (activating) password.setAttribute("aria-describedby", "hint");
-        else password.removeAttribute("aria-describedby");
+        email.value = keepEmail;
         message = "";
         render();
-        (activating ? code : password).focus();
-      };
+        (member ? email : activating ? code : password).focus();
+      }
+      modes.owner.onclick = () => { if (member) selectMode(false, false); };
+      modes.member.onclick = () => { if (!member && installed) selectMode(true, false); };
+      $("member-join").onclick = () => { if (member) selectMode(true, !activating); };
+      $("toggle").onclick = () => { if (!member) selectMode(false, !activating); };
       $("pick").onclick = () => $("file").click();
       $("file").onchange = async e => {
         const file = e.target.files[0];
         e.target.value = "";
-        if (!file || busy || !activating) return;
+        if (!file || busy || !activating || member) return;
         busy = true;
         render();
         code.value = "";
@@ -260,7 +323,7 @@
         const utf8 = new TextEncoder();
         const key = await crypto.subtle.importKey("raw", utf8.encode(value), "PBKDF2", false, ["deriveBits"]);
         const bytes = await crypto.subtle.deriveBits({
-          name: "PBKDF2", hash: "SHA-256", iterations: 600000, salt: utf8.encode(salt)
+          name: "PBKDF2", hash: "SHA-256", iterations: 600000, salt: utf8.encode(member ? `${salt}:collaborator:${email.value.trim().toLowerCase()}` : salt)
         }, key, 256);
         return Array.from(new Uint8Array(bytes), x => x.toString(16).padStart(2, "0")).join("");
       }
@@ -268,7 +331,8 @@
         e.preventDefault();
         if (busy) return;
         if (activating) {
-          if (!code.value.trim()) return notify(installed ? "resetFailed":"expired", code);
+          if (!code.value.trim()) return notify(member ? "invalidInvite" : installed ? "resetFailed" : "expired", code);
+          if (member && !displayName.value.trim()) return notify("invalidInvite", displayName);
           if (Array.from(password.value).length < 12) return notify("hint", password);
           if (password.value !== confirm.value) return notify("mismatch", confirm);
         }
@@ -276,11 +340,17 @@
         message = "";
         render();
         try {
-          const recovering=activating&&installed;
-          const derived=await derivePassword(password.value);
-          const payload=recovering?{newPassword:derived}:{password:derived};
+          const recovering = activating && installed && !member;
+          const derived = await derivePassword(password.value);
+          const payload = recovering ? {newPassword:derived} : {password:derived};
           if (activating) payload.code = code.value.trim();
-          const endpoint=recovering?"/_atlas/recover":activating?"/_atlas/activate":"/_atlas/login";
+          if (member) {
+            payload.email = email.value.trim();
+            if (activating) payload.name = displayName.value.trim();
+          }
+          if (challenge) payload.otp = otp.value;
+          const target = member ? (activating ? "member-claim" : "member-login") : recovering ? "recover" : activating ? "activate" : "login";
+          const endpoint = "/_atlas/" + target;
           const response = await fetch(endpoint, {
             method: "POST",
             mode: "same-origin",
@@ -294,21 +364,31 @@
           if (response.status === 200) {
             form.reset();
             if(recovering){
-              busy=false;
-              render();
-              $("toggle").click();
+              busy = false;
+              selectMode(false, false);
               notify("resetDone",password);
               return;
             }
             location.reload();
             return;
           }
-          message = response.status === 429 ? "limit" : response.status >= 500 ? "unavailable" : recovering ? "resetFailed" : activating ? "expired" : "invalid";
+          if ((member || !activating) && !challenge && response.status === 401 &&
+              (await response.json().catch(() => ({}))).mfaRequired === true) {
+            challenge = true;
+            busy = false;
+            render();
+            otp.focus();
+            return;
+          }
+          message = response.status === 429 ? "limit" : response.status >= 500 ? "unavailable" :
+            challenge ? "invalidOtp" : member ? (activating ? "invalidInvite" : "invalidMember") :
+            recovering ? "resetFailed" : activating ? "expired" : "invalid";
         } catch { message = "unavailable"; }
         busy = false;
         render();
-        if (message === "invalid") password.select();
-        if (message === "expired" || message==="resetFailed") code.select();
+        if (message === "invalid" || message === "invalidMember") password.select();
+        if (["expired","resetFailed","invalidInvite"].includes(message)) code.select();
+        if (challenge) { otp.value = ""; otp.focus(); }
       };
       window.addEventListener("pagehide", () => form.reset());
       render();

@@ -3,9 +3,12 @@
 (function () {
   "use strict";
   const privateNotice = () =>
-    tr(
-      "Cette instance Atlas est réservée à son propriétaire. Les liens internes nécessitent une connexion.",
-    );
+    window.AtlasMembers?.t("access") ||
+    tr("Seules les personnes autorisées peuvent ouvrir ce lien.");
+  const inviteAction = () =>
+    isOwner() && window.AtlasMembers
+      ? `<button type="button" class="as-primary" data-a="invite-member">${symbol("addUser", 16)}${esc(window.AtlasMembers.t("invite"))}</button>`
+      : "";
   const path = {
     lock: "M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3M12 14v3",
     link: "M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-2 2M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l2-2",
@@ -29,7 +32,8 @@
   const isOwner = () => w.role === "owner";
   const isManager = (t) =>
     canAdmin() ||
-    t.members?.some((m) => m.userId === me.user.id && m.role === "manager");
+    (!me.user.isMember &&
+      t.members?.some((m) => m.userId === me.user.id && m.role === "manager"));
   const roles = {
     owner: ["Propriétaire", "shield", "Gère l’espace et ses accès."],
     admin: [
@@ -68,19 +72,25 @@
     none: ["Aucun accès", "lock", ""],
   };
   const roleName = (r) => tr(roles[r]?.[0] || "Aucun accès");
-  const pageRoles = (doc) => [
-    "full",
+  const pageRoles = (doc, subject) => [
+    ...(subject.type === "team" || subject.id.startsWith("collab-")
+      ? []
+      : ["full"]),
     "editor",
     ...(doc.db ? ["content"] : []),
     "commenter",
     "viewer",
   ];
-  const workspaceRoles = () => [
-    ...(isOwner() ? ["admin"] : []),
-    "editor",
-    "commenter",
-    "viewer",
-  ];
+  const workspaceRoles = (member) =>
+    member.id.startsWith("collab-")
+      ? ["editor", "commenter", "viewer"]
+      : [
+          ...(isOwner() ? ["admin"] : []),
+          "editor",
+          "commenter",
+          "viewer",
+          "guest",
+        ];
   const roleItems = (list) =>
     list.map((key) => [key, roleName(key), tr(roles[key][2]), roles[key][1]]);
   const visibility = () => [
@@ -386,6 +396,7 @@
       !self &&
       canAdmin() &&
       member.role !== "owner" &&
+      (!member.id.startsWith("collab-") || isOwner()) &&
       (member.role !== "admin" || isOwner());
     const teams = w.teams.filter((x) =>
       x.members?.some((m) => m.userId === member.id),
@@ -404,44 +415,43 @@
         surname(member),
         personEmail(member),
         esc(roleName(member.role)),
-      ) + divider;
+      ) +
+      (editable && member.id.startsWith("collab-")
+        ? tip(window.AtlasMembers.t("roleWarning"))
+        : "") +
+      divider;
     panel(tr("Accès du membre"), (ui) => {
       const level = editable
         ? section(tr("Rôle dans l’espace")) +
           list(
-            roleItems([...workspaceRoles(), "guest"]).map(
-              ([key, text, sub, icon]) =>
-                ui.row(
-                  leading(icon),
-                  text,
-                  sub,
-                  tick(key === member.role),
-                  () => {
-                    if (key === member.role) return;
-                    const save = (dest, cb) =>
-                      dest.change(
-                        "member",
-                        { userId: member.id, role: key },
-                        cb,
-                      );
-                    if (key === "guest" || key === "admin")
-                      confirmChange(
-                        tr("Modifier le rôle"),
-                        tr("{0} · {1}", label(member), text) +
-                          " — " +
-                          (key === "guest"
-                            ? tr(
-                                "Cette personne quittera toutes les équipes. Ses accès directs aux pages seront conservés.",
-                              )
-                            : sub),
-                        tr("Confirmer"),
-                        (dest) => save(dest, popTwo),
-                        key === "guest",
-                      );
-                    else save(ui, returnPanel);
-                  },
-                  `aria-pressed="${key === member.role}"`,
-                ),
+            roleItems(workspaceRoles(member)).map(([key, text, sub, icon]) =>
+              ui.row(
+                leading(icon),
+                text,
+                sub,
+                tick(key === member.role),
+                () => {
+                  if (key === member.role) return;
+                  const save = (dest, cb) =>
+                    dest.change("member", { userId: member.id, role: key }, cb);
+                  if (key === "guest" || key === "admin")
+                    confirmChange(
+                      tr("Modifier le rôle"),
+                      tr("{0} · {1}", label(member), text) +
+                        " — " +
+                        (key === "guest"
+                          ? tr(
+                              "Cette personne quittera toutes les équipes. Ses accès directs aux pages seront conservés.",
+                            )
+                          : sub),
+                      tr("Confirmer"),
+                      (dest) => save(dest, popTwo),
+                      key === "guest",
+                    );
+                  else save(ui, returnPanel);
+                },
+                `aria-pressed="${key === member.role}"`,
+              ),
             ),
           )
         : "";
@@ -515,7 +525,9 @@
         const create =
           admin && tab === "teams"
             ? ui.cta(tr("Créer"), () => editTeam(), "plus")
-            : "";
+            : tab === "members"
+              ? inviteAction()
+              : "";
         const toolbar = `<div class="as-line">${filterBox(tab === "members" ? tr("Nom ou adresse e-mail…") : tr("Rechercher une équipe…"), query)}${create}</div>`;
         if (tab === "members") {
           const group = (heading, items) =>
@@ -615,7 +627,7 @@
       const teamPages =
         section(
           tr("Pages de l’équipe"),
-          pages.some((x) => !x.deleted && canManage(x))
+          pages.some((x) => !x.deleted && canSetAccess(x))
             ? ui.cta(
                 tr("Ajouter"),
                 () => addTeamPage(t),
@@ -787,7 +799,7 @@
               label(x),
               `role="checkbox" aria-checked="${!!m}" ${fixed ? "disabled" : ""}`,
             );
-            return `<div class="as-person" ${searchKey(x.name, x.email)}>${toggleBtn}${m && admin ? roleSelect(ui, m.role, () => pickLocal(tr("Rôle dans l’équipe"), roleItems(["manager", "member"]), m, "role"), label(x)) : fixed ? esc(roleName(m.role)) : ""}</div>`;
+            return `<div class="as-person" ${searchKey(x.name, x.email)}>${toggleBtn}${m && admin && !x.id.startsWith("collab-") ? roleSelect(ui, m.role, () => pickLocal(tr("Rôle dans l’équipe"), roleItems(["manager", "member"]), m, "role"), label(x)) : fixed ? esc(roleName(m.role)) : ""}</div>`;
           }),
         );
         return (
@@ -820,7 +832,7 @@
     );
   }
   function addTeamPage(t) {
-    const available = pages.filter((x) => !x.deleted && canManage(x));
+    const available = pages.filter((x) => !x.deleted && canSetAccess(x));
     let query = "";
     panel(
       tr("Partager une page avec {0}", t.name),
@@ -914,7 +926,7 @@
       const existing = grants.find(same);
       const other = grants.filter((x) => !same(x));
       const [icon, name, caption] = subject(g);
-      const items = roleItems(pageRoles(doc));
+      const items = roleItems(pageRoles(doc, g));
       const self = g.type === "user" && g.id === me.user.id && !canAdmin();
       panel(tr("Niveau d’accès"), (ui) => {
         const choose = (role) =>
@@ -1071,6 +1083,7 @@
       { filter: (v) => (query = v) },
     );
   }
+  const canSetAccess = (doc) => !me.user.isMember && canManage(doc);
   function share(pageId = p?.id, suggestedTeamId = "") {
     if (!page(pageId)) return;
     let info, version;
@@ -1079,12 +1092,12 @@
       (ui) => {
         const doc = page(pageId);
         if (!doc) return hint(tr("Aucun accès"));
-        const editor = canManage(doc) ? policyEditor(doc, info) : null;
+        const editor = canSetAccess(doc) ? policyEditor(doc, info) : null;
         const header = ui.row(
           leading(doc.icon),
           title(doc),
           tr("Votre accès · {0}", roleName(pageRole(doc))),
-          canManage(doc) && availableSubjects(info.policy.grants).length
+          canSetAccess(doc) && availableSubjects(info.policy.grants).length
             ? ui.cta(
                 tr("Ajouter"),
                 () => addSubject(doc, info.policy.grants, editor),
@@ -1094,7 +1107,7 @@
         );
         const internal = copy(pageURL(doc), tr("Copier le lien interne"));
         const notice = tip(privateNotice());
-        if (!canManage(doc))
+        if (!canSetAccess(doc))
           return (
             header +
             notice +
@@ -1145,14 +1158,18 @@
           choice(ui, current[3], current[1], current[2], editor.changeMode) +
           (direct.length ? section(tr("Accès directs")) + list(direct) : "") +
           summary +
-          actions(internal)
+          actions(internal, inviteAction())
         );
       },
       {
         popup: !suggestedTeamId,
         load: async () => {
           const doc = page(pageId);
-          if (!doc || !canManage(doc) || (info && version === w.accessVersion))
+          if (
+            !doc ||
+            !canSetAccess(doc) ||
+            (info && version === w.accessVersion)
+          )
             return;
           const marker = w.accessVersion;
           info = await api("accessInfo", { id: w.id, pageId });
