@@ -6,7 +6,7 @@
 
 [Notion import](docs/notion.md) · [Install](#choose-an-installation) · [Releases](docs/releases.md) · [Agent quickstart](docs/agents.md) · [Architecture](docs/architecture.md) · [Security](SECURITY.md)
 
-**0.1.0 · MIT · Single owner · English by default**
+**0.1.1 · MIT · Single owner · English by default**
 
 A client brief sits next to internal pricing. An assistant needs the brief to produce a summary. In Atlas, issue a seven-day read token for that one page, check the response and revoke it after delivery. A database token also includes its records. Other pages stay outside that token’s scope.
 

@@ -18,7 +18,7 @@ const $ = (s) => document.querySelector(s),
     ),
   id = () => crypto.randomUUID();
 const params = new URLSearchParams(location.hash.slice(1));
-const communityVersion = document.documentElement.dataset.version || "0.1.0";
+const communityVersion = document.documentElement.dataset.version || "0.1.1";
 const shared = false; // Public views are disabled in this single-owner build.
 let me,
   w,

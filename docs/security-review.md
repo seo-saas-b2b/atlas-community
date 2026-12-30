@@ -1,4 +1,4 @@
-# Atlas Community 0.1.0 security review
+# Atlas Community 0.1.1 security review
 
 **Release engineering self-review · 29 December 2026**
 
@@ -12,7 +12,7 @@ The review considered unauthorized web requests, overbroad agent permissions, st
 
 ## Controls and changes verified in source
 
-| Area | Behavior in 0.1.0 |
+| Area | Behavior in 0.1.1 |
 | --- | --- |
 | First use | Standard setup requires an empty database, binds it to a key fingerprint and consumes a one-time activation code. Repeating setup cannot reset the owner. |
 | Owner sessions | Login uses a browser-derived password value, a salted verifier and database-backed throttling. Session tokens are random, stored as hashes and expire after 14 days. HTTPS cookies use `Secure`, `HttpOnly` and `SameSite=Lax`. Logout invalidates the current session. |

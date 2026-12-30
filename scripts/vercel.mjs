@@ -30,10 +30,15 @@ await build({
   bundle: true,
   format: "esm",
   platform: "node",
+  banner: {js: 'import {createRequire as atlasRequire} from "node:module";const require=atlasRequire(import.meta.url);'},
   target: "node24",
   legalComments: "eof",
   minify: true,
 });
+// Load the artifact in a clean ESM context. A build alone cannot detect
+// CommonJS dependencies that require Node builtins when the function starts.
+const handler=(await import("../.atlas/vercel-app/api/entry.mjs")).default;
+if(typeof handler.fetch!=="function") throw Error("Vercel handler did not load");
 const save = (name, data) =>
   writeFileSync(project + "/" + name, JSON.stringify(data, null, 2) + "\n");
 save("package.json", {
