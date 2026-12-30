@@ -5,7 +5,7 @@ Start with a small workflow you can demonstrate using fictional data. For a beha
 1. Fork the repository, create a branch, install Node.js 24 and run `npm ci`.
 2. Run `npm run dev`. Use the activation file generated for your local workspace.
 3. Add a regression test next to the affected module. For an interface change, check narrow screens, keyboard navigation, both themes and the three languages.
-4. Run `npm run check`. For deployment-related changes, also run the [dry run](docs/deploy.md).
+4. Run `npm run check` and the [Chromium checks](README.md#test-a-connection). For deployment-related changes, also run the [dry run](docs/deploy.md).
 5. Open a pull request with the steps you used to verify it. Use fictional data in any screenshots.
 
 ## Project conventions

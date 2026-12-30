@@ -1,4 +1,4 @@
-# Atlas Community 0.1.1 security review
+# Atlas Community 0.2.0 security review
 
 **Release engineering self-review · 29 December 2026**
 
@@ -12,12 +12,14 @@ The review considered unauthorized web requests, overbroad agent permissions, st
 
 ## Controls and changes verified in source
 
-| Area | Behavior in 0.1.1 |
+| Area | Behavior in 0.2.0 |
 | --- | --- |
 | First use | Standard setup requires an empty database, binds it to a key fingerprint and consumes a one-time activation code. Repeating setup cannot reset the owner. |
-| Owner sessions | Login uses a browser-derived password value, a salted verifier and database-backed throttling. Session tokens are random, stored as hashes and expire after 14 days. HTTPS cookies use `Secure`, `HttpOnly` and `SameSite=Lax`. Logout invalidates the current session. |
+| Owner sessions | Login uses a browser-derived password value, a salted verifier and database-backed throttling. Session tokens are random, stored as hashes and expire after 14 days. HTTPS cookies use `Secure`, `HttpOnly` and `SameSite=Lax`. The owner can sign out a single current session, every other session or all sessions. |
+| [Owner recovery](account.md) | Creating a code requires the current password and an active session. Atlas stores a hash and expiry. Recovery consumes the code and invalidates browser sessions, agent credentials and MCP import approvals in one transaction. Ordinary password changes invalidate sessions and the recovery code while preserving agent tokens. |
+| [SQLite backups](backup.md) | A separate installation key authenticates a manifest that includes the snapshot checksum. Restore checks file integrity and access metadata and requires a fresh directory. Backups contain readable content. Use encrypted storage. |
 | Browser requests | Atlas checks the configured origin and requires a matching origin for session writes. Private responses use `no-store`. Headers restrict framing, content sniffing, camera, microphone, location and payments. HSTS applies on HTTPS. |
-| Agent permissions | Both MCP endpoints and REST require an explicit bearer credential. A browser session gives no fallback access. The default lifetime fell from 90 to 7 days. Page tokens are read-only. Only a workspace editor token can write. |
+| Agent permissions | Both MCP endpoints and REST require an explicit bearer credential. A browser session gives no fallback access. The default lifetime fell from 90 to 7 days. Page tokens are read-only. Only a workspace editor token can write. Credential issuance and import approval recheck the owner session inside the database write. |
 | Agent reads and writes | Read-only discovery omits write tools. Direct record lookup, search and lists exclude deleted and archived rows. Atlas rechecks grants and workspace revisions after reading a snapshot and verifies editor privileges again when saving. |
 | Request limits | JSON and agent handlers count streamed bytes even without `Content-Length`. Login, normal agent requests and migration batches have separate limits. |
 | Existing installations | The optional `legacy-v18` profile verifies the active owner, membership and snapshot metadata before opening an existing installation. Legacy media requires the owner session. Only files with a WebP signature display inline. |
@@ -38,10 +40,15 @@ From a clean checkout, use Node.js 24.15 or a newer 24.x release. The checks use
 npm ci
 npm audit --audit-level=high
 npm run check
+node_modules/.bin/playwright-core install chromium --only-shell
+npm run test:browser
 ```
 
-The release run passed 284 automated tests. The checks include the following.
+The release run passed 303 automated tests and separate integration and browser checks. Set `ATLAS_CHROMIUM` to use an existing local executable instead of downloading Chromium. The checks include the following.
 
+- [Account controls](../cloudflare/security.test.mjs) cover an expired code, parallel attempts, session revocation, transaction rollback and compatibility with older installations.
+- [Backup tests](../scripts/backup.test.mjs) cover damaged data, wrong keys, private file handling, credential removal and restoration to a fresh directory.
+- [Browser checks](../scripts/browser-smoke.mjs) use a disposable workspace in Chromium, including a dark mobile viewport, a selective Notion ZIP import, a second session, a downloaded recovery code and a password change.
 - [Worker smoke tests](../scripts/smoke.mjs) exercise Miniflare with local D1, activation, isolation, uploads, agent permissions and an offline restore.
 - [Import tests](../scripts/mcp-import-smoke.mjs) cover missing approval, stale receipts, revocation, discard and repeat commits.
 - [Node and SQLite tests](../scripts/sqlite.test.mjs) exercise the local HTTP server, transaction rollback and persistence.
@@ -52,7 +59,7 @@ The initial npm report listed two high-severity entries associated with one advi
 
 ## Remaining operator actions
 
-1. **Protect owner access.** Atlas has no built-in MFA, password recovery or global session logout. Use a unique password, enable MFA on hosting accounts and keep the installation key apart from encrypted backups. Recheck revoked sessions and grants after a restore.
+1. **Protect owner access.** Set up a recovery code. Atlas has no built-in MFA or email reset. Use a unique password, enable MFA on hosting accounts and keep the installation key apart from encrypted backups. Recheck revoked sessions and grants after a restore.
 2. **Limit data leaving the installation.** Review [external data flows](architecture.md) before enabling assistants or remote images. Avoid logging authorization headers, request bodies and upload query strings containing filenames.
 3. **Validate the target environment.** Confirm HTTPS, proxy configuration, private storage, token revocation and restoration with a disposable installation before onboarding real data.
 
@@ -60,4 +67,4 @@ The review excluded live penetration testing, production systems, live Vercel an
 
 ## Reference checklist
 
-The review used the OWASP guidance on [session management](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html) and [authorization](https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html) as reference points. The checks above cover part of that guidance. They do not establish full OWASP compliance.
+The review used the OWASP guidance on [session management](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html), [account recovery](https://cheatsheetseries.owasp.org/cheatsheets/Forgot_Password_Cheat_Sheet.html) and [authorization](https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html) as reference points. The checks above cover part of that guidance. They do not establish full OWASP compliance.

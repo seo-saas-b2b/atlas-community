@@ -4,9 +4,9 @@
 
 **Keep project notes, tasks and an AI agent’s source material in one workspace. Choose exactly which page or database the agent can read.**
 
-[Notion import](docs/notion.md) · [Install](#choose-an-installation) · [Releases](docs/releases.md) · [Agent quickstart](docs/agents.md) · [Architecture](docs/architecture.md) · [Security](SECURITY.md)
+[Notion import](docs/notion.md) · [Install](#choose-an-installation) · [Releases](docs/releases.md) · [Agent quickstart](docs/agents.md) · [Architecture](docs/architecture.md) · [Account recovery](docs/account.md) · [Backups](docs/backup.md) · [Security](SECURITY.md)
 
-**0.1.1 · MIT · Single owner · English by default**
+**0.2.0 · MIT · Single owner · English by default**
 
 A client brief sits next to internal pricing. An assistant needs the brief to produce a summary. In Atlas, issue a seven-day read token for that one page, check the response and revoke it after delivery. A database token also includes its records. Other pages stay outside that token’s scope.
 
@@ -36,9 +36,10 @@ npm start
 
 1. Open [http://127.0.0.1:8787](http://127.0.0.1:8787). Use this exact address.
 2. On the first visit, choose `.atlas/server/activation.txt` in the setup form or paste its contents. Set a unique password of at least 12 characters. In a macOS file picker, press **Command + Shift + .** to show hidden files.
-3. On **Home**, start typing, create a database, choose **Import from Notion** or connect an agent.
+3. In the account menu, open **Settings → Security**. [Create a single-use recovery code](docs/account.md) and store it separately from your password.
+4. On **Home**, start typing, create a database, choose **Import from Notion** or connect an agent.
 
-Stop with Ctrl+C. Run `npm run serve` again to reopen the same installation. Back up `.atlas/server/` securely with the server stopped. Keep the entire `.atlas/` directory private. Developers can run `npm run dev` for a separate Cloudflare simulator using `.atlas/local/`. Stop one server before switching to the other.
+Stop with Ctrl+C. Run `npm run serve` again to reopen the same installation. Stop the server to [create and verify a backup](docs/backup.md). Keep a separate protected copy of `.atlas/server/atlas.key`. Keep the entire `.atlas/` directory private. Developers can run `npm run dev` for a separate Cloudflare simulator using `.atlas/local/`. Stop one server before switching to the other.
 
 ## Try a migration without sharing real data
 
@@ -77,6 +78,7 @@ Set a dedicated HTTPS origin and run `ATLAS_ORIGIN=https://atlas.example.com doc
 | Track delivery | Tables, boards, lists, calendars, galleries, templates, formulas, grouping, CSV and bulk changes |
 | Find and recover work | Search, favorites, recent items, teamspace organization, page and record history |
 | Connect an agent | 12 operations over MCP and REST, OpenAPI, expiring read scopes, revocation and version checks |
+| Protect access | Password changes, browser session controls, single-use recovery codes and verified backups for Node and SQLite |
 | Work across devices | Responsive editor, light and dark themes, English by default, French and Spanish in settings |
 
 Gemini assistance and Unsplash search are optional. Review [data flows](docs/architecture.md) before enabling them.
@@ -90,6 +92,8 @@ npm run check
 ```
 
 This builds the Worker, tests the editor and API, starts a disposable D1 installation, activates a fictional owner, saves and reloads content, checks agent boundaries and restores a copy of the test database. It also checks the source tree for common packaging mistakes. No cloud credentials are used.
+
+For the optional browser test, install Chromium with `node_modules/.bin/playwright-core install chromium --only-shell`, then run `npm run test:browser`. Or set `ATLAS_CHROMIUM` to an existing Chromium executable. This starts an isolated local server, imports fictional data, revokes a mobile session and recovers the account.
 
 ## Scope of this release
 

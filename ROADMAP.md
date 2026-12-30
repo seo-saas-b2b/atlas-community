@@ -1,11 +1,11 @@
 # Roadmap
 
-The next releases should answer three practical questions. These are proposals, not delivery commitments.
+Proposed work for future releases.
 
 ## Can I recover my work?
 
-- Add a guided backup and restore command with an integrity check for attachments and access metadata.
-- Add a documented owner recovery flow with revocation of previous sessions.
+- Add scheduled encrypted backups and automated restore drills for the local server.
+- Document a verified recovery drill for each hosted database and support passkeys for owners.
 - Measure large workspace saves, mobile startup and storage growth on representative synthetic datasets.
 
 ## Can I trust an agent with a narrower job?

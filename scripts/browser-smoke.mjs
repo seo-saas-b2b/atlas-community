@@ -1,0 +1,232 @@
+// Real browser checks. Run only on a temporary, loopback-only installation.
+import assert from "node:assert/strict";
+import { once } from "node:events";
+import { randomBytes, randomInt } from "node:crypto";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { chromium } from "playwright-core";
+import { atlasServer, serverConfig } from "./serve.mjs";
+import { exampleArchive } from "./notion-fixture.mjs";
+
+const dataDir = mkdtempSync(join(tmpdir(), "atlas-browser-"));
+const config = serverConfig({
+  ATLAS_PORT: String(randomInt(19000, 45000)),
+  ATLAS_DATA_DIR: dataDir,
+});
+const { origin } = config;
+const version = JSON.parse(
+  readFileSync(new URL("../package.json", import.meta.url)),
+).version;
+const errors = [],
+  attempts = [];
+const secrets = [];
+const password = () => {
+  const s = randomBytes(18).toString("hex");
+  secrets.push(s);
+  return s;
+};
+let browser, server, stage;
+function step(value) {
+  stage = value;
+  console.log("• " + value);
+}
+async function client(mobile = false) {
+  const context = await browser.newContext({
+    viewport: mobile
+      ? { width: 390, height: 844 }
+      : { width: 1320, height: 910 },
+    isMobile: mobile,
+    hasTouch: mobile,
+    locale: mobile ? "fr-FR" : "en-US",
+    colorScheme: mobile ? "dark" : "light",
+    serviceWorkers: "block",
+  });
+  await context.route("**/*", (route) => {
+    const url = new URL(route.request().url());
+    if (url.origin === origin || ["data:", "blob:"].includes(url.protocol))
+      return route.continue();
+    attempts.push(url.origin);
+    return route.abort();
+  });
+  const page = await context.newPage();
+  page.setDefaultTimeout(12000);
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.goto(origin);
+  await page.waitForSelector("#submit:enabled");
+  assert.equal(await page.inputValue("#lang"), "en");
+  return page;
+}
+async function signIn(page, value, initialCode) {
+  if (initialCode) {
+    await page.fill("#code", initialCode);
+    await page.fill("#confirm", value);
+  }
+  await page.fill("#password", value);
+  await page.click("#submit");
+  await page.waitForSelector("#body.notion-editor");
+  assert.equal(await page.textContent(".atlas-version"), "v" + version);
+  assert.equal(await page.locator("html").getAttribute("lang"), "en");
+}
+async function fits(page, selector) {
+  await page.locator(selector).waitFor();
+  assert.ok(
+    await page.locator(selector).evaluate((el) => {
+      const box = el.getBoundingClientRect();
+      return (
+        box.x >= -1 &&
+        box.right <= innerWidth + 1 &&
+        box.top >= -1 &&
+        box.bottom <= innerHeight + 1 &&
+        el.scrollWidth <= el.clientWidth + 1
+      );
+    }),
+    selector + " exceeds the viewport",
+  );
+}
+const action = (page, name) => page.click(`[data-security="${name}"]`);
+const submit = (page) => page.click("#atlas-security button[type=submit]");
+async function settings(page) {
+  if (page.viewportSize().width < 700)
+    await page.click('main > header [data-a="menu"]');
+  await page.click('footer [data-a="account"]');
+  await page.click(".settings-entry");
+  await page.click('[data-a="security"]');
+  await page.waitForSelector('[data-security="password"]');
+  await fits(page, "#atlas-security");
+}
+async function verifySignedOut(page) {
+  const result = await page.request.post(origin + "/api/version", {
+    headers: { Origin: origin },
+    data: {},
+  });
+  assert.equal(result.status(), 401);
+  // The polling logic also runs when a suspended tab becomes visible.
+  if (await page.locator("#body").count()) {
+    await page
+      .evaluate(() => document.dispatchEvent(new Event("visibilitychange")))
+      .catch((error) => {
+        if (!/context was destroyed/i.test(error.message)) throw error;
+      });
+  }
+  await page.waitForSelector("#toggle:enabled", { timeout: 18000 });
+  assert.equal(await page.locator("#body").count(), 0);
+}
+try {
+  step("Activate a disposable workspace");
+  const app = await atlasServer(config);
+  server = app.server;
+  const activation = readFileSync(app.activation, "utf8").trim();
+  secrets.push(activation);
+  server.listen(config.port, config.bind);
+  await once(server, "listening");
+  browser = await chromium.launch({
+    headless: true,
+    executablePath: process.env.ATLAS_CHROMIUM || undefined,
+  });
+  const desktop = await client();
+  const initial = password(),
+    replacement = password(),
+    updated = password();
+  await signIn(desktop, initial, activation);
+  step("Import a selected folder and verify fictional Notion content");
+  await desktop.click('.home-tips [data-a="notion-import"]');
+  await desktop.setInputFiles("#iw-file", {
+    name: "Studio.zip",
+    mimeType: "application/zip",
+    buffer: exampleArchive(),
+  });
+  await desktop.fill("#iw-name", "Test studio");
+  await desktop
+    .locator("#iw-paths label")
+    .filter({ hasText: "Internal notes" })
+    .locator("input")
+    .uncheck();
+  await desktop.check("#iw-teams");
+  await desktop.click('[data-iw="preview"]');
+  await desktop.click('[data-iw="run"]');
+  await desktop.waitForSelector('[data-iw="open"]');
+  assert.equal(await desktop.innerText("#iw-heading"), "Import verified");
+  await desktop.click('.iw-bar [data-iw="close"]');
+  step("Sign in on a narrow dark screen and revoke that session");
+  const phone = await client(true);
+  await signIn(phone, initial);
+  await settings(desktop);
+  assert.equal(await desktop.locator("#atlas-security li").count(), 2);
+  await action(desktop, "others");
+  await action(desktop, "confirm");
+  await desktop.waitForSelector('[data-security="password"]');
+  assert.equal(await desktop.locator("#atlas-security li").count(), 1);
+  // An unsaved draft must not let a revoked device cancel the sign-out.
+  if (await phone.locator("textarea#title").count()) {
+    await phone.fill("textarea#title", "Temporary draft");
+  }
+  await verifySignedOut(phone);
+  step("Download a single-use code and recover on mobile");
+  await action(desktop, "recovery");
+  await desktop.fill("#security-current", initial);
+  await submit(desktop);
+  const code = await desktop.inputValue("#security-code");
+  secrets.push(code);
+  assert.ok(/^[0-9a-f]{64}$/.test(code));
+  assert.equal(
+    await desktop.getAttribute("#security-code", "type"),
+    "password",
+  );
+  const download = desktop.waitForEvent("download");
+  await action(desktop, "download");
+  const file = await download;
+  const buffer = readFileSync(await file.path());
+  assert.ok(buffer.toString().trim() === code);
+  await action(desktop, "done");
+  await phone.click("#toggle");
+  await phone.setInputFiles("#file", {
+    name: file.suggestedFilename(),
+    mimeType: "text/plain",
+    buffer,
+  });
+  await phone.waitForFunction(
+    () => document.querySelector("#code")?.value.length === 64,
+  );
+  await fits(phone, "form");
+  await phone.fill("#password", replacement);
+  await phone.fill("#confirm", replacement);
+  await phone.click("#submit");
+  await phone.waitForSelector("#status[data-success]");
+  assert.equal(await phone.inputValue("#code"), "");
+  await verifySignedOut(desktop);
+  step("Change the password on mobile and sign back in");
+  await signIn(phone, replacement);
+  await settings(phone);
+  await action(phone, "password");
+  await fits(phone, "#atlas-security");
+  await phone.fill("#security-current", replacement);
+  await phone.fill("#security-new", updated);
+  await phone.fill("#security-confirm", updated);
+  await submit(phone);
+  await phone.waitForSelector("#toggle:enabled");
+  await signIn(phone, updated);
+  await settings(phone);
+  await action(phone, "all");
+  await action(phone, "confirm");
+  await phone.waitForSelector("#toggle:enabled");
+  await verifySignedOut(phone);
+  assert.deepEqual(errors, []);
+  assert.deepEqual(attempts, []);
+  console.log("OK · Chromium desktop and mobile, no external requests");
+} catch (error) {
+  let message = stage + "\n" + error.message + "\n" + errors.join("\n");
+  for (const secret of secrets)
+    if (secret) message = message.replaceAll(secret, "[redacted]");
+  console.error(
+    message.replace(/[0-9a-f]{32,}/gi, "[redacted]").slice(0, 1250),
+  );
+  process.exitCode = 1;
+} finally {
+  await browser?.close();
+  if (server) {
+    server.closeAllConnections();
+    await new Promise((resolve) => server.close(resolve));
+  }
+  rmSync(dataDir, { recursive: true, force: true });
+}
