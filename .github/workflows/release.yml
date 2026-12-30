@@ -3,15 +3,29 @@ name: Release Atlas Community
 on:
   push:
     tags: ['v*.*.*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'New stable version, including v (for example v1.2.3)'
+        type: string
+        required: true
+      commit:
+        description: 'Reviewed full commit SHA (leave empty for the selected main revision)'
+        type: string
+        required: false
 
 permissions: {}
+env:
+  RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
 concurrency:
-  group: atlas-release-${{ github.ref }}
+  group: atlas-release-${{ inputs.tag || github.ref_name }}
   cancel-in-progress: false
 
 jobs:
   verify:
-    if: github.event.created && !github.event.deleted && !github.event.forced
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'push' && github.event.created && !github.event.deleted && !github.event.forced)
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -30,15 +44,31 @@ jobs:
           persist-credentials: false
       - name: Require a new stable tag from main
         id: source
+        env:
+          REQUESTED_COMMIT: ${{ inputs.commit }}
         run: |
           set -euo pipefail
-          [[ "$GITHUB_REF_NAME" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
-          object=$(git rev-parse --verify "refs/tags/$GITHUB_REF_NAME")
-          commit=$(git rev-parse --verify "refs/tags/$GITHUB_REF_NAME^{commit}")
-          [[ "$GITHUB_SHA" == "$commit" || "$GITHUB_SHA" == "$object" ]]
+          [[ "$RELEASE_TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            test "$GITHUB_REF" = refs/heads/main
+            commit=${REQUESTED_COMMIT:-$GITHUB_SHA}
+            [[ "$commit" =~ ^[0-9a-f]{40}$ ]]
+            git merge-base --is-ancestor "$commit" "$GITHUB_SHA"
+            # Only the release instructions and this workflow may have changed.
+            git diff --quiet "$commit" "$GITHUB_SHA" -- . ':!.github/workflows/release.yml' ':!docs/releases.md'
+            git switch --detach "$commit"
+            # The runner has read access only. This local tag must be new.
+            git tag --no-sign "$RELEASE_TAG" "$commit"
+            object="$commit"
+          else
+            object=$(git rev-parse --verify "refs/tags/$RELEASE_TAG")
+            commit=$(git rev-parse --verify "refs/tags/$RELEASE_TAG^{commit}")
+            [[ "$GITHUB_SHA" == "$commit" || "$GITHUB_SHA" == "$object" ]]
+          fi
           test "$commit" = "$(git rev-parse HEAD)"
           git merge-base --is-ancestor "$commit" refs/remotes/origin/main
           echo "tag_object=$object" >> "$GITHUB_OUTPUT"
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
@@ -51,11 +81,16 @@ jobs:
       - run: npm run vercel:prepare
       - name: Package the reviewed source and tested Worker
         id: package
+        env:
+          REVIEWED_SHA: ${{ steps.source.outputs.commit }}
         run: |
           set -euo pipefail
-          node scripts/release.mjs "$GITHUB_REF_NAME"
-          cd "dist/releases/$GITHUB_REF_NAME"
-          unzip -tq "atlas-community-$GITHUB_REF_NAME.zip"
+          node --input-type=module -e '
+            import { prepareRelease } from "./scripts/release.mjs";
+            prepareRelease(process.env.RELEASE_TAG, { ci: true, expectedCommit: process.env.REVIEWED_SHA });
+          '
+          cd "dist/releases/$RELEASE_TAG"
+          unzip -tq "atlas-community-$RELEASE_TAG.zip"
           sha256sum --strict --check SHA256SUMS
           hash=$(sha256sum SHA256SUMS release-notes.md | sha256sum | cut -d' ' -f1)
           echo "review_hash=$hash" >> "$GITHUB_OUTPUT"
@@ -64,7 +99,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: atlas-review-${{ github.run_id }}-${{ github.run_attempt }}
-          path: dist/releases/${{ github.ref_name }}/
+          path: dist/releases/${{ env.RELEASE_TAG }}/
           if-no-files-found: error
           retention-days: 7
           compression-level: 0
@@ -78,7 +113,7 @@ jobs:
             printf 'Artifact SHA-256: `%s`\n' "$ARTIFACT_DIGEST"
             echo
             echo '```'
-            cat "dist/releases/$GITHUB_REF_NAME/SHA256SUMS"
+            cat "dist/releases/$RELEASE_TAG/SHA256SUMS"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
@@ -103,10 +138,10 @@ jobs:
           REVIEW_HASH: ${{ needs.verify.outputs.review_hash }}
         run: |
           set -euo pipefail
-          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
           test -z "$(find . -type l -print -quit)"
           test "$REVIEW_HASH" = "$(sha256sum SHA256SUMS release-notes.md | sha256sum | cut -d' ' -f1)"
-          sha256sum "atlas-community-$GITHUB_REF_NAME.zip" atlas-worker.mjs | cmp - SHA256SUMS
+          sha256sum "atlas-community-$RELEASE_TAG.zip" atlas-worker.mjs | cmp - SHA256SUMS
       - name: Create a new GitHub release
         working-directory: review
         env:
@@ -115,12 +150,18 @@ jobs:
           TAG_OBJECT: ${{ needs.verify.outputs.tag_object }}
         run: |
           set -euo pipefail
-          tag="$GITHUB_REF_NAME"
-          test "$TAG_OBJECT" = "$(gh api "repos/$GH_REPO/git/ref/tags/$tag" --jq .object.sha)"
+          tag="$RELEASE_TAG"
           if gh release view "$tag" >/dev/null 2>&1; then
             echo "::error::Release already exists. Refusing to overwrite."
             exit 1
           fi
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            test "$GITHUB_REF" = refs/heads/main
+            [[ "$TAG_OBJECT" =~ ^[0-9a-f]{40}$ ]]
+            # Create only. A concurrent tag creation must stop publication.
+            gh api --method POST "repos/$GH_REPO/git/refs" -f ref="refs/tags/$tag" -f sha="$TAG_OBJECT" --silent
+          fi
+          test "$TAG_OBJECT" = "$(gh api "repos/$GH_REPO/git/ref/tags/$tag" --jq .object.sha)"
           gh release create "$tag" --verify-tag \
             --title "Atlas Community $tag" --notes-file release-notes.md \
             "atlas-community-$tag.zip" atlas-worker.mjs SHA256SUMS

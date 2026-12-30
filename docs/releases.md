@@ -44,7 +44,13 @@ Use `!` for a breaking change and explain the migration in the commit body under
 3. Add exactly one nonempty heading such as `## 0.2.0` or `## [0.2.0] - 2026-02-01` to [CHANGELOG.md](../CHANGELOG.md). Reserve level-two headings for releases and use level three inside a section.
 4. Run `npm ci` and `npm run check`. Review `git ls-files` for unwanted files, open a pull request and merge it after validation.
 
-## Review and publish
+## Publish from GitHub
+
+From a phone or desktop, open **Actions → Release Atlas Community → Run workflow** on the repository. Select **main** and enter the new version including the `v` prefix. Leave the commit field empty to release the selected revision of `main`. To package an already reviewed commit, enter its full 40-character ID. The workflow accepts an earlier commit only if the changes since then are confined to this guide and the release workflow.
+
+The verification job checks out that exact commit, prepares a temporary local tag and runs all checks. After any configured environment approvals, the publishing job creates a new lightweight tag and a release. This route needs permission for `main` to use the `release` environment. If the environment only accepts tags or you require signed tags, use the Git route below. Never run both routes for the same version. Publication does not update a hosted workspace.
+
+## Review and publish with Git
 
 Use a full clone with Git and Node.js 24. From a clean checkout, prepare the release locally before pushing a tag.
 
