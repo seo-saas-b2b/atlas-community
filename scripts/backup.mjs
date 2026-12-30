@@ -181,6 +181,13 @@ function clearAccess(db) {
     db.exec(
       "DELETE FROM atlas_sessions; DELETE FROM atlas_attempts; DELETE FROM grants;",
     );
+    for (const table of ["atlas_member_sessions", "atlas_member_invites"])
+      if (exists(db, table)) db.exec("DELETE FROM " + table);
+    for (const table of ["atlas_totp", "atlas_member_totp"])
+      if (exists(db, table))
+        db.exec(
+          `DELETE FROM ${table} WHERE session_hash IS NOT NULL; UPDATE ${table} SET claim=NULL;`,
+        );
     if (exists(db, "atlas_recovery")) db.exec("DELETE FROM atlas_recovery;");
     if (exists(db, "atlas_import_jobs"))
       db.exec(
@@ -337,6 +344,27 @@ function inspect(db, key) {
   );
   if (exists(db, "atlas_recovery"))
     clean(!db.prepare("SELECT 1 FROM atlas_recovery LIMIT 1").get());
+  for (const table of ["atlas_member_sessions", "atlas_member_invites"])
+    if (exists(db, table))
+      clean(!db.prepare("SELECT 1 FROM " + table + " LIMIT 1").get());
+  for (const table of ["atlas_totp", "atlas_member_totp"])
+    if (exists(db, table))
+      clean(
+        !db
+          .prepare(
+            `SELECT 1 FROM ${table} WHERE session_hash IS NOT NULL OR claim IS NOT NULL`,
+          )
+          .get(),
+      );
+  if (exists(db, "atlas_member_accounts"))
+    requireState(
+      !db
+        .prepare(
+          "SELECT 1 FROM atlas_member_accounts a LEFT JOIN people p ON p.id=a.uid WHERE p.id IS NULL OR lower(p.email)<>a.email OR NOT EXISTS (SELECT 1 FROM members m WHERE m.uid=a.uid) OR EXISTS (SELECT 1 FROM members m WHERE m.uid=a.uid AND m.role NOT IN ('viewer','commenter','editor')) LIMIT 1",
+        )
+        .get(),
+      "Invalid collaborator membership.",
+    );
   const totals = {
     workspaces: 0,
     pages: 0,
@@ -349,6 +377,20 @@ function inspect(db, key) {
   };
   const objects = checkObjects(db),
     spaces = new Map();
+  const accounts = new Set(
+    exists(db, "atlas_member_accounts")
+      ? db
+          .prepare("SELECT uid FROM atlas_member_accounts")
+          .all()
+          .map((row) => row.uid)
+      : [],
+  );
+  if (exists(db, "atlas_member_totp")) {
+    for (const entry of db
+      .prepare("SELECT uid FROM atlas_member_totp")
+      .iterate())
+      requireState(accounts.has(entry.uid), "Orphaned authenticator.");
+  }
   const memberships = db.prepare("SELECT uid,role FROM members WHERE wid=?");
   requireState(
     !db
@@ -369,8 +411,11 @@ function inspect(db, key) {
     const users = new Set();
     for (const m of memberships.iterate(s.id)) {
       requireState(
-        m.uid === "owner" && m.role === "owner",
-        "Only single-owner Node installations are supported.",
+        (m.uid === "owner" && m.role === "owner") ||
+          (m.uid.startsWith("collab-") &&
+            accounts.has(m.uid) &&
+            ["viewer", "commenter", "editor"].includes(m.role)),
+        "Invalid workspace account or role.",
       );
       users.add(m.uid);
     }

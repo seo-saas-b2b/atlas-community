@@ -292,3 +292,93 @@ test("Unactivated, linked, nested and world-readable paths are refused", async (
   writeFileSync(join(out, "other"), "");
   await assert.rejects(verify(), /Expected only/);
 });
+
+test("An activated team keeps accounts, roles and enabled authenticators while pending access is removed", async (t) => {
+  const { db, key, update, create, verify, target, restore } = await setup(t);
+  const { setupMembers } = await import("../cloudflare/members.mjs");
+  const { provisionTotp } = await import("../cloudflare/totp.mjs");
+  await setupMembers(db);
+  const uid = "collab-" + crypto.randomUUID(),
+    addr = "reader@example.invalid";
+  const { encrypted } = await provisionTotp(key, "Reader", uid);
+  await update(
+    "INSERT INTO people(id,name,email) VALUES(?,?,?)",
+    uid,
+    "Reader",
+    addr,
+  );
+  await update(
+    "INSERT INTO atlas_member_accounts VALUES(?,?,?,?)",
+    uid,
+    addr,
+    hash("s"),
+    hash("v"),
+  );
+  await update("INSERT INTO members VALUES(?,?,?)", "workspace", uid, "viewer");
+  await update(
+    "INSERT INTO atlas_member_sessions VALUES(?,?,?)",
+    hash("session"),
+    uid,
+    Date.now() + 10000,
+  );
+  await update(
+    "INSERT INTO atlas_member_invites(invite_id,hash,wid,email,role,owner,expires) VALUES(?,?,?,?,?,?,?)",
+    crypto.randomUUID(),
+    hash("claim"),
+    "workspace",
+    "pending@test.invalid",
+    "editor",
+    "owner",
+    Date.now() + 5000,
+  );
+  await update(
+    "INSERT INTO atlas_member_totp VALUES(?,?,NULL,0,42,?)",
+    uid,
+    encrypted,
+    hash("proof"),
+  );
+  await update(
+    "INSERT INTO atlas_totp VALUES(1,?,?,?,0,NULL)",
+    encrypted,
+    hash("owner-session"),
+    Date.now() + 10000,
+  );
+  await create();
+  await verify();
+  await restore();
+  const r = openSQLite(join(target, "atlas.sqlite"));
+  try {
+    for (const table of [
+      "atlas_member_sessions",
+      "atlas_member_invites",
+      "atlas_totp",
+    ]) {
+      assert.equal(
+        await r.prepare("SELECT COUNT(*) AS n FROM " + table).first("n"),
+        0,
+      );
+      assert.equal(
+        await db.prepare("SELECT COUNT(*) AS n FROM " + table).first("n"),
+        1,
+      );
+    }
+    assert.equal(
+      await r
+        .prepare("SELECT role FROM members WHERE uid=?")
+        .bind(uid)
+        .first("role"),
+      "viewer",
+    );
+    const row = await r
+      .prepare(
+        "SELECT encrypted,claim,last_step FROM atlas_member_totp WHERE uid=?",
+      )
+      .bind(uid)
+      .first();
+    assert.ok(row.encrypted === encrypted);
+    assert.equal(row.claim, null);
+    assert.equal(row.last_step, 42);
+  } finally {
+    r.close();
+  }
+});

@@ -2,7 +2,7 @@
 
 [Overview](../README.md) · [Agent setup](agents.md) · [Security](../SECURITY.md)
 
-Atlas runs as a single process with a local SQLite database. This path uses the same application bundle as the Cloudflare deployment. It needs one writable, persistent directory and no Cloudflare account. The application starts with one private owner and an empty Home page. Each installation has its own credentials, pages, media, grants and history.
+Atlas runs as a single process with a local SQLite database. This path uses the same application bundle as the Cloudflare deployment. It needs one writable, persistent directory and no Cloudflare account. The application starts with one owner and an empty Home page. The owner can invite individual members to selected workspaces. Each installation has its own credentials, pages, media, grants and history.
 
 Use a machine with local persistent storage. Keep one server process per data directory. SQLite operations run synchronously, so large imports can slow down other requests. This setup is intended for a single instance. It does not provide replication, automatic backups or failover.
 
@@ -17,6 +17,8 @@ npm run serve
 ```
 
 Open [http://127.0.0.1:8787](http://127.0.0.1:8787). Choose the generated `.atlas/server/activation.txt` file on the setup screen or paste its contents. Set a unique password and keep it in your password manager. The server removes the one-time file after successful activation. The code cannot reset the password.
+
+Open **Settings → Security → Authenticator app** to enable two-step verification and save the owner recovery code. Use **Settings → Members → Invite** to create a private code for a collaborator. Atlas sends no invitation email. Each member can set up an authenticator under **Settings → Two-step verification**. See [account setup and recovery](account.md). Use a separate browser profile and a fictional address to test access on loopback. For remote members, configure HTTPS first.
 
 Stop with Ctrl+C. Run `npm run serve` again to reopen the same installation. The development emulator and this server use separate data directories.
 
@@ -118,24 +120,24 @@ The container runs as the `node` user with a read-only application filesystem. I
 | `ATLAS_PORT` | Internal HTTP port, default `8787`. Adjust the reverse proxy and any Docker port mapping if changed. |
 | `ATLAS_ORIGIN` | Exact public HTTPS origin with no path or trailing slash. Local Node runs default to `http://127.0.0.1:8787` with the configured port. HTTP is accepted only for the loopback address or `localhost`. |
 | `ATLAS_DATA_DIR` | Defaults to `.atlas/server` relative to the starting directory. Use an absolute path for services. |
-| `ATLAS_OWNER_NAME` and `ATLAS_OWNER_EMAIL` | Optional profile values. Set these before first launch and keep them stable. They do not enable email sign-in or invitations. |
+| `ATLAS_OWNER_NAME` and `ATLAS_OWNER_EMAIL` | Optional owner profile values. Set these before first launch and keep them stable. The owner signs in through **Owner**. Members use their individual email addresses and passwords through **Member**. |
 | `UNSPLASH_ACCESS_KEY` | Optional provider key for image search. Configure only when the instance should connect to that provider. |
 | `ATLAS_CONTAINER` | The supplied image sets `1`. This permits an internal bind to `0.0.0.0` and requires an HTTPS origin. Leave unset outside an isolated container. |
 
-Forwarded client IP headers are ignored. Users behind the same proxy share a login attempt limit. Avoid recording cookies, authorization headers, activation codes or request bodies in proxy logs.
+The server ignores forwarded client IP headers. Users behind the same proxy share a source limit. Member sign-ins also have per-address limits. Keep the host clock accurate for authenticator codes. Exclude cookies, authorization headers, codes, setup keys and request bodies from proxy logs.
 
 ## Back up, upgrade and restore
 
-For a standard Node installation, use the [verified backup and restore commands](backup.md). The backup excludes browser sessions, recovery codes and agent credentials. Keep a protected copy of the corresponding `atlas.key` in a separate location. After restoring, sign in with the password in use at backup time and [set up recovery again](account.md).
+For a standard Node installation, use the [verified backup and restore commands](backup.md). The snapshot retains member access and active encrypted authenticators. It excludes pending enrollment, browser sessions, invitations, recovery codes and agent credentials. Keep a protected copy of the corresponding `atlas.key` in a separate location. After restoring, sign in with the owner password and any authenticator in use at backup time. Review membership and [set up recovery again](account.md).
 
 ### Full volume copy for Compose or a manual rollback
 
-Keep the entire data directory, including `atlas.sqlite`, any SQLite sidecar files and `atlas.key`. Protect the directory and backups as sensitive data. The installation key does not encrypt the entire SQLite database. Use encrypted storage and keep backups outside the checkout. Backups can contain active sessions and agent grants.
+Keep the entire data directory, including `atlas.sqlite`, any SQLite sidecar files and `atlas.key`. Protect the directory and backups as sensitive data. The installation key does not encrypt the entire SQLite database. Use encrypted storage and keep backups outside the checkout. Full directory copies can contain active owner and member sessions, recovery codes, pending invitations, encrypted authenticators and agent grants.
 
 1. Stop the service and confirm that it has exited. Use `sudo systemctl stop atlas` for the unit above or `docker compose stop atlas` for Compose.
 2. Copy the full directory into a fresh private backup destination. Preserve ownership and permissions. On Unix, Atlas expects a directory readable only by the service account with mode `0700`, and files with mode `0600`.
 3. Build the new release, run `npm run check` in the source checkout and install the matching three files together. For Compose, run `docker compose up --build --detach`. Keep the previous release until you verify sign-in, a page, a representative attachment and agent access.
-4. For recovery, stop Atlas and restore the complete backup into a **new empty directory**. Point the original release at that directory. Verify it privately before routing users to it. Sign out other sessions, replace the recovery code and revoke obsolete agent grants. An activated backup expects its existing password.
+4. For recovery, stop Atlas and restore the complete backup into a **new empty directory**. Point the original release at that directory. Verify it privately before routing users to it. Review all accounts, sign out old sessions, replace the owner recovery code and revoke obsolete invitations and agent grants. An activated backup expects the previous password and any enrolled authenticator.
 
 For example, with the Compose service stopped, use the following command on a POSIX host. Choose an encrypted backup location with enough free space. The helper container reads the existing volume and writes the archive to the host through standard output.
 

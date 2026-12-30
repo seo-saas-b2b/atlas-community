@@ -1,38 +1,59 @@
-# Protect your Atlas account
+# Accounts, invitations and recovery
 
 [README](../README.md) · [Security policy](../SECURITY.md) · [Node backups](backup.md)
 
-An installation has one owner. These settings apply to **every workspace on this installation**. Open the account menu at the bottom of the sidebar and choose **Settings → Security**. On a phone, open the sidebar first.
+Atlas Community 0.3.0 has one installation owner. Each collaborator signs in with an individual member account. A person's password and authenticator apply across their workspaces on this installation. The owner chooses each member's role separately per workspace.
 
-## Set up recovery before you need it
+Open the account menu at the bottom of the sidebar to reach **Settings**. On a phone, open the sidebar first.
 
-1. Choose **Recovery code** and enter your current password. Select **Create recovery code**.
-2. Save the code and its expiry date in a secure place separate from your password. Anyone with this code can reset your password. The download is a plain text file. Remove it from Downloads and clear any clipboard history after storing it.
-3. Close the dialog. Atlas keeps a hash of the code. You cannot retrieve the original from Atlas. Replace it before the displayed expiry date.
+## Enable two-step verification
 
-Only the newest code works. It expires after 180 days or on first use. If you lose it while you still know the password, create a replacement immediately. You can also choose **Revoke recovery code**.
+Atlas supports authenticator apps that generate six-digit time-based codes (TOTP). Each person opts in separately. Enabling it for the owner leaves member accounts unchanged.
 
-## If you forget your password
+| Account | Where to start | After entering the current password |
+| --- | --- | --- |
+| Owner | **Settings → Security → Authenticator app** | Select **Set up authenticator** |
+| Member | **Settings → Two-step verification** | Select **Set up** |
 
-1. Open the sign-in screen on your own Atlas domain. Choose **Use a recovery code**.
-2. Paste the code or choose the downloaded file. Set a new unique password of at least 12 characters. Confirm it and submit.
-3. Sign in with the new password. Create a fresh recovery code.
-4. Review your workspaces and unfinished imports. Reconnect trusted agents with new, narrowly scoped tokens. Reissue an import token and review the preview before approving a resumed MCP import.
+1. Scan the QR code in your authenticator app. On the same device, expand the manual setup key and enter it in the app. Atlas generates the QR code locally. Keep both the QR code and the setup key private.
+2. Within ten minutes, enter the current six-digit code in Atlas. Select **Verify and enable** as the owner or **Enable verification** as a member. Setup ends your other sessions. Each accepted code works once. Wait for the next code if you just used one.
+3. **Owners** receive a new recovery code that replaces any previous one. Save it before leaving the screen. **Members** should keep a protected backup of their authenticator. The owner can replace a lost member account using the procedure below.
+4. Sign in from a second browser to check both factors. Keep your original session open until this works. If codes consistently fail, check that your device and server clocks are accurate.
 
-Recovery requires a valid code created in advance. Atlas has no email reset or default password. The original activation file cannot unlock an activated account. A [verified Node backup](backup.md) still requires the password in use when it was taken. Keep a working copy of that password in protected storage.
+To turn verification off, return to the same setting and provide your current password and a fresh code. This also signs out your other sessions. Anyone who knows your password can then sign in.
 
-## Control access
+## Invite a collaborator
 
-| Action | Browser sessions | Recovery code | Agent and MCP import tokens |
-| --- | --- | --- | --- |
-| Sign out other sessions | Current session stays open | Unchanged | Unchanged |
-| Sign out everywhere | All end | Unchanged | Unchanged |
-| Change password | All end | Invalidated | Unchanged |
-| Reset with a recovery code | All end | Consumed | Revoked, including pending MCP import approvals |
-| Restore a verified Node snapshot | Start a new session | Excluded | Excluded |
+1. Switch to the intended workspace. Choose **Settings → Members → Invite** and check the workspace name.
+2. Enter the person's email and select **Viewer** to read, **Commenter** to read and comment, or **Editor** to create and edit pages. The invitation grants access to workspace pages. Restricted pages retain their own rules. Review direct page grants and teamspace membership separately.
+3. Choose **Create invitation code** and then **Copy code**. Deliver the installation URL and the code privately to the intended person. Atlas sends no email and does not verify mailbox ownership. Anyone who has both the code and invited address can claim a new account. Keep codes out of URLs, group chats and tickets.
+4. The recipient opens the installation and selects **Member → Use an invitation code**. Enter the invited address, name and code. Choose and confirm a unique password of at least 12 characters. For an existing account here, use its current password and provide a fresh authenticator code if enabled. Choose **Join workspace**.
+5. On later visits, select **Member** and use the same address and password. Owners select **Owner**.
 
-Sessions last up to 14 days. The list shows start and expiry times and identifies the current session. Several tabs can share a session. A revoked browser loses server access immediately. Unsaved edits on signed-out devices may be lost. A visible tab normally returns to sign-in at its next access check. Disconnected devices may still show previously loaded data.
+An invitation expires after 24 hours or on first use. You can have up to 100 pending invitations per workspace. Atlas displays each code once. Creating a replacement for the same workspace and address invalidates the previous code. To cancel one, go to **Members → Invite → Pending invitations** and select **Revoke**.
 
-If a device is lost, sign out other sessions and change your password. Review tokens under **Settings → Agents & apps** and unfinished imports under **Import from Notion**. Revoke unknown access. Rotate any credentials that may have left your control at their respective providers. Resetting an Atlas password cannot revoke an external provider's credentials.
+## Change or remove access
 
-Raw database exports and full volume copies can preserve older access. Test such restores in isolation, revoke old sessions, codes and tokens, then reconnect only the clients you still trust.
+Open **Settings → Members** and select the member. Choose a new workspace role or select **Remove from workspace** and confirm. Either action signs that member out on all devices across the installation. Warn them to save their work first.
+
+Changing a role leaves existing page and teamspace grants in place. Check those grants when reducing access. Removal clears the person's direct page grants and team memberships in that workspace. Access to other workspaces continues after signing in again. Removing the last membership deletes the member's login and authenticator. Historical contributions remain.
+
+**If a member loses their password or authenticator**, verify the person's identity privately. Record their intended workspace, teamspace and page permissions. The owner must remove them from every workspace on that installation before creating a replacement invitation. The new account receives a new identity. Restore only the access it still needs and set up verification again. Atlas offers no email reset.
+
+## Protect and recover the owner account
+
+Keep the single-use owner recovery code separate from your password and authenticator. Anyone who has it can replace the owner's password and remove the owner's second factor. Treat a downloaded code as plain text. Move it into protected storage and clear the download and clipboard history.
+
+- To issue or replace a code, go to **Settings → Security → Recovery code**, enter the current password and a fresh authenticator code if enabled, then choose **Create recovery code** or **Replace recovery code**. To cancel one, choose **Revoke recovery code**.
+- Only the latest code works. It expires after 180 days or on first use. Atlas stores a hash and cannot display it again. Replace it before expiry and after a password change.
+- To recover access, open **Owner → Use a recovery code** on your own sign-in page. Paste the saved code or choose its file. Set and confirm a new password of at least 12 characters. Sign in again, reconnect an authenticator and save the new recovery code.
+
+Recovery signs out the owner and all members, cancels pending invitations and revokes agent and migration credentials, including pending MCP approvals. Existing memberships and members' enrolled authenticators remain. Review access, replace necessary invitations and reconnect trusted agents. Review unfinished imports before approving them again.
+
+Recovery requires a valid code created in advance. The activation file cannot unlock an activated account. A [verified Node backup](backup.md) still requires the password and any authenticator in use at backup time.
+
+## Sessions and credentials
+
+Sessions last up to 14 days. The owner's **Settings → Security → Browser sessions** lists only owner sessions and identifies the current one. Several tabs can share a session. **Sign out other sessions** keeps the current owner session. **Sign out everywhere** ends all owner sessions. A revoked session loses server access immediately. Disconnected devices may still show previously loaded data.
+
+Use **Settings → Security → Change password** as the owner or **Settings → Change password** as a member. A password change ends that account's sessions and keeps its active authenticator. An owner password change invalidates the recovery code. Ordinary sign-out and password changes leave agent tokens active. Review them separately under **Settings → Agents & apps**. Rotate any exposed external credentials at their providers.

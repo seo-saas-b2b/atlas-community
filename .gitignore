@@ -20,3 +20,5 @@ wrangler.toml
 atlas.snapshot
 atlas-recovery*.txt
 activation.txt
+atlas-activation*.txt
+atlas-invitation*.txt

@@ -13,7 +13,7 @@ const ignored = new Set([
   "coverage",
 ]);
 const forbidden =
-  /(?:^|\/)(?:\.env(?:\..*)?|\.dev\.vars.*|(?:activation|atlas-recovery.*|secrets?|seed|records|patch|layout-assets|record-assets)\.(?:json|txt)|wrangler\.(?:toml|jsonc?)|.*\.(?:sqlite3?|snapshot|db|bak|pem|key|log|zip|tgz))$/i;
+  /(?:^|\/)(?:\.env(?:\..*)?|\.dev\.vars.*|(?:activation|atlas-(?:recovery|activation|invitation).*|secrets?|seed|records|patch|layout-assets|record-assets)\.(?:json|txt)|wrangler\.(?:toml|jsonc?)|.*\.(?:sqlite3?|snapshot|db|bak|pem|key|log|zip|tgz))$/i;
 const unsafe =
   /(?:-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----|github_pat_[A-Za-z0-9_]{40,}|gh[pousr]_[a-zA-Z0-9]{30,}|AIza[A-Za-z0-9_-]{35}|sk-[A-Za-z0-9_-]{35,}|(?:ATLAS_KEY|ATLAS_ACTIVATION_CODE)["']?\s*[:=]\s*["']?[A-Za-z0-9/+=]{42,}|amt_[a-f0-9-]{72}|Bearer [a-zA-Z0-9_-]{40,})/;
 const files = [];
