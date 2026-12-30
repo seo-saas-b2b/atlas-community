@@ -1,0 +1,491 @@
+/* This view can be embedded inside a narrow database block on desktop. */
+.atlas-calendar {
+  padding: 0 0 24px;
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+.ac-toolbar,
+.ac-nav,
+.ac-meta,
+.ac-top,
+.ac-panel-head {
+  display: flex;
+  align-items: center;
+}
+.ac-toolbar {
+  gap: 12px;
+  padding: 13px 0;
+  flex-wrap: wrap;
+}
+.ac-toolbar strong {
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.ac-toolbar strong::first-letter,
+.ac-panel-head strong::first-letter,
+.ac-weekday::first-letter {
+  text-transform: uppercase;
+}
+.ac-nav,
+.ac-meta {
+  gap: 3px;
+}
+.ac-meta {
+  margin-left: auto;
+  max-width: 55%;
+}
+.ndb .atlas-calendar .ac-meta button,
+.ndb .atlas-calendar .ac-nav button {
+  padding: 5px 8px;
+  min-height: 32px;
+  font-size: 13px;
+}
+.ndb .atlas-calendar .ac-meta button {
+  color: var(--muted);
+}
+.ac-meta span,
+.ac-event b,
+.ac-event small {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ac-meta span {
+  max-width: 140px;
+}
+.ndb .atlas-calendar .ac-nav button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.ndb .atlas-calendar [data-ac-inbox] {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.ndb .atlas-calendar [data-ac-inbox][aria-pressed="true"] {
+  color: var(--accent);
+  background: var(--soft);
+}
+.ac-meta small,
+.ac-panel-head small {
+  font-size: 12px;
+  color: var(--muted);
+  background: var(--surface);
+  padding: 1px 5px;
+  border-radius: 4px;
+}
+.ndb .atlas-calendar .ac-jump {
+  display: flex;
+  justify-content: flex-start;
+  max-width: 100%;
+  margin-bottom: 10px;
+  font-size: 13px;
+  padding: 5px 8px;
+  color: var(--accent);
+  background: var(--soft);
+}
+.ac-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  border: 1px solid var(--line);
+  border-bottom-width: 0;
+  border-left-width: 0;
+  border-radius: 9px;
+  overflow: hidden;
+}
+.ac-weekday,
+.ac-cell {
+  border-bottom: 1px solid var(--line);
+  border-left: 1px solid var(--line);
+  min-width: 0;
+}
+.ac-weekday {
+  padding: 6px 9px;
+  background: var(--surface);
+  font-size: 12px;
+  color: var(--muted);
+  font-weight: 500;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.ac-cell {
+  min-height: 128px;
+  padding: 4px;
+  position: relative;
+}
+.ac-cell.ac-out {
+  background: var(--surface);
+}
+.ac-cell.ac-selected {
+  background: color-mix(in srgb, var(--soft) 48%, var(--bg));
+}
+.ac-cell.ac-drop {
+  box-shadow: inset 0 0 0 2px var(--accent);
+  background: var(--soft);
+}
+.ac-top {
+  justify-content: space-between;
+  margin: 0 0 3px;
+}
+.ndb .atlas-calendar .ac-day {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  background: none;
+  padding: 0;
+  gap: 3px;
+  color: var(--ink);
+  font-size: 13px;
+}
+.ndb .atlas-calendar .ac-day > span:first-child {
+  display: grid;
+  place-items: center;
+  width: 25px;
+  height: 25px;
+  border-radius: 50%;
+}
+.ndb .atlas-calendar .ac-out .ac-day {
+  color: var(--muted);
+}
+.ndb .atlas-calendar .ac-day:hover > span:first-child {
+  background: var(--hover);
+}
+.ndb .atlas-calendar .ac-today .ac-day > span:first-child {
+  background: var(--accent);
+  color: var(--bg);
+  font-weight: 600;
+}
+.ndb .atlas-calendar .ac-new,
+.ndb .atlas-calendar .ac-close {
+  padding: 4px;
+  color: var(--muted);
+}
+.ndb .atlas-calendar .ac-top .ac-new {
+  opacity: 0;
+}
+.ndb .atlas-calendar .ac-cell:is(:hover, :focus-within) .ac-new {
+  opacity: 1;
+}
+.ac-dots {
+  display: none;
+}
+.ac-marker,
+.ac-dots i {
+  flex: none;
+  display: block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--item-tone, var(--muted));
+}
+.ac-stack {
+  display: grid;
+  gap: 3px;
+}
+.ndb .atlas-calendar .ac-event {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 5px;
+  width: 100%;
+  font-size: 12px;
+  line-height: 1.4;
+  padding: 4px 5px;
+  border-radius: 4px;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ink);
+  background: var(--item-bg, var(--bg));
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.ndb .atlas-calendar .ac-event:enabled:hover {
+  background: var(--hover);
+}
+.ndb .atlas-calendar .ac-event:enabled:active[draggable="true"] {
+  cursor: grabbing;
+}
+.ac-event > span {
+  display: block;
+  min-width: 0;
+}
+.ac-event b {
+  font-weight: 500;
+}
+.ac-event small {
+  color: var(--muted);
+  font-size: 12px;
+  margin-top: 1px;
+}
+.ac-event time {
+  flex: none;
+  color: var(--muted);
+  font-size: 11px;
+}
+.ndb .atlas-calendar .ac-stack .ac-continued {
+  margin-left: -4px;
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+  width: calc(100% + 4px);
+}
+.ndb .atlas-calendar .ac-stack .ac-continues {
+  margin-right: -4px;
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+  width: calc(100% + 4px);
+}
+.ndb .atlas-calendar .ac-stack .ac-continues.ac-continued {
+  width: calc(100% + 8px);
+}
+.ndb .atlas-calendar [data-ac-overflow],
+.ndb .atlas-calendar [data-ac-more] {
+  justify-content: flex-start;
+  padding: 3px 4px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.ac-panel {
+  display: none;
+  grid-column: 1/-1;
+  min-width: 0;
+  padding: 9px 12px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+.ac-panel.ac-expanded,
+.ac-panel.ac-unscheduled {
+  display: block;
+}
+.ac-panel.ac-expanded {
+  border-top: none;
+  border-right: none;
+}
+.ac-panel.ac-unscheduled {
+  border-radius: 8px;
+  margin-bottom: 12px;
+}
+.ac-panel-head {
+  gap: 6px;
+  margin-bottom: 4px;
+}
+.ac-panel-head strong {
+  font-size: 14px;
+  font-weight: 550;
+}
+.ac-panel-head small {
+  margin-right: auto;
+  background: var(--bg);
+}
+.ac-agenda {
+  max-height: min(310px, 38dvh);
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.ndb .atlas-calendar .ac-agenda .ac-event {
+  font-size: 14px;
+  padding: 8px 9px;
+  gap: 8px;
+  border-radius: 6px;
+  margin: 2px 0;
+  box-shadow: none;
+}
+.ac-agenda .ac-event time {
+  font-size: 12px;
+  min-width: 76px;
+  max-width: 41%;
+}
+.ac-agenda p {
+  color: var(--muted);
+  font-size: 13px;
+  margin: 6px 0;
+}
+.ndb .atlas-calendar [data-ac-more] {
+  padding: 7px;
+  color: var(--accent);
+}
+@media (pointer: coarse) {
+  .ndb .atlas-calendar .ac-top .ac-new {
+    opacity: 1;
+  }
+}
+@container (max-width:850px) {
+  .ac-toolbar {
+    gap: 6px;
+  }
+  .ac-meta span {
+    max-width: 105px;
+  }
+  .ndb .atlas-calendar .ac-stack .ac-event {
+    gap: 4px;
+    padding-right: 3px;
+  }
+  .ac-stack .ac-event time {
+    font-size: 10px;
+  }
+}
+@container (max-width:680px) {
+  .ac-toolbar {
+    justify-content: space-between;
+    gap: 3px;
+    padding: 8px 0 5px;
+  }
+  .ac-toolbar strong {
+    font-size: 16px;
+  }
+  .ac-meta {
+    order: 1;
+    flex: 0 0 100%;
+    max-width: 100%;
+    justify-content: space-between;
+  }
+  .ac-meta span {
+    max-width: none;
+  }
+  .ndb .atlas-calendar .ac-meta button,
+  .ndb .atlas-calendar .ac-nav button {
+    min-height: 38px;
+    padding: 6px;
+  }
+  .ndb .atlas-calendar .ac-nav button:not([data-ac-nav="0"]) {
+    width: 34px;
+  }
+  .ac-nav {
+    margin-left: auto;
+    gap: 0;
+  }
+  .ac-weekday {
+    text-align: center;
+    background: none;
+    border: 0;
+    padding: 6px 0;
+    font-size: 12px;
+  }
+  .ac-grid {
+    border: none;
+    border-radius: 0;
+    overflow: visible;
+  }
+  .ac-cell,
+  .ac-cell.ac-out,
+  .ac-cell.ac-selected {
+    border: 0;
+    background: none;
+    min-height: 44px;
+    padding: 0;
+  }
+  .ac-cell.ac-drop {
+    border-radius: 8px;
+  }
+  .ac-top {
+    height: 100%;
+    margin: 0;
+  }
+  .ndb .atlas-calendar .ac-cell .ac-top .ac-new,
+  .ac-stack {
+    display: none;
+  }
+  .ndb .atlas-calendar .ac-day {
+    width: 100%;
+    height: 100%;
+    font-size: 14px;
+    padding: 3px 0;
+    gap: 2px;
+  }
+  .ndb .atlas-calendar .ac-day > span:first-child {
+    width: 29px;
+    height: 29px;
+  }
+  .ndb .atlas-calendar .ac-selected .ac-day > span:first-child {
+    background: var(--accent);
+    color: var(--bg);
+    font-weight: 600;
+  }
+  .ndb .atlas-calendar .ac-today:not(.ac-selected) .ac-day > span:first-child {
+    color: var(--accent);
+    background: var(--soft);
+  }
+  .ac-dots {
+    display: flex;
+    height: 5px;
+    align-items: center;
+    gap: 2px;
+  }
+  .ac-dots i {
+    width: 4px;
+    height: 4px;
+  }
+  .ac-panel,
+  .ac-panel.ac-expanded {
+    display: block;
+    order: 1;
+    padding: 10px 0;
+    border: 0;
+    border-top: 1px solid var(--line);
+    margin-top: 11px;
+    background: none;
+  }
+  .ac-panel-head {
+    min-height: 38px;
+  }
+  .ac-panel-head small {
+    background: var(--surface);
+  }
+  .ndb .atlas-calendar .ac-panel-head button {
+    width: 38px;
+    height: 38px;
+    color: var(--accent);
+    flex: none;
+  }
+  .ndb .atlas-calendar .ac-panel:not(.ac-unscheduled) .ac-close {
+    display: none;
+  }
+  .ndb .atlas-calendar .ac-agenda .ac-event {
+    min-height: 44px;
+    padding-inline: 5px;
+  }
+  .ac-panel:not(.ac-unscheduled) .ac-agenda {
+    max-height: none;
+    overflow: visible;
+  }
+  .ac-panel.ac-unscheduled {
+    padding: 5px 9px;
+    border: 1px solid var(--line);
+  }
+  .ac-agenda p {
+    margin-left: 4px;
+  }
+}
+.ndb .atlas-calendar .ac-switch-month {
+  padding: 5px 3px;
+  gap: 4px;
+}
+.ac-switch-month svg {
+  color: var(--muted);
+}
+.ndb .ac-year {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 3px 0;
+}
+.ndb .ac-year button {
+  width: 37px;
+  height: 37px;
+}
+.ndb .ac-months {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  width: min(254px, 82vw);
+  padding: 4px;
+}
+.ndb .ac-months button {
+  min-height: 40px;
+  text-transform: capitalize;
+}
+.ndb .ac-months button[aria-pressed="true"] {
+  color: var(--accent);
+  background: var(--soft);
+}

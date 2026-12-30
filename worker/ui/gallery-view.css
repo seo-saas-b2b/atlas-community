@@ -1,0 +1,270 @@
+/* Gallery widths follow the database container, including narrow page panels. */
+.ndb .ndb-gallery {
+  --gallery-min: 254px;
+  --gallery-size: 15px;
+  --gallery-space: 13px;
+  --gallery-lines: 5;
+  --gallery-height: 208px;
+  display: grid;
+  grid-template-columns: repeat(
+    auto-fill,
+    minmax(min(100%, var(--gallery-min)), 1fr)
+  );
+  align-items: start;
+  gap: 16px;
+  padding-block: 16px;
+}
+.ndb .ndb-gallery[data-gallery-size="small"] {
+  --gallery-min: 191px;
+  --gallery-size: 14px;
+  --gallery-space: 9px;
+  --gallery-lines: 4;
+  --gallery-height: 176px;
+  gap: 11px;
+}
+.ndb .ndb-gallery[data-gallery-size="large"] {
+  --gallery-min: 348px;
+  --gallery-size: 16px;
+  --gallery-space: 16px;
+  --gallery-lines: 6;
+  --gallery-height: 282px;
+  gap: 20px;
+}
+.ndb .ndb-gallery-card {
+  padding: 0;
+  overflow: hidden;
+  border-radius: 11px;
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto var(--gallery-height);
+}
+.ndb .ndb-gallery[data-gallery-preview="none"] .ndb-gallery-card {
+  contain-intrinsic-block-size: auto 85px;
+}
+.ndb .ndb-gallery-card:focus-within {
+  border-color: color-mix(in srgb, var(--accent) 62%, var(--line));
+}
+.ndb .ndb-gallery-details {
+  padding: calc(var(--gallery-space) - 3px) var(--gallery-space);
+}
+.ndb .ndb-gallery-card .ndb-card-title {
+  margin: 0;
+  gap: 1px;
+  font-size: var(--gallery-size);
+}
+.ndb .ndb-gallery-card .ndb-card-title .ndb-status {
+  min-height: calc(1.55 * var(--gallery-size) + 8px);
+}
+.ndb .ndb-gallery-card .ndb-title[data-open] {
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  font-weight: 600;
+  line-height: 1.48;
+}
+.ndb .ndb-gallery-card .ndb-card-meta:not(:empty) {
+  margin-block: 5px 2px;
+  gap: 2px 4px;
+}
+.ndb .ndb-gallery-card .ndb-card-meta .ndb-cell {
+  min-width: 0;
+  overflow: hidden;
+}
+.ndb .ndb-gallery-cover,
+.ndb .ndb-gallery-text {
+  position: relative;
+  overflow: hidden;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+.ndb .ndb-gallery-cover {
+  aspect-ratio: 16 / 9;
+}
+.ndb .ndb-gallery-cover img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+  user-select: none;
+}
+.ndb .ndb-gallery[data-gallery-fit="true"] .ndb-gallery-cover img {
+  object-fit: contain;
+}
+.ndb .ndb-gallery-text {
+  padding: calc(var(--gallery-space) + 4px);
+  color: color-mix(in srgb, var(--ink) 52%, var(--muted));
+  background: color-mix(in srgb, var(--surface) 72%, var(--bg));
+  font-size: max(13px, calc(var(--gallery-size) - 1px));
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.ndb .ndb-gallery-card.ndb-painted .ndb-gallery-text {
+  background: color-mix(in srgb, var(--item-bg) 40%, var(--bg));
+}
+.ndb .ndb-gallery-text > div {
+  display: -webkit-box;
+  -webkit-line-clamp: var(--gallery-lines);
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  max-height: calc(1.55em * var(--gallery-lines));
+}
+.ndb .ndb-gallery-text :is(span, strong) {
+  display: block;
+}
+.ndb .ndb-gallery-text strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+.ndb .ndb-gallery-task,
+.ndb .ndb-gallery-bullet {
+  position: relative;
+  padding-inline-start: 1.35em;
+}
+.ndb .ndb-gallery-task > i {
+  position: absolute;
+  inset-inline-start: 0;
+  top: 0.3em;
+  width: 0.94em;
+  height: 0.94em;
+  border-radius: 3px;
+  border: 1px solid var(--muted);
+  display: grid;
+  place-items: center;
+}
+.ndb .ndb-gallery-task.is-done {
+  text-decoration: line-through;
+  color: var(--muted);
+}
+.ndb .ndb-gallery-task.is-done > i {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.ndb .ndb-gallery-task svg {
+  color: var(--bg);
+  width: 100%;
+  height: 100%;
+  stroke-width: 3;
+}
+.ndb .ndb-gallery-bullet::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: 0.29em;
+  top: 0.62em;
+  width: 0.32em;
+  height: 0.32em;
+  background: var(--muted);
+  border-radius: 50%;
+}
+.ndb .ndb-gallery-sizes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+  padding: 3px 6px 6px;
+}
+.ndb .ndb-gallery-sizes button {
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  padding: 10px 4px 7px;
+  border: 1px solid var(--line);
+  color: var(--muted);
+  border-radius: 8px;
+}
+.ndb .ndb-gallery-sizes button[aria-pressed="true"] {
+  background: var(--soft);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.ndb .ndb-gallery-sizes i {
+  display: block;
+  width: 40px;
+  height: 18px;
+  --gallery-pitch: 14px;
+  background: repeating-linear-gradient(
+    to right,
+    currentColor 0 calc(var(--gallery-pitch) - 2px),
+    transparent calc(var(--gallery-pitch) - 2px) var(--gallery-pitch)
+  );
+  border-radius: 2px;
+  opacity: 0.74;
+}
+.ndb .ndb-gallery-sizes [data-gallery-size="small"] i {
+  --gallery-pitch: 10.5px;
+}
+.ndb .ndb-gallery-sizes [data-gallery-size="large"] i {
+  --gallery-pitch: 21px;
+}
+@container (max-width: 520px) {
+  .ndb .ndb-gallery {
+    padding-block: 12px;
+  }
+  .ndb .ndb-gallery[data-gallery-size="small"] {
+    --gallery-min: 140px;
+    --gallery-space: 7px;
+    gap: 9px;
+  }
+  .ndb .ndb-gallery[data-gallery-size="small"] .ndb-card-title {
+    flex-wrap: wrap;
+  }
+  .ndb .ndb-gallery[data-gallery-size="small"] .ndb-title {
+    order: 1;
+    flex-basis: 100%;
+    font-size: 14px;
+  }
+  .ndb .ndb-gallery[data-gallery-size="small"] .ndb-status {
+    margin-inline-end: auto;
+  }
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .ndb .ndb-gallery-card {
+    transition:
+      box-shadow 140ms ease,
+      border-color 140ms ease;
+  }
+  .ndb .ndb-gallery-card:hover {
+    box-shadow: 0 3px 9px #00000012;
+  }
+}
+@media (pointer: coarse) {
+  .ndb .ndb-gallery-card .ndb-card-title .ndb-status,
+  .ndb .ndb-gallery-card .ndb-card-title .ndb-handle {
+    min-height: 38px;
+  }
+  .ndb .ndb-gallery-card .ndb-title[data-open] {
+    padding-block: 8px;
+  }
+}
+/* Image cards can use the full caption width. Keep actions reachable with
+   keyboard focus and on touch without covering the title. */
+.ndb .ndb-gallery-card:has(> .ndb-gallery-cover) {
+  position: relative;
+}
+.ndb
+  .ndb-gallery-cover
+  + .ndb-gallery-details
+  .ndb-card-title
+  :is(.ndb-handle, .ndb-rename) {
+  position: absolute;
+  inset-block-start: 7px;
+  inset-inline-end: 8px;
+  border: 1px solid var(--line);
+  background: var(--raised);
+  box-shadow: 0 1px 5px #0001;
+}
+.ndb .ndb-gallery-cover + .ndb-gallery-details .ndb-card-title .ndb-rename {
+  inset-inline-end: 41px;
+}
+.ndb
+  .ndb-gallery-cover
+  + .ndb-gallery-details
+  .ndb-card-title
+  :is(.ndb-handle, .ndb-rename):hover {
+  background: var(--hover);
+}
+@media (pointer: coarse) {
+  .ndb .ndb-gallery-cover + .ndb-gallery-details .ndb-card-title .ndb-handle {
+    opacity: 1;
+    color: var(--ink);
+  }
+}

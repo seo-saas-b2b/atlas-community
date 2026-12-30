@@ -1,0 +1,107 @@
+.tree .group {
+  align-items: center;
+  margin-top: 12px;
+  min-height: 32px;
+}
+.tree .group h5 {
+  margin: 0 8px;
+  flex: 1;
+}
+.tree .group button,
+.tree .team-line button.small {
+  color: var(--muted);
+}
+.team-line {
+  display: flex;
+  align-items: center;
+  gap: 0;
+}
+.team-line button.team-name {
+  min-width: 0;
+  flex: 1;
+  font-weight: 550;
+}
+.tree button.browse-teams {
+  color: var(--muted);
+  font-size: 13px;
+  width: 100%;
+}
+.team-line .small {
+  width: 26px;
+  padding: 0;
+}
+main > header [data-a="discuss"] {
+  position: relative;
+}
+main > header [data-a="discuss"].has-comments:after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  right: 4px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 2px var(--bg);
+}
+#modal .notice-row {
+  display: flex;
+  align-items: start;
+  gap: 12px;
+  padding: 12px 10px;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  line-height: 1.45;
+  font-size: 14px;
+  border-bottom: 1px solid var(--line);
+  height: auto;
+  color: var(--ink);
+  width: 100%;
+  text-align: left;
+}
+#modal .notice-row svg {
+  flex: none;
+  color: var(--muted);
+  margin-top: 2px;
+}
+.notice-row small {
+  display: block;
+  color: var(--muted);
+  margin-bottom: 4px;
+}
+@media (max-width: 780px) {
+  .team-line .small {
+    width: 34px;
+    min-height: 38px;
+  }
+  .team-line .team-name span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .tree .group h5 {
+    margin-top: 0;
+  }
+}
+.signin .request-submit,
+.signin a:not(.blue) {
+  width: 100%;
+  justify-content: center;
+  min-height: 44px;
+}
+.signin a:not(.blue) {
+  margin-top: 8px;
+  color: var(--muted);
+}
+#modal:has([data-review]) .app-choice {
+  margin-bottom: 20px;
+  width: 100%;
+  justify-content: space-between;
+}
+#modal:has([data-review]) .line:last-child {
+  justify-content: space-between;
+}
+@media (max-width: 780px) {
+  .atlas-discussion .ad-post:not(:hover, :focus-within) .ad-byline button {
+    opacity: 1;
+  }
+}

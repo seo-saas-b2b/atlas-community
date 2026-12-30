@@ -1,0 +1,76 @@
+.ndb .ndb-pop .au-note,
+.ndb .ndb-pop .au-preview {
+  color: var(--muted);
+  padding: 6px 10px;
+  line-height: 1.45;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.ndb .ndb-pop .au-rule > span {
+  display: grid;
+  gap: 1px;
+  padding-block: 4px;
+}
+.ndb .ndb-pop .au-rule span > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.ndb .ndb-pop .au-rule span small {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--muted);
+}
+.ndb .au-rows button {
+  width: 100%;
+  justify-content: flex-start;
+  align-items: center;
+  gap: 8px;
+  padding-inline: 10px;
+}
+.ndb .au-rows button span {
+  min-width: 0;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.ndb .au-rows button svg:last-child {
+  margin-inline-start: auto;
+}
+.ndb .au-preview summary {
+  cursor: pointer;
+  color: var(--ink);
+}
+.ndb .au-preview p {
+  margin: 6px 0;
+  max-height: 150px;
+  overflow: auto;
+  white-space: pre-wrap;
+}
+.ndb .ndb-pop .au-label {
+  display: grid;
+  padding: 6px 10px;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.ndb .ndb-pop .au-label textarea {
+  width: 100%;
+  min-width: 0;
+  line-height: 1.5;
+  padding: 7px 9px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: var(--ink);
+  background: var(--bg);
+  resize: vertical;
+}
+@media (max-width: 660px), (pointer: coarse) {
+  .ndb .ndb-pop .au-label textarea {
+    font-size: 16px;
+  }
+  .ndb .au-rows button {
+    min-height: 42px;
+  }
+}

@@ -1,0 +1,65 @@
+window.AtlasI18n.register({
+  "Modèles de fiches": ["Record templates", "Plantillas de registros"],
+  "Enregistrer comme modèle": ["Save as template", "Guardar como plantilla"],
+  "Notes de réunion": ["Meeting notes", "Notas de reunión"],
+  "Ordre du jour": ["Agenda", "Orden del día"],
+  Décisions: ["Decisions", "Decisiones"],
+  "Actions et responsables": [
+    "Action items and owners",
+    "Acciones y responsables",
+  ],
+  "Fiche projet": ["Project brief", "Resumen del proyecto"],
+  Objectif: ["Goal", "Objetivo"],
+  "Périmètre et livrables": ["Scope and deliverables", "Alcance y entregables"],
+  "Critères de réussite": ["Success criteria", "Criterios de éxito"],
+  "Prochaines étapes": ["Next steps", "Próximos pasos"],
+  "Rapport de bug": ["Bug report", "Informe de error"],
+  "Étapes pour reproduire": ["Steps to reproduce", "Pasos para reproducirlo"],
+  "Résultat attendu": ["Expected result", "Resultado esperado"],
+  "Résultat observé": ["Actual result", "Resultado obtenido"],
+  Environnement: ["Environment", "Entorno"],
+  "Contenu de la fiche": ["Record content", "Contenido del registro"],
+  "Icône et arrière-plan": ["Icon and background", "Icono y fondo"],
+  "Renommer le modèle": ["Rename template", "Cambiar nombre de la plantilla"],
+  "Nom du modèle": ["Template name", "Nombre de la plantilla"],
+  "Partagé avec la base. Choisissez les éléments à reprendre. Le titre, les commentaires et les fichiers sont exclus.":
+    [
+      "Shared with this database. Choose what to include. Titles, comments and files are excluded.",
+      "Se comparte con esta base de datos. Elige qué incluir. Se excluyen el título, los comentarios y los archivos.",
+    ],
+  "Donnez un nom au modèle.": [
+    "Enter a template name.",
+    "Dale un nombre a la plantilla.",
+  ],
+  "Ce nom de modèle est déjà utilisé.": [
+    "This template name is already in use.",
+    "Ya existe una plantilla con este nombre.",
+  ],
+  "Sélectionnez au moins un élément à inclure.": [
+    "Select at least one item to include.",
+    "Elige al menos un elemento para incluir.",
+  ],
+  "Modèle enregistré": ["Template saved", "Plantilla guardada"],
+  "Fiche vide": ["Blank record", "Registro en blanco"],
+  "Cette base": ["This database", "Esta base de datos"],
+  "Pour commencer": ["Starter templates", "Plantillas iniciales"],
+  "Dans le menu d’une fiche, choisissez « Enregistrer comme modèle ».": [
+    "Choose “Save as template” from a record’s menu.",
+    "Elige «Guardar como plantilla» en el menú de un registro.",
+  ],
+  "Aucune propriété compatible avec cette base.": [
+    "No matching properties in this database.",
+    "No hay propiedades compatibles en esta base de datos.",
+  ],
+  "Utiliser ce modèle": ["Use this template", "Usar esta plantilla"],
+  "Retirer le modèle par défaut": [
+    "Clear default template",
+    "Quitar plantilla predeterminada",
+  ],
+  "Définir par défaut": ["Set as default", "Establecer como predeterminada"],
+  "Supprimer le modèle": ["Delete template", "Eliminar plantilla"],
+  "Supprimer « {0} » ? Les fiches existantes seront conservées.": [
+    "Delete “{0}”? Existing records will be kept.",
+    "¿Eliminar «{0}»? Se conservarán los registros existentes.",
+  ],
+});

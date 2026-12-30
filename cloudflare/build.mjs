@@ -1,0 +1,94 @@
+import { release as version } from "../worker/agent_contract.mjs";
+import { makeBrand } from "./branding.mjs";
+import { mkdirSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+import { frontend } from "./frontend.mjs";
+import { readFileSync as read, writeFileSync as write } from "node:fs";
+import { gzipSync } from "node:zlib";
+import { createHash } from "node:crypto";
+import { build } from "esbuild";
+
+export async function compile(
+  origin = "http://127.0.0.1:8787",
+  out = "dist/worker.mjs",
+) {
+  const url = new URL(origin);
+  if (url.origin !== origin || !["http:", "https:"].includes(url.protocol))
+    throw new Error("Expected an origin without a path");
+  const brand = await makeBrand(origin);
+  const assets = {};
+  for (const [name, raw] of Object.entries(frontend())) {
+    const text =
+      name === "/index.html"
+        ? brand
+            .inject(raw)
+            .replace(
+              '<html lang="en">',
+              '<html lang="en" data-cloud="direct" data-version="' +
+                version +
+                '">',
+            )
+        : raw;
+    if (!text) throw new Error("Empty asset " + name);
+    assets[name] = gzipSync(Buffer.from(text), { level: 9 }).toString("base64");
+  }
+  const release = {
+    publicBrand: brand.files,
+    assets,
+    login: brand.inject(read("cloudflare/login.html", "utf8")),
+  };
+  const r = await build({
+    entryPoints: ["cloudflare/main.mjs"],
+    bundle: true,
+    format: "esm",
+    platform: "browser",
+    // Shared UI helpers run in the Worker global scope. The browser assets
+    // are already packed separately and keep their original window bindings.
+    define: { window: "undefined" },
+    target: "es2022",
+    minify: true,
+    charset: "ascii",
+    legalComments: "none",
+    write: false,
+    plugins: [
+      {
+        name: "release",
+        setup(b) {
+          b.onResolve({ filter: /^atlas:release$/ }, () => ({
+            path: "release",
+            namespace: "atlas",
+          }));
+          b.onLoad({ filter: /.*/, namespace: "atlas" }, () => ({
+            contents: Object.entries(release)
+              .map(
+                ([k, v]) => "export const " + k + "=" + JSON.stringify(v) + ";",
+              )
+              .join("\n"),
+          }));
+        },
+      },
+    ],
+  });
+
+  const js =
+    "// Atlas Community " +
+    version +
+    " | Workers + D1\n" +
+    r.outputFiles[0].text.trim() +
+    "\n";
+  mkdirSync(dirname(out), { recursive: true });
+  write(out, js);
+  console.log(
+    "Atlas Community",
+    out,
+    gzipSync(js).length,
+    "compressed bytes",
+    createHash("sha256").update(js).digest("hex"),
+  );
+}
+if (
+  process.argv[1] &&
+  pathToFileURL(resolve(process.argv[1])).href === import.meta.url
+)
+  await compile();

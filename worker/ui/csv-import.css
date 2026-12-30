@@ -1,0 +1,239 @@
+dialog.atlas-csv {
+  width: min(570px, 95vw);
+  max-width: 95vw;
+  max-height: 90dvh;
+  padding: 0;
+  overflow: hidden;
+  font-size: 14px;
+}
+.atlas-csv[open] {
+  display: flex;
+  flex-direction: column;
+}
+.atlas-csv :is(h2, h3, p) {
+  margin: 0;
+}
+.atlas-csv h2 {
+  font-size: 17px;
+}
+.atlas-csv h3 {
+  font-size: 14px;
+  margin: 17px 0 5px;
+}
+.csv-head,
+.csv-foot,
+.csv-actions,
+.csv-options,
+.csv-options label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.csv-head,
+.csv-foot {
+  padding: 10px 18px;
+  flex-shrink: 0;
+}
+.csv-head {
+  border-bottom: 1px solid var(--line);
+}
+.csv-foot {
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+  flex-wrap: wrap;
+}
+.csv-actions {
+  margin-left: auto;
+}
+.csv-stats,
+.csv-note,
+.csv-mapping small {
+  color: var(--muted);
+  font-size: 13px;
+}
+.csv-stats {
+  flex: 1 1 180px;
+}
+.csv-body {
+  padding: 16px 18px 22px;
+  overscroll-behavior: contain;
+  overflow: auto;
+  min-height: 0;
+}
+.atlas-csv button {
+  padding: 6px 12px;
+  border-radius: 7px;
+  min-height: 36px;
+  font-weight: 500;
+}
+.atlas-csv .csv-x {
+  padding: 0 10px;
+  font-size: 21px;
+  color: var(--muted);
+}
+.atlas-csv button:hover:not(:disabled) {
+  background: var(--hover);
+}
+.atlas-csv button.csv-primary {
+  background: var(--accent);
+  color: var(--bg);
+}
+.atlas-csv button.csv-primary:hover:not(:disabled) {
+  background: var(--accent);
+  filter: brightness(0.93);
+}
+.atlas-csv button:disabled {
+  opacity: 0.55;
+}
+.atlas-csv .csv-drop {
+  width: 100%;
+  padding: 17px 12px;
+  border: 1px dashed var(--line);
+  background: var(--surface);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+  color: var(--accent);
+  margin-bottom: 7px;
+}
+.atlas-csv .csv-drop.is-over {
+  background: var(--soft);
+  border-color: var(--accent);
+}
+.csv-paste {
+  margin: 12px 0;
+}
+.atlas-csv summary {
+  cursor: pointer;
+  font-weight: 500;
+}
+.csv-paste textarea {
+  width: 100%;
+  resize: vertical;
+  min-height: 72px;
+  margin: 8px 0;
+}
+.csv-secondary {
+  background: var(--surface);
+  color: var(--accent);
+}
+.csv-options {
+  flex-wrap: wrap;
+}
+.csv-options input {
+  margin: 0;
+  width: 17px;
+  height: 17px;
+}
+.atlas-csv select,
+.csv-paste textarea {
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  min-height: 36px;
+  max-width: 100%;
+  padding: 6px 8px;
+}
+.csv-grid,
+.csv-scroll {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  margin-top: 8px;
+  overflow: auto;
+  max-height: 34dvh;
+}
+.csv-mapping {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  padding: 8px 10px;
+}
+.csv-mapping + .csv-mapping {
+  border-top: 1px solid var(--line);
+}
+.csv-mapping :is(b, small) {
+  display: block;
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.csv-mapping b {
+  font-weight: 500;
+}
+.csv-log {
+  white-space: pre-line;
+  font-size: 13px;
+  max-height: 115px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.csv-error:not(:empty) {
+  margin-top: 12px;
+  color: var(--danger);
+}
+.csv-scroll table {
+  border-collapse: collapse;
+  min-width: 100%;
+  font-size: 13px;
+  text-align: left;
+}
+.csv-scroll th {
+  background: var(--surface);
+  font-weight: 500;
+  color: var(--muted);
+}
+.csv-scroll :is(td, th) {
+  max-width: 225px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+  padding: 7px 10px;
+}
+.csv-scroll td {
+  border-top: 1px solid var(--line);
+}
+.csv-done {
+  position: fixed;
+  inset: auto 50% 32px auto;
+  transform: translateX(50%);
+  background: var(--ink);
+  color: var(--bg);
+  padding: 9px 16px;
+  border-radius: 9px;
+  box-shadow: var(--shadow);
+  z-index: 3000;
+  white-space: nowrap;
+}
+@media (max-width: 600px) {
+  dialog.atlas-csv {
+    width: 100vw;
+    max-width: 100vw;
+    margin: auto auto 0;
+    border-radius: 14px 14px 0 0;
+    max-height: 94dvh;
+  }
+  .csv-foot {
+    padding-bottom: max(12px, env(safe-area-inset-bottom));
+  }
+  .atlas-csv :is(button, select) {
+    min-height: 42px;
+  }
+  .atlas-csv :is(textarea, select) {
+    font-size: 16px;
+  }
+  .csv-options select {
+    width: 100%;
+  }
+  .csv-mapping {
+    gap: 7px;
+    grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+  }
+  .csv-stats {
+    flex-basis: 100%;
+  }
+  .csv-stats:empty {
+    display: none;
+  }
+}

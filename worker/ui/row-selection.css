@@ -1,0 +1,251 @@
+/* Reserve a small hit target so opening the controls never moves the title. */
+.ndb .ndb-table-title .ars-select {
+  flex: 0 0 23px;
+  min-height: 32px;
+  padding: 0;
+  color: var(--muted);
+  cursor: pointer;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.ndb .ars-select > span,
+.ndb .ars-all-box {
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  flex: none;
+  border-radius: 4px;
+  border: 1.35px solid color-mix(in srgb, var(--muted) 69%, transparent);
+  background: var(--bg);
+}
+.ndb .ars-select > span svg,
+.ndb .ars-all-box svg {
+  width: 13px;
+  height: 13px;
+  stroke-width: 2.4;
+}
+.ndb .ars-select[aria-checked="false"] svg,
+.ndb [aria-checked="mixed"] .ars-all-box svg {
+  display: none;
+}
+.ndb [aria-checked="mixed"] .ars-all-box::after {
+  content: "";
+  width: 8px;
+  height: 2px;
+  background: var(--bg);
+}
+.ndb .ars-select[aria-checked="true"] > span,
+.ndb .ars-all-box {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--bg);
+}
+.ndb
+  .ndb-table-scroll
+  tbody
+  tr[data-row]:has(.ars-select[aria-checked="true"])
+  > td {
+  background: color-mix(in srgb, var(--accent) 10%, var(--bg));
+}
+@media (hover: hover) and (pointer: fine) {
+  .ndb:not(.ars-active) tr:not(:hover, :focus-within) .ars-select {
+    opacity: 0;
+  }
+}
+.ndb .ars-dock {
+  position: sticky;
+  bottom: max(12px, env(safe-area-inset-bottom));
+  z-index: 12;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+  margin-top: 10px;
+}
+.ndb .ars-actions {
+  display: flex;
+  align-items: center;
+  background: var(--raised);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow);
+  color: var(--ink);
+  overflow: auto;
+  scrollbar-width: thin;
+  pointer-events: auto;
+  max-width: 100%;
+  border-radius: 12px;
+  padding: 4px;
+  gap: 2px;
+}
+.ndb .ars-actions button {
+  flex: none;
+  padding: 7px;
+  min-height: 34px;
+  min-width: 34px;
+}
+.ndb .ars-actions [data-ars-all] {
+  white-space: nowrap;
+  font-size: 14px;
+  font-weight: 550;
+  color: var(--accent);
+}
+.ndb .ars-actions [data-ars-delete] {
+  color: var(--danger);
+}
+.ndb .ars-actions [data-ars-clear] {
+  color: var(--muted);
+}
+.ndb .ars-actions [data-ars-all]::after {
+  content: "";
+  margin-inline-start: 5px;
+  width: 1px;
+  height: 17px;
+  background: var(--line);
+}
+.ndb .ndb-pop .ars-note,
+.ndb .ndb-pop .ars-empty {
+  padding: 9px 10px;
+  overflow-wrap: anywhere;
+}
+.ndb .ndb-pop .ars-note small {
+  display: block;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.45;
+  margin-top: 6px;
+  max-height: 5.7em;
+  overflow: auto;
+}
+.ndb .ndb-pop [data-ars-key][hidden] {
+  display: none;
+}
+.ndb .ndb-pop .ars-modes {
+  display: flex;
+  margin: 2px 6px 6px;
+  background: var(--surface);
+  border-radius: 7px;
+  padding: 3px;
+  gap: 2px;
+}
+.ndb .ndb-pop .ars-modes button {
+  flex: 1;
+  font-size: 13px;
+  padding: 7px 4px;
+  color: var(--muted);
+}
+.ndb .ndb-pop .ars-modes button[aria-pressed="true"],
+.ndb .ndb-pop [data-ars-bool][aria-pressed="true"],
+.ndb .ndb-pop [data-ars-empty][aria-pressed="true"] {
+  color: var(--accent);
+  background: var(--soft);
+}
+.ndb .ndb-pop .ars-input,
+.ndb .ndb-pop .ars-titles {
+  width: calc(100% - 12px);
+  margin: 3px 6px;
+  background: var(--bg);
+}
+.ndb .ndb-pop .ars-titles {
+  resize: vertical;
+  min-height: 90px;
+}
+.ndb .ndb-pop [data-ars-apply] {
+  justify-content: center;
+  text-align: center;
+  min-height: 38px;
+}
+.ndb .ndb-pop [data-ars-apply]:disabled {
+  opacity: 0.52;
+  cursor: default;
+}
+.ndb .ndb-pop [data-ars-value] span {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 780px), (pointer: coarse) {
+  .ndb .ndb-table-title .ars-select {
+    flex-basis: 30px;
+    min-height: 39px;
+  }
+  .ndb .ars-select > span,
+  .ndb .ars-all-box {
+    width: 17px;
+    height: 17px;
+  }
+  .ndb .ars-actions button {
+    min-height: 40px;
+    min-width: 38px;
+    padding-inline: 5px;
+  }
+  .ndb .ndb-pop .ars-modes button {
+    min-height: 39px;
+  }
+}
+
+/* Align the name with its heading. Keep the hover action out of the measured
+   text area, so it never forces a permanent ellipsis on a phone. */
+.ndb .tc-table .ndb-table-title {
+  gap: 1px;
+}
+.ndb .tc-table .ndb-table-title .ndb-title {
+  text-align: start;
+  padding-inline: 3px;
+}
+.ndb .tc-table .ndb-table-title .ndb-handle {
+  width: 25px;
+  padding-inline: 2px;
+}
+.ndb .tc-table .ndb-table-title .ndb-open {
+  position: absolute;
+  inset-inline-end: 27px;
+  box-shadow: var(--shadow);
+  border: 1px solid var(--line);
+}
+.ndb .tc-table .ndb-table-title:has(.ndb-inline) .ndb-open {
+  display: none;
+}
+.ndb .ndb-table-scroll .tc-table tr.tc-section th {
+  position: static;
+  background: var(--surface);
+  border-radius: 0;
+  box-shadow: none;
+  padding: 3px 6px;
+  overflow: visible;
+}
+.ndb .ndb-table-scroll .tc-table .tc-section th.ndb-tinted-group {
+  background: var(--item-bg);
+}
+.ndb .tc-section .ndb-group {
+  position: sticky;
+  left: 6px;
+  width: fit-content;
+  max-width: min(360px, 92cqw);
+  margin: 0;
+}
+.ndb .tc-section .ndb-group [data-add] {
+  margin-left: 2px;
+  width: 32px;
+  min-height: 32px;
+}
+.ndb .tc-table .tc-section .ndb-fold {
+  max-width: min(282px, calc(92cqw - 86px));
+}
+@media (max-width: 780px), (pointer: coarse) {
+  .ndb .tc-table .ndb-table-title .ars-select {
+    flex-basis: 27px;
+  }
+  .ndb .tc-table .ndb-table-title .ndb-handle {
+    width: 30px;
+    min-height: 40px;
+  }
+  .ndb .tc-table .ndb-table-title .ndb-open {
+    display: none;
+  }
+  .ndb .tc-table .ndb-table-title .ndb-title {
+    font-size: 14px;
+    min-height: 40px;
+  }
+  .ndb .ndb-table-scroll .tc-table tbody td:first-child {
+    padding-inline: 3px;
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "name": "atlas-community-workspace",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A self-hosted workspace for people and agents, built for Cloudflare Workers and D1.",
+  "license": "MIT",
+  "type": "module",
+  "engines": { "node": ">=22.19.0" },
+  "scripts": {
+    "dev": "node scripts/atlas.mjs dev",
+    "setup": "node scripts/atlas.mjs setup",
+    "build": "node cloudflare/build.mjs",
+    "configure": "node scripts/atlas.mjs configure",
+    "plan": "node scripts/atlas.mjs plan",
+    "deploy": "node scripts/atlas.mjs deploy",
+    "test": "node --test --test-concurrency=4 worker/*.test.mjs cloudflare/*.test.mjs scripts/*.test.mjs",
+    "smoke": "node scripts/smoke.mjs",
+    "check": "npm run build && npm test && npm run smoke && node scripts/release-check.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "jsdom": "26.1.0",
+    "miniflare": "5.20261217.1",
+    "sharp": "0.35.5",
+    "wrangler": "4.177.0"
+  }
+}

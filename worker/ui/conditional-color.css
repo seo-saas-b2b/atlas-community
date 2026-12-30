@@ -1,0 +1,43 @@
+.ndb .ndb-pop .cc-note {
+  padding: 6px 10px 8px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.ndb .cc-rule [data-cc-up] svg {
+  transform: rotate(180deg);
+}
+.ndb .cc-rule button[data-cc-remove]:hover svg {
+  color: var(--danger);
+}
+.ndb .cc-rule button:first-child {
+  min-width: 0;
+}
+.ndb .cc-rule .ndb-swatch {
+  flex: none;
+  background: color-mix(in srgb, var(--item-tone) 52%, var(--raised));
+}
+
+/* Keep the chosen tone visible against the light and dark canvas, including
+   the sticky title cell. Cell-specific backgrounds and selections stay on top. */
+.ndb .ndb-painted.ndb-conditional {
+  --item-bg: color-mix(in srgb, var(--item-tone) 17%, var(--bg));
+  background-color: var(--item-bg);
+}
+.ndb .ndb-card.ndb-conditional,
+.ndb .atlas-calendar .ac-event.ndb-conditional {
+  border-color: color-mix(in srgb, var(--item-tone) 38%, var(--line));
+  background-color: var(--item-bg);
+}
+.ndb .ndb-card.ndb-conditional:hover,
+.ndb .ndb-list-row.ndb-conditional:hover,
+.ndb .atlas-calendar .ac-event.ndb-conditional:enabled:hover {
+  background-color: color-mix(in srgb, var(--item-tone) 23%, var(--bg));
+}
+@media (max-width: 660px), (pointer: coarse) {
+  .ndb .ndb-pop .cc-rule button:not(:first-child) {
+    width: 40px;
+    min-height: 42px;
+  }
+}

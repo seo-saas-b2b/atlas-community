@@ -1,0 +1,208 @@
+.ndb .ndb-view-bar,
+.ndb .ndb-view-strip {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 3px;
+}
+.ndb .ndb-view-bar {
+  flex: 1;
+}
+.ndb .ndb-view-strip[hidden] {
+  display: none;
+}
+.ndb .ndb-view-strip {
+  overflow-x: auto;
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
+}
+.ndb .ndb-view-strip::-webkit-scrollbar {
+  display: none;
+}
+.ndb .ndb-view-strip .ndb-view-tab {
+  flex: none;
+  color: var(--muted);
+  max-width: 180px;
+  padding: 7px 10px;
+}
+.ndb [data-switch] {
+  flex: 0 0 auto;
+  max-width: min(220px, 100%);
+  min-height: 34px;
+}
+.ndb .ndb-view-strip .ndb-view-tab span,
+.ndb [data-switch] span,
+.ndb .ndb-group-plain {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ndb [data-switch] svg,
+.ndb-view-strip svg {
+  flex: none;
+}
+.ndb .ndb-toolbar-end {
+  flex: none;
+}
+.ndb .ndb-toolbar {
+  gap: 7px;
+}
+.ndb .ndb-view-bar:has(.ndb-view-tab) [data-switch] {
+  background: var(--hover);
+}
+.ndb .ndb-view-input {
+  display: grid;
+  gap: 7px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted);
+  padding: 6px 8px;
+}
+.ndb .ndb-view-input input {
+  font-size: 16px;
+  font-weight: 400;
+  color: var(--ink);
+  width: 100%;
+  height: 39px;
+}
+.ndb .ndb-view-note {
+  font-size: 13px;
+  color: var(--muted);
+  margin: 8px 10px 12px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.ndb .ndb-pop [data-view-error]:not(:empty) {
+  font-size: 13px;
+  color: var(--danger);
+  padding: 6px 8px;
+}
+.ndb .ndb-pop > button[data-confirm-view] {
+  color: var(--bg);
+  background: var(--accent);
+  justify-content: center;
+}
+.ndb .ndb-pop > button[data-confirm-view]:hover {
+  filter: brightness(0.93);
+}
+.ndb [data-tools].ndb-temporary {
+  color: var(--accent);
+  background: var(--soft);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.ndb .ndb-group button.ndb-fold {
+  margin: 0;
+  padding: 4px 2px;
+  max-width: calc(100% - 64px);
+  justify-content: flex-start;
+  gap: 4px;
+}
+.ndb .ndb-group button.ndb-fold svg {
+  flex: none;
+  color: var(--muted);
+}
+.ndb .ndb-group button.ndb-fold .ap-tag {
+  min-width: 0;
+  max-width: calc(100% - 19px);
+}
+.ndb .ndb-group button.ndb-fold .ap-tag > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ndb .ndb-group .ndb-group-plain {
+  font-size: 14px;
+  font-weight: 550;
+  color: var(--ink);
+}
+.ndb .ndb-column:has(.ndb-fold[aria-expanded="false"]) {
+  min-height: auto;
+}
+@container (max-width:550px) {
+  .ndb .ndb-view-strip {
+    display: none;
+  }
+  .ndb .ndb-toolbar [data-switch] {
+    padding-inline: 5px;
+  }
+  .ndb .ndb-view-bar:has(.ndb-view-tab) [data-switch] {
+    background: transparent;
+  }
+  .ndb .ndb-group button.ndb-fold {
+    min-height: 38px;
+  }
+}
+
+.ndb .ndb-all-columns {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 6px 6px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 5px;
+}
+.ndb .ndb-all-columns button {
+  flex: 1;
+  font-size: 13px;
+  color: var(--accent);
+  justify-content: center;
+  min-height: 36px;
+}
+.ndb .ndb-all-columns button + button {
+  color: var(--muted);
+}
+.ndb .tc-table tbody td:has(.ndb-cell:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.ndb .tc-table tbody button.ndb-cell:focus-visible {
+  outline: none;
+}
+
+.ndb .ndb-new-pair {
+  display: inline-flex;
+  align-items: stretch;
+  flex: none;
+}
+.ndb .ndb-new-pair .ndb-primary {
+  min-height: 34px;
+  color: var(--bg);
+  background: var(--accent);
+}
+.ndb .ndb-new-pair [data-new-record] {
+  border-radius: 7px 0 0 7px;
+  gap: 4px;
+  padding-inline: 10px;
+}
+.ndb .ndb-new-pair [data-record-templates] {
+  border-radius: 0 7px 7px 0;
+  padding-inline: 5px;
+  min-width: 30px;
+  border-left: 1px solid color-mix(in srgb, var(--bg) 26%, transparent);
+}
+.ndb .ndb-new-pair [data-record-templates][aria-expanded="true"] {
+  color: var(--bg);
+  background: var(--accent);
+  filter: brightness(0.9);
+}
+@container (max-width:550px) {
+  .ndb .ndb-new-pair .ndb-primary {
+    min-height: 38px;
+  }
+  .ndb .ndb-new-pair [data-new-record] {
+    padding-inline: 9px;
+  }
+  .ndb .ndb-new-pair [data-record-templates] {
+    min-width: 34px;
+  }
+}
+@container (max-width:315px) {
+  .ndb .ndb-new-pair [data-new-record] svg {
+    display: none;
+  }
+  .ndb .ndb-toolbar-end {
+    gap: 3px;
+  }
+  .ndb .ndb-toolbar {
+    gap: 3px;
+  }
+}

@@ -1,0 +1,268 @@
+import { readPages } from "./read-pages.mjs";
+// Run the actual compiled Worker against disposable D1 storage, with no external requests.
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync, cpSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { randomBytes, pbkdf2Sync } from "node:crypto";
+import { Script } from "node:vm";
+import { runtime } from "./local.mjs";
+import { frontend } from "../cloudflare/frontend.mjs";
+import { release } from "../worker/agent_contract.mjs";
+import { JSDOM } from "jsdom";
+
+const origin = "https://atlas.test",
+  code = randomBytes(32).toString("hex");
+const credentials = {
+  ATLAS_ORIGIN: origin,
+  ATLAS_KEY: randomBytes(32).toString("base64"),
+  ATLAS_ACTIVATION_CODE: code,
+};
+const sandbox = mkdtempSync(join(tmpdir(), "atlas-smoke-"));
+const start = (folder = "db", bindings = credentials) =>
+  runtime({
+    file: "dist/worker.mjs",
+    bindings,
+    persist: join(sandbox, folder),
+  });
+let mf = start();
+async function request(path, body, headers = {}, expected = 200) {
+  const post = body !== undefined;
+  const res = await mf.dispatchFetch(origin + path, {
+    method: post ? "POST" : "GET",
+    headers: {
+      ...(post ? { origin, "content-type": "application/json" } : {}),
+      ...headers,
+    },
+    body: post
+      ? typeof body === "string"
+        ? body
+        : JSON.stringify(body)
+      : undefined,
+  });
+  assert.equal(res.status, expected, path + " returned " + res.status);
+  assert.equal(res.headers.get("x-atlas-release"), release);
+  return res;
+}
+const json = async (...args) => (await request(...args)).json();
+const session = (res) => {
+  const cookie = res.headers.get("set-cookie");
+  assert.ok(cookie?.includes("Secure") && cookie.includes("HttpOnly"));
+  return { cookie: cookie.split(";")[0] };
+};
+const id = "workspace";
+let auth;
+const api = (action, body = {}, status = 200) =>
+  json("/api/" + action, { id, ...body }, auth, status);
+const mcp = async (headers, name, args = {}) => {
+  const response = await json(
+    "/v1/mcp",
+    {
+      jsonrpc: "2.0",
+      method: "tools/call",
+      id: 2,
+      params: { name, arguments: args },
+    },
+    headers,
+  );
+  assert.ok(response.result && !response.result.isError, name);
+  return JSON.parse(response.result.content[0].text);
+};
+async function browser() {
+  const source = await (await request("/", undefined, auth)).text();
+  const assets = {};
+  for (const path of Object.keys(frontend())) {
+    const value = await (await request(path, undefined, auth)).text();
+    assert.ok(value.trim());
+    if (path.endsWith(".js")) new Script(value, { filename: path });
+    assets[path] = value;
+  }
+  assert.match(source, /data-cloud="direct"/);
+  const { window: w } = new JSDOM(source, {
+    url: origin,
+    runScripts: "outside-only",
+    pretendToBeVisual: true,
+  });
+  const writes = [];
+  try {
+    w.structuredClone = structuredClone;
+    w.HTMLDialogElement.prototype.showModal = function () {
+      this.open = true;
+    };
+    w.HTMLDialogElement.prototype.close = function () {
+      this.open = false;
+    };
+    w.matchMedia = () => ({ matches: false, addEventListener() {} });
+    w.ResizeObserver = class {
+      observe() {}
+      disconnect() {}
+    };
+    w.HTMLElement.prototype.scrollTo = () => {};
+    w.HTMLElement.prototype.scrollIntoView = () => {};
+    w.fetch = async (path, options = {}) => {
+      assert.match(path, /^\/api\//);
+      if (path === "/api/save") writes.push(path);
+      return request(path, JSON.parse(options.body), auth);
+    };
+    w.eval(assets["/theme.js"]);
+    w.eval(assets["/atlas-ui.js"] + "\n" + assets["/app.js"]);
+    for (
+      let i = 0;
+      i < 100 && !w.document.querySelector("#body.notion-editor");
+      i++
+    )
+      await new Promise((r) => setTimeout(r, 15));
+    assert.ok(
+      w.document.querySelector("#body.notion-editor"),
+      "The owner should land in an editable page",
+    );
+    assert.ok(
+      w.document
+        .querySelector("header .atlas-version")
+        ?.textContent.includes(release),
+    );
+    assert.equal(w.document.documentElement.lang, "en");
+    assert.ok(
+      w.document.querySelector(".home-tips"),
+      "Blank home should offer onboarding",
+    );
+    assert.ok(w.document.querySelector('.home-tips [data-a="agents"]'));
+    assert.deepEqual(writes, []);
+  } finally {
+    w.close();
+  }
+}
+try {
+  assert.equal((await json("/release.json")).version, release);
+  const spec = await json("/openapi.json");
+  assert.deepEqual(spec.security, [{ BearerAuth: [] }]);
+  assert.equal(spec.info.version, release);
+  const landing = await (await request("/")).text();
+  assert.match(landing, /name="atlas-setup" content="yes"/);
+  assert.ok(
+    !landing.includes(code) && !landing.includes(credentials.ATLAS_KEY),
+  );
+  const salt = /name="atlas-salt" content="([^"]+)"/.exec(landing)[1];
+  const password = pbkdf2Sync(
+    randomBytes(32),
+    salt,
+    600000,
+    32,
+    "sha256",
+  ).toString("hex");
+  await request("/app.js", undefined, {}, 401);
+  await request("/api/load", { id }, { "X-User-Id": "owner" }, 401);
+  await request(
+    "/_atlas/activate",
+    { code, password },
+    { origin: "https://other.invalid" },
+    403,
+  );
+  auth = session(await request("/_atlas/activate", { code, password }));
+  await request("/_atlas/activate", { code, password }, {}, 401);
+  await request("/_atlas/logout", {}, auth);
+  await request("/api/me", {}, auth, 401);
+  auth = session(await request("/_atlas/login", { password }));
+  const state = await api("load");
+  assert.equal(state.role, "owner");
+  assert.deepEqual(
+    state.data.pages.map((p) => p.id),
+    ["home"],
+  );
+  await browser();
+  for (const action of [
+    "invite",
+    "join",
+    "public",
+    "share",
+    "publicStatus",
+    "requestAccess",
+    "reviewRequest",
+  ])
+    await request("/api/" + action, { id }, auth, 403);
+  console.log(
+    "OK · clean D1, activation, session isolation, owner UI and private defaults",
+  );
+  const body = {
+    id,
+    version: state.version,
+    accessVersion: state.accessVersion,
+    data: state.data,
+  };
+  body.data.pages[0].html = '<p data-bg="violet"><strong>Example</strong></p>';
+  body.data.pages.push({
+    id: "projects",
+    title: "Projects",
+    db: {
+      properties: [],
+      rows: [{ id: "sample", title: "Prototype", fields: {} }],
+    },
+  });
+  await api("save", body);
+  await api("save", body, 409);
+  const media = await json(
+    "/api/upload?id=workspace&pid=home&name=example.txt",
+    "Synthetic file",
+    { ...auth, "content-type": "text/plain", "X-Atlas-Upload": "1" },
+  );
+  await request(media.url, undefined, {}, 401);
+  assert.equal(
+    await (await request(media.url, undefined, auth)).text(),
+    "Synthetic file",
+  );
+  const after = await api("load");
+  assert.equal(after.version, state.version + 1);
+  const token = await api("agent", {
+    role: "viewer",
+    pageId: "projects",
+    days: 7,
+    label: "Smoke",
+  });
+  const headers = { authorization: "Bearer " + token.token };
+  const listed = await mcp(headers, "list_pages");
+  const example = await readPages(origin, token.token, (url, opts) =>
+    mf.dispatchFetch(url, opts),
+  );
+  assert.deepEqual(example, listed);
+  assert.deepEqual(
+    listed.map((p) => p.id),
+    ["projects"],
+  );
+  assert.equal(
+    (await mcp(headers, "get_page", { id: "sample" })).title,
+    "Prototype",
+  );
+  await request("/v1/get_page", { id: "home" }, headers, 404);
+  await request(
+    "/v1/update_page",
+    { id: "projects", title: "Blocked" },
+    headers,
+    403,
+  );
+  const [entry] = await api("keys");
+  await api("unkey", { hash: entry.hash });
+  await request("/v1/list_pages", {}, headers, 401);
+  assert.equal((await api("load")).version, after.version);
+  console.log(
+    "OK · updates, conflict handling, uploads, MCP/REST permissions and revocation",
+  );
+  await mf.dispose();
+  // Copy offline storage only after the runtime has stopped. Restore in isolation.
+  cpSync(join(sandbox, "db"), join(sandbox, "copy"), { recursive: true });
+  mf = start("copy", { ...credentials, ATLAS_ACTIVATION_CODE: "" });
+  const next = await (await request("/")).text();
+  assert.match(next, /name="atlas-setup" content="no"/);
+  auth = session(await request("/_atlas/login", { password }));
+  const restored = await api("load");
+  assert.deepEqual(restored.data.pages, after.data.pages);
+  assert.equal(
+    await (await request(media.url, undefined, auth)).text(),
+    "Synthetic file",
+  );
+  console.log(
+    "OK · restored owner, formatted content, database and attachment after restart",
+  );
+} finally {
+  await mf.dispose();
+  rmSync(sandbox, { recursive: true, force: true });
+}

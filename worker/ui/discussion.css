@@ -1,0 +1,562 @@
+/* A side sheet over the page or the open database item. */
+dialog.atlas-discussion {
+  position: fixed;
+  inset: var(--ad-top, 0px) 0 auto auto;
+  margin: 0;
+  width: min(440px, 100vw);
+  height: var(--ad-vh, 100dvh);
+  max-width: none;
+  max-height: none;
+  overflow: hidden;
+  padding: 0;
+  background: var(--bg);
+  color: var(--ink);
+  border: 0;
+  border-left: 1px solid var(--line);
+  border-radius: 0;
+  font-size: 14px;
+}
+.atlas-discussion .ad-frame {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right)
+    env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+.atlas-discussion button,
+.ndb .ad-count {
+  flex: none;
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 30px;
+  min-width: 30px;
+  padding: 4px;
+  gap: 5px;
+  color: var(--muted);
+  border-radius: 6px;
+  line-height: 1.2;
+}
+.atlas-discussion button:not(:disabled):hover,
+.ndb .ad-count:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.ndb .ad-count {
+  font-size: 12px;
+  min-height: 24px;
+}
+.atlas-discussion
+  :is(
+    .ad-heading,
+    .ad-tabs,
+    .ad-filters,
+    .ad-find,
+    .ad-byline,
+    .ad-context,
+    .ad-menu,
+    .ad-controls,
+    .ad-status
+  ) {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.atlas-discussion .ad-heading {
+  padding: 16px 14px 8px;
+  gap: 10px;
+}
+.atlas-discussion .ad-heading > div {
+  min-width: 0;
+  flex: 1;
+}
+.atlas-discussion h2 {
+  font-size: 17px;
+  line-height: 1.35;
+  letter-spacing: -0.3px;
+  margin: 0;
+  font-weight: 620;
+}
+.atlas-discussion
+  :is(.ad-heading span, .ad-context span, .ad-options span:not(.ad-avatar)) {
+  display: block;
+  color: var(--muted);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 13px;
+}
+.atlas-discussion .ad-find {
+  border-radius: 7px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  margin: 6px 18px 8px;
+  padding: 1px 3px 1px 10px;
+  color: var(--muted);
+}
+.atlas-discussion .ad-find:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--soft);
+}
+.atlas-discussion .ad-query {
+  min-width: 0;
+  flex: 1;
+  border: 0;
+  color: var(--ink);
+  background: transparent;
+  outline: 0;
+  min-height: 32px;
+  padding: 3px;
+}
+.atlas-discussion .ad-query::-webkit-search-cancel-button {
+  appearance: none;
+}
+.atlas-discussion .ad-tabs {
+  padding: 0 16px;
+  border-bottom: 1px solid var(--line);
+  gap: 12px;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.atlas-discussion .ad-tabs button {
+  font-weight: 550;
+  padding: 11px 3px;
+  font-size: 13px;
+  border-radius: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+}
+.atlas-discussion .ad-tabs button[aria-pressed="true"] {
+  color: var(--ink);
+  border-color: currentColor;
+}
+.atlas-discussion .ad-tabs span {
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.atlas-discussion .ad-filters {
+  padding: 9px 16px 3px;
+  flex-wrap: wrap;
+}
+.atlas-discussion .ad-filters button:not(.ad-reset) {
+  font-size: 12px;
+  font-weight: 540;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  padding-inline: 10px;
+}
+.atlas-discussion .ad-filters button svg {
+  width: 15px;
+}
+.atlas-discussion .ad-reset {
+  margin-inline-start: auto;
+}
+.atlas-discussion .ad-filters button[aria-pressed="true"],
+.atlas-discussion .ad-search[aria-expanded="true"],
+.atlas-discussion .ad-empty .ad-reset-empty {
+  background: var(--soft);
+  color: var(--accent);
+}
+.atlas-discussion .ad-filters button[aria-pressed="true"]:not(.ad-reset) {
+  border-color: color-mix(in srgb, var(--accent) 40%, var(--line));
+}
+.atlas-discussion .ad-empty .ad-reset-empty {
+  font-size: 13px;
+  font-weight: 550;
+  padding-inline: 10px;
+  margin-top: 6px;
+}
+.atlas-discussion .ad-results {
+  position: absolute;
+  height: 1px;
+  width: 1px;
+  clip-path: inset(50%);
+  overflow: hidden;
+  white-space: nowrap;
+}
+.atlas-discussion .ad-resolved {
+  color: var(--accent);
+  display: inline-flex;
+}
+.atlas-discussion .ad-post.ad-hit .ad-message {
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--soft) 68%, var(--bg));
+  box-shadow: 0 0 0 5px color-mix(in srgb, var(--soft) 68%, var(--bg));
+}
+.atlas-discussion .ad-feed {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+  outline-offset: -2px;
+}
+.atlas-discussion .ad-empty {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: center;
+  justify-content: center;
+  max-width: 295px;
+  min-height: 85%;
+  text-align: center;
+  margin: auto;
+  padding: 24px;
+  color: var(--muted);
+  line-height: 1.45;
+}
+.atlas-discussion .ad-empty strong {
+  margin-top: 10px;
+  color: var(--ink);
+  font-weight: 600;
+  font-size: 15px;
+}
+.atlas-discussion .ad-thread {
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--line);
+}
+.atlas-discussion .ad-thread:last-child {
+  border-bottom: 0;
+}
+.atlas-discussion .ad-current {
+  background: color-mix(in srgb, var(--soft) 58%, var(--bg));
+  box-shadow: inset 2px 0 var(--accent);
+}
+.atlas-discussion .ad-post {
+  display: flex;
+  gap: 10px;
+  border-radius: 7px;
+  scroll-margin: 16px;
+}
+.atlas-discussion .ad-post + .ad-post {
+  margin: 12px 0 0 39px;
+  gap: 8px;
+}
+.atlas-discussion .ad-avatar {
+  flex: none;
+  width: 29px;
+  height: 29px;
+  border-radius: 50%;
+  font-size: 11px;
+  font-weight: 650;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: color-mix(in srgb, hsl(var(--ad-hue, 218) 65% 49%) 50%, var(--ink));
+  background: color-mix(
+    in srgb,
+    hsl(var(--ad-hue, 218) 65% 49%) 15%,
+    var(--bg)
+  );
+}
+.atlas-discussion .ad-post + .ad-post .ad-avatar {
+  width: 24px;
+  height: 24px;
+  margin-top: 2px;
+  font-size: 10px;
+}
+.atlas-discussion .ad-message {
+  min-width: 0;
+  flex: 1;
+}
+.atlas-discussion .ad-byline {
+  min-height: 29px;
+  gap: 2px;
+}
+.atlas-discussion .ad-byline b {
+  font-size: 14px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 610;
+}
+.atlas-discussion :is(time, small) {
+  font-size: 12px;
+  color: var(--muted);
+}
+.atlas-discussion time {
+  flex: none;
+  margin: 0 auto 0 5px;
+}
+.atlas-discussion .ad-message p {
+  margin: 1px 0 0;
+  line-height: 1.52;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.atlas-discussion mark {
+  color: var(--accent);
+  background: var(--soft);
+  padding: 1px 3px;
+  border-radius: 4px;
+}
+.atlas-discussion .ad-thread > button {
+  margin: 5px 0 -5px 34px;
+  font-size: 13px;
+  font-weight: 530;
+}
+.atlas-discussion .ad-thread > button svg {
+  width: 15px;
+}
+.atlas-discussion .ad-menu {
+  margin-top: 8px;
+  padding: 3px 4px;
+  flex-wrap: wrap;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--raised);
+  box-shadow: var(--shadow);
+  font-size: 13px;
+}
+.atlas-discussion .ad-menu button {
+  padding: 6px;
+}
+.atlas-discussion .ad-menu span {
+  padding: 4px;
+}
+.atlas-discussion .ad-menu .ad-dismiss {
+  margin-left: auto;
+}
+.atlas-discussion .ad-menu :is(.ad-remove, .ad-delete) {
+  color: var(--danger);
+}
+.atlas-discussion .ad-status {
+  background: var(--surface);
+  font-size: 13px;
+  padding: 7px 14px;
+  border-top: 1px solid var(--line);
+  justify-content: space-between;
+}
+.atlas-discussion .ad-status button {
+  color: var(--accent);
+  font-weight: 550;
+}
+.atlas-discussion .ad-error {
+  color: var(--danger);
+}
+.atlas-discussion .ad-readonly {
+  text-align: center;
+  font-size: 13px;
+  color: var(--muted);
+  padding: 15px;
+  border-top: 1px solid var(--line);
+}
+.atlas-discussion .ad-write {
+  position: relative;
+  border-top: 1px solid var(--line);
+  padding: 14px;
+  margin: 0;
+}
+.atlas-discussion .ad-input {
+  border: 1px solid var(--line);
+  background: var(--surface);
+  border-radius: 12px;
+  padding: 10px 8px 7px;
+}
+.atlas-discussion .ad-input:focus-within {
+  border-color: color-mix(in srgb, var(--accent) 72%, var(--line));
+  background: var(--bg);
+  box-shadow: 0 0 0 2px var(--soft);
+}
+.atlas-discussion .ad-context {
+  padding: 0 1px 7px 6px;
+  justify-content: space-between;
+}
+.atlas-discussion .ad-context span {
+  color: var(--accent);
+}
+.atlas-discussion textarea {
+  display: block;
+  width: 100%;
+  min-height: 27px;
+  max-height: min(190px, calc(var(--ad-vh, 100dvh) * 0.28));
+  resize: none;
+  padding: 0 4px;
+  background: transparent;
+  border: 0;
+  outline: none;
+  line-height: 1.5;
+}
+.atlas-discussion .ad-controls {
+  padding-top: 5px;
+  min-height: 30px;
+}
+.atlas-discussion .ad-controls small {
+  margin-left: auto;
+}
+.atlas-discussion .ad-controls .ad-send {
+  background: var(--accent);
+  border-radius: 8px;
+  color: var(--bg);
+}
+.atlas-discussion .ad-controls .ad-send:disabled {
+  opacity: 0.48;
+}
+.atlas-discussion .ad-controls .ad-send:not(:disabled):hover {
+  background: color-mix(in srgb, var(--accent) 88%, var(--ink));
+  color: var(--bg);
+}
+.atlas-discussion .ad-options {
+  position: absolute;
+  bottom: calc(100% - 6px);
+  inset-inline: 14px;
+  padding: 5px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--raised);
+  box-shadow: var(--shadow);
+  max-height: min(280px, calc(var(--ad-vh, 100dvh) * 0.45));
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.atlas-discussion .ad-options button {
+  width: 100%;
+  justify-content: flex-start;
+  gap: 10px;
+  padding: 5px 7px;
+}
+.atlas-discussion .ad-options span:not(.ad-avatar) {
+  font-size: 14px;
+  color: var(--ink);
+}
+.atlas-discussion .ad-options [aria-selected="true"] {
+  background: var(--soft);
+}
+@media (hover: hover) and (pointer: fine) {
+  .atlas-discussion .ad-post:not(:hover, :focus-within) .ad-byline button {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .atlas-discussion[open] {
+    animation: ad-show 0.14s ease-out;
+  }
+  .atlas-discussion .ad-focus {
+    animation: ad-flash 1.8s ease-out;
+  }
+  @keyframes ad-show {
+    from {
+      transform: translateX(12px);
+      opacity: 0.7;
+    }
+  }
+  @keyframes ad-flash {
+    from {
+      background: var(--soft);
+      box-shadow: 0 0 0 6px var(--soft);
+    }
+  }
+}
+@media (max-width: 560px) {
+  dialog.atlas-discussion {
+    width: 100%;
+    border: 0;
+  }
+  .atlas-discussion :is(textarea, .ad-query) {
+    font-size: 16px;
+  }
+  .atlas-discussion .ad-heading {
+    padding: 12px 10px 5px;
+  }
+  .atlas-discussion .ad-thread {
+    padding: 13px 15px;
+  }
+  .atlas-discussion .ad-post + .ad-post {
+    margin-left: 26px;
+  }
+  .atlas-discussion button {
+    min-width: 36px;
+    min-height: 36px;
+  }
+  .atlas-discussion .ad-heading button {
+    min-width: 40px;
+    min-height: 40px;
+  }
+  .atlas-discussion .ad-write {
+    padding: 10px 12px;
+  }
+  .atlas-discussion .ad-message p {
+    font-size: 15px;
+  }
+}
+@media (max-width: 365px) {
+  .atlas-discussion :is(.ad-tabs, .ad-filters) {
+    gap: 4px;
+    padding-inline: 8px;
+  }
+  .atlas-discussion .ad-filters button:not(.ad-reset) {
+    padding-inline: 7px;
+  }
+  .atlas-discussion .ad-filters button:not(.ad-reset) svg {
+    display: none;
+  }
+}
+@media (max-height: 520px) {
+  .atlas-discussion .ad-heading {
+    padding-top: 2px;
+  }
+  .atlas-discussion .ad-heading span {
+    display: none;
+  }
+}
+
+/* A software keyboard can shrink visualViewport without affecting media queries. */
+.atlas-discussion.ad-compact .ad-heading {
+  padding-block: 2px;
+}
+.atlas-discussion.ad-compact .ad-heading span {
+  display: none;
+}
+.atlas-discussion.ad-compact .ad-find {
+  margin-block: 2px;
+}
+.atlas-discussion.ad-compact .ad-filters {
+  padding-block: 3px;
+}
+.atlas-discussion.ad-compact .ad-tabs button {
+  padding-block: 5px;
+}
+.atlas-discussion.ad-compact:has(.ad-query:focus) :is(.ad-write, .ad-readonly),
+.atlas-discussion.ad-compact:has(.ad-write:focus-within)
+  :is(.ad-filters, .ad-tabs, .ad-find) {
+  display: none;
+}
+.atlas-discussion.ad-compact .ad-write {
+  padding-block: 4px;
+}
+.atlas-discussion .ad-fragment {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-width: 100%;
+  overflow: hidden;
+  flex: none;
+  border-left: 3px solid var(--accent);
+  background: var(--soft);
+  border-radius: 4px 8px 8px 4px;
+  margin: 6px 16px 8px;
+  padding: 8px 11px;
+  font-size: 14px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.ad-fragment strong {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--accent);
+}
+.ad-fragment span {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.ad-thread .ad-fragment {
+  margin: 8px 0;
+}
+.ad-compact .ad-fragment span {
+  -webkit-line-clamp: 1;
+}

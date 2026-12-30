@@ -1,0 +1,285 @@
+.ndb .ndb-table-scroll .tc-table tbody tr[data-row] > td {
+  position: relative;
+}
+.ndb
+  .ndb-table-scroll
+  .tc-table:not(.tc-frozen)
+  tbody
+  tr[data-row]
+  > td:first-child {
+  position: relative;
+}
+.ndb .tc-table .ndb-title :is(img, svg) {
+  vertical-align: middle;
+  margin-right: 5px;
+  flex: none;
+}
+.ndb .tc-table tr[data-row] .ndb-table-title .ndb-open {
+  width: 25px;
+  min-height: 26px;
+  padding: 3px;
+  box-shadow: none;
+  border: 0;
+  background: var(--raised);
+}
+.ndb .tc-table .ndb-table-title .ndb-open svg {
+  width: 17px;
+  height: 17px;
+}
+.ndb .tc-table th.ct-whole {
+  color: var(--accent);
+  box-shadow: inset 0 -2px var(--accent);
+}
+.ndb .tc-table tr[data-row] > td.ct-mark::after,
+.ndb .tc-table tr[data-row] > td.ct-drop::after {
+  content: "";
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 65%, transparent);
+}
+.ndb .tc-table tr[data-row] > td.ct-drop::after {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+.ndb .tc-table.ct-drag,
+.ndb .tc-table.ct-drag * {
+  cursor: crosshair;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.ndb .tc-table.ct-drag .ct-extras {
+  pointer-events: none;
+}
+.ndb .ct-extras {
+  position: absolute;
+  top: 50%;
+  right: 4px;
+  transform: translateY(-50%);
+  display: inline-flex;
+  border-radius: 6px;
+  color: var(--muted);
+  background: var(--raised);
+  box-shadow:
+    0 1px 5px #0001,
+    0 0 0 1px var(--line);
+  z-index: 1;
+}
+.ndb .tc-table td:first-child .ct-extras {
+  right: 68px;
+}
+.ndb .ct-extras button {
+  padding: 4px;
+  width: 24px;
+  height: 25px;
+}
+.ndb .ct-extras button:hover {
+  color: var(--ink);
+}
+.ndb .ct-extras [data-ct="move"] {
+  cursor: grab;
+  touch-action: none;
+}
+.ndb .ct-extras [data-ct="move"] svg {
+  stroke-width: 3;
+}
+.ndb .ct-dock {
+  display: flex;
+  justify-content: center;
+  position: sticky;
+  z-index: 15;
+  bottom: max(12px, env(safe-area-inset-bottom));
+  pointer-events: none;
+  margin-block: 8px;
+}
+.ndb .ct-actions {
+  display: flex;
+  gap: 2px;
+  pointer-events: auto;
+  align-items: center;
+  max-width: 100%;
+  overflow: auto;
+  scrollbar-width: thin;
+  padding: 4px;
+  color: var(--ink);
+  background: var(--raised);
+  box-shadow: var(--shadow);
+  border: 1px solid var(--line);
+  border-radius: 11px;
+}
+.ndb .ct-actions button {
+  min-width: 33px;
+  min-height: 34px;
+  padding: 6px;
+  flex: none;
+}
+.ndb .ct-actions button[hidden] {
+  display: none;
+}
+.ndb .ct-actions button[aria-pressed="true"] {
+  background: var(--soft);
+  color: var(--accent);
+}
+.ndb .ct-actions [data-ct="bold"] svg {
+  stroke-width: 2.5;
+}
+.ndb .ct-count {
+  padding-inline: 8px;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent);
+  font-weight: 550;
+  white-space: nowrap;
+  flex: none;
+}
+.ndb .tc-table td.ct-font-bold .ndb-cell {
+  font-weight: 700;
+}
+.ndb .tc-table td.ct-font-italic .ndb-cell {
+  font-style: italic;
+}
+.ndb .tc-table td.ct-font-underline .ndb-cell {
+  text-decoration: underline;
+}
+.ndb .tc-table td.ct-font-strike .ndb-cell {
+  text-decoration: line-through;
+}
+.ndb .tc-table td.ct-font-strike.ct-font-underline .ndb-cell {
+  text-decoration: underline line-through;
+}
+.ndb .ndb-table-scroll .tc-table tbody tr[data-row] td.ct-font-tone .ndb-cell {
+  color: var(--ct-ink, var(--ink));
+}
+.ndb .ndb-table-scroll .tc-table tbody tr[data-row] td[class*="ct-bg-"] {
+  background: color-mix(in srgb, var(--ct-fill) 20%, var(--bg));
+}
+@media (pointer: coarse), (max-width: 780px) {
+  .ndb .ct-actions button {
+    min-width: 38px;
+    min-height: 41px;
+  }
+  .ndb .ct-actions [data-ct="clear"] {
+    position: sticky;
+    right: 0;
+    background: var(--raised);
+    box-shadow: -5px 0 6px var(--raised);
+  }
+  .ndb .ct-extras {
+    display: none;
+  }
+  .ndb tr[data-row]:focus-within .ndb-table-title .ndb-open {
+    display: inline-flex;
+  }
+}
+.ndb .ct-bg-gray {
+  --ct-fill: #8a8b90;
+}
+.ndb .ct-font-gray {
+  --ct-ink: color-mix(in srgb, #8a8b90 65%, var(--ink));
+}
+.ndb .ct-bg-brown {
+  --ct-fill: #a27763;
+}
+.ndb .ct-font-brown {
+  --ct-ink: color-mix(in srgb, #a27763 65%, var(--ink));
+}
+.ndb .ct-bg-orange {
+  --ct-fill: #da8040;
+}
+.ndb .ct-font-orange {
+  --ct-ink: color-mix(in srgb, #da8040 65%, var(--ink));
+}
+.ndb .ct-bg-yellow {
+  --ct-fill: #cf9d2d;
+}
+.ndb .ct-font-yellow {
+  --ct-ink: color-mix(in srgb, #cf9d2d 65%, var(--ink));
+}
+.ndb .ct-bg-green {
+  --ct-fill: #359270;
+}
+.ndb .ct-font-green {
+  --ct-ink: color-mix(in srgb, #359270 65%, var(--ink));
+}
+.ndb .ct-bg-blue {
+  --ct-fill: #468acf;
+}
+.ndb .ct-font-blue {
+  --ct-ink: color-mix(in srgb, #468acf 65%, var(--ink));
+}
+.ndb .ct-bg-purple {
+  --ct-fill: #9872c9;
+}
+.ndb .ct-font-purple {
+  --ct-ink: color-mix(in srgb, #9872c9 65%, var(--ink));
+}
+.ndb .ct-bg-pink {
+  --ct-fill: #c16199;
+}
+.ndb .ct-font-pink {
+  --ct-ink: color-mix(in srgb, #c16199 65%, var(--ink));
+}
+.ndb .ct-bg-red {
+  --ct-fill: #d16156;
+}
+.ndb .ct-font-red {
+  --ct-ink: color-mix(in srgb, #d16156 65%, var(--ink));
+}
+.ndb .ct-moving .ct-actions [data-ct]:not([data-ct="clear"]) {
+  display: none;
+}
+.ndb
+  .ndb-table-scroll
+  .tc-table
+  tbody
+  tr[data-row]
+  td.ct-font-tone
+  :is(.ap-tag, .ap-date, .ap-user) {
+  color: var(--ct-ink);
+}
+.ndb .tc-table td.ct-font-bold .ndb-cell :is(.ap-tag, .ap-date, .ap-user) {
+  font-weight: 700;
+}
+.ndb .tc-table td.ct-font-italic .ndb-cell :is(.ap-tag, .ap-date, .ap-user) {
+  font-style: italic;
+}
+.ndb .tc-table td.ct-font-underline .ndb-cell :is(.ap-tag, .ap-date, .ap-user) {
+  text-decoration: underline;
+}
+.ndb .tc-table td.ct-font-strike .ndb-cell :is(.ap-tag, .ap-date, .ap-user) {
+  text-decoration: line-through;
+}
+.ndb
+  .tc-table
+  td.ct-font-strike.ct-font-underline
+  .ndb-cell
+  :is(.ap-tag, .ap-date, .ap-user) {
+  text-decoration: underline line-through;
+}
+.ndb .ct-paste {
+  max-width: min(360px, calc(100vw - 32px));
+  width: 100%;
+  color: var(--ink);
+  background: var(--raised);
+  padding: 16px;
+  box-shadow: var(--shadow);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.ndb .ct-paste textarea {
+  display: block;
+  font: inherit;
+  font-size: 16px;
+  width: 100%;
+  height: 110px;
+  margin: 12px 0;
+  color: var(--ink);
+  background: transparent;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.ndb .ct-paste form > div {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}

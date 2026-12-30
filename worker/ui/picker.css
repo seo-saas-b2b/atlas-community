@@ -1,0 +1,732 @@
+/* Option palette shared by inline values and menus. */
+:where(.ap-tag, .ap-person i, .ap-swatch)[data-color] {
+  --ap-bg: var(--hover);
+  --ap-color: var(--ink);
+  --ap-dot: var(--muted);
+}
+:where(.ap-tag, .ap-person i, .ap-swatch)[data-color="gray"] {
+  --ap-bg: #e9e9e7;
+  --ap-color: #4b4b47;
+  --ap-dot: #83847e;
+}
+:where(.ap-tag, .ap-person i, .ap-swatch)[data-color="brown"] {
+  --ap-bg: #eee0da;
+  --ap-color: #6b4537;
+  --ap-dot: #a27257;
+}
+:where(.ap-tag, .ap-person i, .ap-swatch)[data-color="orange"] {
+  --ap-bg: #fbe2c9;
+  --ap-color: #894410;
+  --ap-dot: #d97319;
+}
+:where(.ap-tag, .ap-person i, .ap-swatch)[data-color="yellow"] {
+  --ap-bg: #faedc1;
+  --ap-color: #735211;
+  --ap-dot: #d59e23;
+}
+:where(.ap-tag, .ap-person i, .ap-swatch)[data-color="green"] {
+  --ap-bg: #dceee2;
+  --ap-color: #225b44;
+  --ap-dot: #39966b;
+}
+:where(.ap-tag, .ap-person i, .ap-swatch)[data-color="blue"] {
+  --ap-bg: #dcebf9;
+  --ap-color: #205487;
+  --ap-dot: #357ec5;
+}
+:where(.ap-tag, .ap-person i, .ap-swatch)[data-color="purple"] {
+  --ap-bg: #eee2fa;
+  --ap-color: #623d8a;
+  --ap-dot: #9055be;
+}
+:where(.ap-tag, .ap-person i, .ap-swatch)[data-color="pink"] {
+  --ap-bg: #f9e0ee;
+  --ap-color: #83365b;
+  --ap-dot: #ca5b99;
+}
+:where(.ap-tag, .ap-person i, .ap-swatch)[data-color="red"] {
+  --ap-bg: #fce0dd;
+  --ap-color: #943e35;
+  --ap-dot: #d65b4f;
+}
+[data-theme="dark"]
+  :where(.ap-tag, .ap-person i, .ap-swatch)[data-color="gray"] {
+  --ap-bg: #3a3b3d;
+  --ap-color: #dfdfdc;
+  --ap-dot: #ababa8;
+}
+[data-theme="dark"]
+  :where(.ap-tag, .ap-person i, .ap-swatch)[data-color="brown"] {
+  --ap-bg: #4a3730;
+  --ap-color: #f5cdb6;
+  --ap-dot: #c29173;
+}
+[data-theme="dark"]
+  :where(.ap-tag, .ap-person i, .ap-swatch)[data-color="orange"] {
+  --ap-bg: #56371f;
+  --ap-color: #ffc68d;
+  --ap-dot: #ea9346;
+}
+[data-theme="dark"]
+  :where(.ap-tag, .ap-person i, .ap-swatch)[data-color="yellow"] {
+  --ap-bg: #50401f;
+  --ap-color: #f9da8d;
+  --ap-dot: #ddb546;
+}
+[data-theme="dark"]
+  :where(.ap-tag, .ap-person i, .ap-swatch)[data-color="green"] {
+  --ap-bg: #233f34;
+  --ap-color: #a1e5c4;
+  --ap-dot: #60b78b;
+}
+[data-theme="dark"]
+  :where(.ap-tag, .ap-person i, .ap-swatch)[data-color="blue"] {
+  --ap-bg: #243f58;
+  --ap-color: #b3daff;
+  --ap-dot: #68a8e8;
+}
+[data-theme="dark"]
+  :where(.ap-tag, .ap-person i, .ap-swatch)[data-color="purple"] {
+  --ap-bg: #443251;
+  --ap-color: #dfc4ff;
+  --ap-dot: #b78ae5;
+}
+[data-theme="dark"]
+  :where(.ap-tag, .ap-person i, .ap-swatch)[data-color="pink"] {
+  --ap-bg: #522e43;
+  --ap-color: #ffc5e3;
+  --ap-dot: #dc81b4;
+}
+[data-theme="dark"]
+  :where(.ap-tag, .ap-person i, .ap-swatch)[data-color="red"] {
+  --ap-bg: #522f2e;
+  --ap-color: #ffbcb7;
+  --ap-dot: #f6867b;
+}
+
+.ap-tag,
+.ap-tags,
+.ap-person,
+.ap-check {
+  display: inline-flex;
+  min-width: 0;
+  max-width: 100%;
+  align-items: center;
+  vertical-align: middle;
+}
+.ap-tag {
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 450;
+  gap: 6px;
+  border-radius: 4px;
+  padding: 1px 7px;
+  background-color: var(--ap-bg);
+  color: var(--ap-color);
+  text-align: left;
+}
+.ap-tag-status {
+  border-radius: 20px;
+  padding: 1px 9px;
+}
+.ap-tag-status > i {
+  display: block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ap-dot);
+  flex: none;
+}
+.ap-tags {
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.ap-tag > span,
+.ap-person > span {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ap-person {
+  gap: 6px;
+  font-size: 14px;
+}
+.ap-person > i {
+  background: var(--ap-bg);
+  color: var(--ap-color);
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 600;
+  line-height: 1;
+}
+.ap-check {
+  height: 17px;
+  width: 17px;
+  border-radius: 4px;
+  border: 1.5px solid var(--muted);
+  justify-content: center;
+  flex: none;
+}
+.ap-check[data-checked="true"] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--bg);
+}
+.ap-check svg {
+  stroke-width: 3;
+}
+.ap-date {
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: normal;
+  line-height: 1.5;
+}
+.ap-picker {
+  position: fixed;
+  inset: auto;
+  z-index: 2000;
+  margin: 0;
+  padding: 5px;
+  min-width: 0;
+  width: 316px;
+  max-width: calc(100vw - 16px);
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+  overscroll-behavior: contain;
+  max-height: calc(100dvh - 16px);
+  scrollbar-width: thin;
+  font:
+    400 14px/1.45 -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    Roboto,
+    Arial,
+    sans-serif;
+  color: var(--ink);
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: var(--shadow);
+  white-space: normal;
+  text-align: left;
+  outline: none;
+}
+.ap-picker > * {
+  flex: none;
+}
+.ap-picker::backdrop {
+  background: transparent;
+}
+.ap-picker button {
+  display: inline-flex;
+  gap: 7px;
+  align-items: center;
+  justify-content: center;
+  text-align: left;
+  padding: 6px 8px;
+  min-width: 0;
+  min-height: 32px;
+  border: none;
+  color: var(--ink);
+  background: transparent;
+  border-radius: 6px;
+  font-weight: 400;
+  line-height: 1.35;
+}
+.ap-picker.ap-picker button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.ap-picker .ap-icon {
+  padding: 5px;
+  width: 32px;
+  min-height: 32px;
+  color: var(--muted);
+  flex: none;
+}
+.ap-picker .ap-done {
+  color: var(--accent);
+  font-weight: 550;
+}
+.ap-picker input {
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  min-width: 0;
+  background: var(--surface);
+  color: var(--ink);
+  padding: 6px 9px;
+  min-height: 34px;
+}
+.ap-picker input:focus {
+  border-color: var(--accent);
+  outline: 2px solid var(--soft);
+  outline-offset: 0;
+}
+.ap-picker .ap-bar,
+.ap-picker .ap-month,
+.ap-picker .ap-query,
+.ap-picker .ap-row,
+.ap-picker .ap-edit,
+.ap-picker .ap-date-line,
+.ap-picker .ap-shortcuts,
+.ap-picker .ap-token {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.ap-picker .ap-bar {
+  margin-bottom: 5px;
+  min-height: 32px;
+}
+.ap-picker .ap-bar strong,
+.ap-month strong {
+  flex: 1;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-weight: 600;
+  font-size: 14px;
+}
+.ap-picker .ap-bar strong:first-child,
+.ap-picker .ap-month strong {
+  padding-left: 8px;
+}
+.ap-picker .ap-month strong::first-letter {
+  text-transform: uppercase;
+}
+.ap-picker .ap-current {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  max-height: 102px;
+  overflow: auto;
+  scrollbar-width: thin;
+  padding: 0 6px 8px;
+}
+.ap-picker .ap-token {
+  gap: 0;
+  max-width: 100%;
+}
+.ap-picker .ap-remove {
+  color: var(--muted);
+  padding: 2px 3px;
+  min-height: 24px;
+  flex: none;
+}
+.ap-picker .ap-query {
+  gap: 6px;
+  margin: 0 3px 6px;
+  padding: 0 7px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--muted);
+}
+.ap-picker .ap-query:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--soft);
+}
+.ap-picker .ap-edit {
+  padding: 0 4px 6px;
+}
+.ap-picker .ap-query input {
+  background: none;
+  border: none;
+  outline: none;
+  padding: 6px 2px;
+}
+.ap-picker .ap-sample {
+  padding: 0 7px 8px;
+}
+.ap-picker .ap-edit input,
+.ap-picker .ap-query input {
+  flex: 1;
+  min-width: 0;
+}
+.ap-picker .ap-choices {
+  flex: 1 1 auto;
+  min-height: min(65px, 18dvh);
+  max-height: 320px;
+  overflow: auto;
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+}
+.ap-picker .ap-empty {
+  padding: 14px 9px;
+  color: var(--muted);
+}
+.ap-picker .ap-row {
+  gap: 0;
+  border-radius: 7px;
+}
+.ap-picker .ap-choice {
+  flex: 1;
+  min-width: 0;
+  justify-content: flex-start;
+  min-height: 36px;
+  padding: 6px 8px;
+}
+.ap-picker .ap-choice:not(.ap-create) > svg {
+  margin-left: auto;
+  color: var(--muted);
+}
+.ap-picker .ap-row:has(.ap-active),
+.ap-picker .ap-row:focus-within {
+  background: var(--hover);
+}
+.ap-picker .ap-choice .ap-tag,
+.ap-picker .ap-choice .ap-person {
+  min-width: 0;
+  flex: 0 1 auto;
+}
+.ap-picker .ap-more {
+  margin-right: 2px;
+}
+.ap-picker .ap-subtitle {
+  padding: 7px 8px 4px;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted);
+}
+.ap-picker .ap-palette {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2px;
+}
+.ap-picker .ap-palette button {
+  justify-content: flex-start;
+  padding: 7px;
+  font-size: 14px;
+  color: var(--ink);
+  background: none;
+}
+.ap-picker .ap-palette button > span:not(.ap-swatch) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ap-picker .ap-swatch {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  flex: none;
+  border-radius: 5px;
+  color: var(--ap-color);
+  background: var(--ap-bg);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ap-dot) 18%, transparent);
+}
+.ap-picker .ap-palette [aria-pressed="true"] {
+  font-weight: 550;
+}
+.ap-picker .ap-swatch svg {
+  stroke-width: 2.5;
+}
+.ap-picker .ap-foot,
+.ap-picker .ap-config {
+  padding-top: 5px;
+  margin-top: 5px;
+  border-top: 1px solid var(--line);
+}
+.ap-picker .ap-foot > span {
+  display: block;
+  padding: 4px 8px;
+}
+.ap-picker .ap-foot > div {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.ap-picker .ap-foot > button {
+  width: 100%;
+  justify-content: flex-start;
+}
+.ap-picker .ap-foot .ap-danger,
+.ap-picker .ap-alert {
+  color: var(--danger);
+}
+.ap-picker .ap-alert {
+  font-size: 14px;
+  padding: 4px 8px;
+}
+.ap-picker input[aria-invalid="true"] {
+  border-color: var(--danger);
+}
+.ap-picker.ap-calendar {
+  width: 321px;
+}
+.ap-picker .ap-dates {
+  padding: 0 4px;
+  display: grid;
+  gap: 5px;
+}
+.ap-picker .ap-date-line {
+  gap: 5px;
+}
+.ap-picker .ap-date-line input {
+  flex: 1;
+  min-width: 0;
+  min-height: 34px;
+  height: 34px;
+  box-sizing: border-box;
+}
+.ap-picker .ap-date-line input[type="time"] {
+  flex: 0 0 108px;
+  min-width: 0;
+  padding: 3px 5px;
+}
+.ap-picker .ap-currently input {
+  border-color: color-mix(in srgb, var(--accent) 56%, var(--line));
+}
+.ap-picker .ap-month {
+  margin: 6px 0 0;
+}
+.ap-picker .ap-month button:disabled {
+  opacity: 0.35;
+}
+.ap-picker .ap-days,
+.ap-picker .ap-week {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  padding: 0 4px;
+}
+.ap-picker .ap-week {
+  font-size: 12px;
+  line-height: 25px;
+  color: var(--muted);
+  text-align: center;
+}
+.ap-picker .ap-days {
+  row-gap: 2px;
+}
+.ap-picker .ap-days .ap-day {
+  min-height: 0;
+  border-radius: 0;
+  padding: 0;
+  line-height: 1;
+  justify-content: center;
+  color: var(--ink);
+  font-weight: 450;
+  background: transparent;
+  font-size: 14px;
+}
+.ap-picker .ap-day span {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 31px;
+  border-radius: 7px;
+}
+.ap-picker .ap-day.ap-other {
+  color: var(--muted);
+  font-weight: 400;
+}
+.ap-picker .ap-day[aria-current="date"] span {
+  font-weight: 700;
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.ap-picker .ap-days .ap-day.ap-inside {
+  background: var(--soft);
+}
+.ap-picker .ap-day.ap-first {
+  border-radius: 7px 0 0 7px;
+}
+.ap-picker .ap-day.ap-last {
+  border-radius: 0 7px 7px 0;
+}
+.ap-picker .ap-day.ap-first.ap-last {
+  border-radius: 7px;
+}
+.ap-picker .ap-day:is(.ap-first, .ap-last) span {
+  color: var(--bg);
+  background: var(--accent);
+  font-weight: 600;
+}
+.ap-picker .ap-shortcuts {
+  padding: 6px 3px 0;
+  justify-content: space-between;
+  gap: 3px;
+}
+.ap-picker .ap-shortcuts button {
+  font-size: 13px;
+  flex: auto;
+  background: var(--surface);
+  padding: 5px 4px;
+  min-height: 30px;
+}
+.ap-picker .ap-config {
+  display: grid;
+}
+.ap-picker .ap-config button {
+  width: 100%;
+  justify-content: flex-start;
+  min-height: 34px;
+  padding: 6px 8px;
+}
+.ap-picker .ap-config svg,
+.ap-picker .ap-config .ap-clear {
+  color: var(--muted);
+}
+.ap-picker .ap-toggle span {
+  margin-left: auto;
+  width: 29px;
+  height: 17px;
+  background: var(--muted);
+  border-radius: 15px;
+  position: relative;
+}
+.ap-picker .ap-toggle span::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  border-radius: 100%;
+  width: 11px;
+  height: 11px;
+  background: var(--raised);
+}
+.ap-picker .ap-toggle[aria-checked="true"] span {
+  background: var(--accent);
+}
+.ap-picker .ap-toggle[aria-checked="true"] span::after {
+  left: 15px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .ap-picker button:enabled:hover,
+  .ap-picker .ap-days .ap-day:enabled:hover {
+    background: var(--hover);
+  }
+  .ap-picker .ap-row:not(:hover, :focus-within) .ap-more {
+    opacity: 0;
+  }
+  .ap-picker .ap-row .ap-more:enabled:hover,
+  .ap-picker .ap-remove:hover {
+    background: var(--line);
+    color: var(--ink);
+  }
+}
+@media (max-width: 600px), (pointer: coarse) {
+  .ap-picker,
+  .ap-picker.ap-calendar {
+    width: min(380px, calc(100vw - 16px));
+    font-size: 16px;
+  }
+  .ap-picker input,
+  .ap-picker .ap-query input,
+  .ap-picker .ap-name {
+    font-size: 16px;
+    min-height: 40px;
+  }
+  .ap-picker .ap-icon,
+  .ap-picker .ap-done {
+    min-height: 40px;
+    min-width: 40px;
+  }
+  .ap-picker .ap-remove {
+    min-height: 32px;
+    min-width: 31px;
+  }
+  .ap-picker .ap-choice,
+  .ap-picker .ap-config button,
+  .ap-picker .ap-palette button,
+  .ap-picker .ap-foot button {
+    min-height: 44px;
+  }
+  .ap-picker .ap-choice .ap-tag,
+  .ap-picker .ap-choice .ap-person {
+    font-size: 15px;
+  }
+  .ap-picker .ap-tag {
+    padding-block: 3px;
+  }
+  .ap-picker .ap-shortcuts button {
+    font-size: 14px;
+    min-height: 38px;
+  }
+  .ap-picker .ap-day span {
+    height: 37px;
+  }
+  .ap-picker .ap-days .ap-day {
+    font-size: 15px;
+  }
+  .ap-picker .ap-date-line input {
+    height: 40px;
+  }
+  .ap-picker .ap-date-line input[type="time"] {
+    flex-basis: 114px;
+  }
+  .ap-picker .ap-choices {
+    max-height: 345px;
+  }
+}
+@media (max-height: 620px) {
+  .ap-picker .ap-day span {
+    height: 29px;
+  }
+  .ap-picker .ap-config button {
+    min-height: 34px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ap-picker .ap-toggle span::after {
+    transition: left 90ms ease;
+  }
+}
+.ap-picker .ap-order,
+.ap-picker button.ap-completed {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  gap: 4px;
+  padding: 2px 8px;
+}
+.ap-picker .ap-order {
+  color: var(--muted);
+  font-size: 13px;
+}
+.ap-picker .ap-order button:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+.ap-picker :is(.ap-order, .ap-completed) span {
+  margin-inline-end: auto;
+}
+.ap-picker .ap-completed i {
+  display: block;
+  position: relative;
+  border-radius: 20px;
+  width: 30px;
+  height: 18px;
+  background: var(--muted);
+}
+.ap-picker .ap-completed i::after {
+  content: "";
+  width: 14px;
+  height: 14px;
+  position: absolute;
+  inset: 2px auto auto 2px;
+  background: white;
+  border-radius: 50%;
+}
+.ap-picker .ap-completed[aria-checked="true"] i {
+  background: var(--accent);
+}
+.ap-picker .ap-completed[aria-checked="true"] i::after {
+  left: 14px;
+}
+@media (pointer: coarse) {
+  .ap-picker button.ap-completed {
+    min-height: 44px;
+  }
+}

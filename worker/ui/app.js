@@ -1,0 +1,3110 @@
+"use strict";
+const i18n = window.AtlasI18n,
+  tr = i18n.t;
+const $ = (s) => document.querySelector(s),
+  root = $("#root"),
+  modal = $("#modal"),
+  esc = (x) =>
+    String(x ?? "").replace(
+      /[<>&"']/g,
+      (c) =>
+        ({
+          "<": "&lt;",
+          ">": "&gt;",
+          "&": "&amp;",
+          '"': "&quot;",
+          "'": "&#39;",
+        })[c],
+    ),
+  id = () => crypto.randomUUID();
+const params = new URLSearchParams(location.hash.slice(1));
+const communityVersion = document.documentElement.dataset.version || "0.1.0";
+const shared = false; // Public views are disabled in this single-owner build.
+let me,
+  w,
+  p,
+  pages = [],
+  ro = false,
+  dirty = false,
+  saving,
+  timer,
+  toastTimer,
+  collapsed = new Set();
+const btn = (a, icon, label = "", value = "", cls = "") =>
+  `<button type="button" class="act ${cls}" data-a="${a}" data-v="${esc(value)}" title="${esc(label || a)}">${icon ? ico(icon) : ""}${label ? "<span>" + esc(label) + "</span>" : ""}</button>`;
+const mini = (a, icon, title, v = "") =>
+  `<button type="button" class="act small" data-a="${a}" data-v="${esc(v)}" aria-label="${esc(title)}" title="${esc(title)}">${ico(icon)}</button>`;
+function toast(msg) {
+  msg = i18n.error(msg);
+  if (modal.open) {
+    let note = modal.querySelector(".error");
+    if (!note) {
+      note = document.createElement("p");
+      note.className = "error";
+      modal.append(note);
+    }
+    note.textContent = msg;
+    return;
+  }
+  $("#toast").textContent = msg;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => ($("#toast").textContent = ""), 4500);
+}
+// Nested sheets retain their controls and scroll positions, including unsubmitted input.
+const panels = [];
+let activeResume,
+  activeTitle = "",
+  launcher;
+function clearPanels() {
+  panels.length = 0;
+  activeResume = null;
+  activeTitle = "";
+  launcher = null;
+}
+function returnPanel() {
+  const prev = panels.pop();
+  if (!prev) {
+    modal.close();
+    return;
+  }
+  window.AtlasPicker?.close();
+  modal.replaceChildren(...prev.nodes);
+  activeTitle = prev.title;
+  activeResume = prev.resume;
+  modal.setAttribute("aria-label", activeTitle);
+  modal.toggleAttribute("data-popup", prev.popup);
+  launcher = prev.launcher;
+  modal.scrollTop = prev.top;
+  for (const b of modal.querySelectorAll("[data-a=theme]"))
+    b.setAttribute(
+      "aria-pressed",
+      b.dataset.v === document.documentElement.dataset.appearance,
+    );
+  if (prev.focus?.isConnected) prev.focus.focus({ preventScroll: true });
+  if (activeResume)
+    Promise.resolve(activeResume()).catch((e) => toast(e.message));
+  else if (activeTitle === tr("Agents et applications"))
+    integrations().catch((e) => toast(e.message));
+}
+modal.addEventListener("cancel", (e) => {
+  if (panels.length) {
+    e.preventDefault();
+    returnPanel();
+  }
+});
+modal.addEventListener("close", () => {
+  if (modal.open) return;
+  window.AtlasPicker?.close();
+  clearPanels();
+  modal.replaceChildren();
+});
+function box(title, html, popup = false, onResume = null) {
+  if (!modal.open) {
+    clearPanels();
+    launcher = document.activeElement;
+  } else if (title !== activeTitle && title !== tr("Conflit de versions")) {
+    if (panels.length > 9) panels.shift();
+    panels.push({
+      title: activeTitle,
+      resume: activeResume,
+      launcher,
+      focus: document.activeElement,
+      nodes: [...modal.childNodes],
+      top: modal.scrollTop,
+      popup: modal.hasAttribute("data-popup"),
+    });
+  }
+  if (title === tr("Conflit de versions")) clearPanels();
+  activeTitle = title;
+  activeResume = onResume;
+  modal.setAttribute("aria-label", title);
+  modal.toggleAttribute("data-popup", popup);
+  modal.innerHTML = `<div class="line modal-title">${panels.length ? mini("return", "right", tr("Retour · ") + panels.at(-1).title) : ""}<strong>${esc(title)}</strong>${mini("close", "close", tr("Fermer"))}</div>${html}`;
+  modal.scrollTop = 0;
+  if (!modal.open) modal.showModal();
+  else
+    modal.querySelector(".modal-title button")?.focus({ preventScroll: true });
+  for (const select of modal.querySelectorAll("select:not([data-native])")) {
+    const trigger = document.createElement("button");
+    trigger.type = "button";
+    trigger.className = "app-choice";
+    const sync = () => {
+      trigger.innerHTML =
+        esc(select.selectedOptions[0]?.textContent) + ico("down", 15);
+    };
+    sync();
+    select.after(trigger);
+    select.hidden = true;
+    const isRole =
+      select.hasAttribute("data-user") || select.hasAttribute("data-access");
+    trigger.setAttribute(
+      "aria-label",
+      select.getAttribute("aria-label") ||
+        (isRole ? tr("Accès du membre") : tr("Langue cible")),
+    );
+    trigger.onclick = () => {
+      const list = [...select.options].map((o, i) => ({
+        name: o.textContent,
+        color: isRole ? ["gray", "yellow", "blue", "green"][i] : "default",
+      }));
+      AtlasPicker.open({
+        anchor: trigger,
+        field: {
+          name: isRole ? tr("Rôle") : tr("Langue cible"),
+          type: "select",
+          options: list,
+        },
+        value: select.selectedOptions[0].textContent,
+        options: list,
+        autoFocus: false,
+        onChange(value) {
+          const index = list.findIndex((v) => v.name === value);
+          if (index < 0 || index === select.selectedIndex) return;
+          select.selectedIndex = index;
+          sync();
+          select.dispatchEvent(new Event("change", { bubbles: true }));
+        },
+      });
+    };
+  }
+}
+const paletteLabels = {
+  default: "Par défaut",
+  gray: "Gris",
+  brown: "Marron",
+  orange: "Orange",
+  yellow: "Jaune",
+  green: "Vert",
+  blue: "Bleu",
+  purple: "Violet",
+  pink: "Rose",
+  red: "Rouge",
+};
+const swatch = (k) => (Object.hasOwn(paletteLabels, k) ? k : "default");
+function coverMarkup(page) {
+  return window.AtlasDecoration.cover(page, ro);
+}
+function pageIcon(page) {
+  return page?.icon ?? "page";
+}
+function workspaceIcon(space) {
+  return space?.icon;
+}
+function headerTools(page) {
+  if (ro) return "";
+  const control = (name, icon, label, short) =>
+    btn(name, icon, label)
+      .replace("<span>", '<span class="dec-full">')
+      .replace(
+        "</button>",
+        '<span class="dec-short">' + esc(short) + "</span></button>",
+      )
+      .replace("<button", '<button aria-label="' + esc(label) + '"');
+  return [
+    !page.db &&
+      control("page-columns", "li:columns-3", tr("Colonnes"), tr("Colonnes")),
+    !page.icon &&
+      control("icons", "li:sparkles", tr("Ajouter une icône"), tr("Icône")),
+    !page.cover &&
+      control(
+        "cover-menu",
+        "li:image",
+        tr("Ajouter une couverture"),
+        tr("Couverture"),
+      ),
+    !page.desc &&
+      control(
+        "add-description",
+        "li:file-text",
+        tr("Ajouter une description"),
+        tr("Description"),
+      ),
+  ]
+    .filter(Boolean)
+    .join("");
+}
+function refreshHeaderTools() {
+  const box = $(".page-actions");
+  if (box) box.innerHTML = headerTools(p);
+}
+function resizeDesc() {
+  const el = $("#desc");
+  if (el && !el.hidden) {
+    el.style.height = "auto";
+    el.style.height = el.scrollHeight + "px";
+  }
+}
+function coverOptions(page) {
+  return {
+    current: page,
+    element: $("main>.page-cover"),
+    upload: ro ? null : uploadFor(page),
+    onPick(patch) {
+      if (page !== p || !canEdit(page)) return;
+      Object.assign(page, patch);
+      const m = $("main");
+      m.querySelector(":scope>.page-cover")?.remove();
+      if (page.cover)
+        m.querySelector("header").insertAdjacentHTML(
+          "afterend",
+          coverMarkup(page),
+        );
+      m.querySelector("article")?.classList.toggle("covered", !!page.cover);
+      window.AtlasDecoration.bindCover(coverOptions(page));
+      refreshHeaderTools();
+      sizeTitle();
+      save();
+      if (modal.open) modal.close();
+    },
+  };
+}
+function customize() {
+  const palette = (key, label) =>
+    `<div class="tint-label">${label}<span>${tr(paletteLabels[swatch(p[key])])}</span></div><div class="tint-group" role="group" aria-label="${label}">${Object.entries(
+      paletteLabels,
+    )
+      .map(
+        ([v, n]) =>
+          `<button type="button" class="tone-button" data-tone="${v}" data-tint="${key}" title="${tr(n)}" aria-label="${label} · ${tr(n)}" aria-pressed="${swatch(p[key]) === v}">${key === "background" ? ico("tick", 16) : "A"}</button>`,
+      )
+      .join("")}</div>`;
+  box(
+    tr("Style de la page"),
+    `<div class="tint-sample" data-paper="${swatch(p.background)}" data-titlecolor="${swatch(p.titleColor)}">${ico(pageIcon(p), 22)}<b>${esc(p.title || tr("Sans titre"))}</b></div>` +
+      palette("titleColor", tr("Titre et icône")) +
+      palette("background", tr("Arrière-plan")) +
+      "<hr>" +
+      btn("cover-menu", "layers", tr("Couverture"), "", "nest") +
+      btn("icons", "palette", tr("Icône de la page"), "", "nest") +
+      (!p.db
+        ? btn(
+            "size",
+            "expand",
+            p.wide ? tr("Largeur normale") : tr("Pleine largeur"),
+          )
+        : "") +
+      "<hr>" +
+      themes(),
+    true,
+  );
+  modal.querySelectorAll("[data-tint]").forEach(
+    (b) =>
+      (b.onclick = () => {
+        if (ro) return;
+        const key = b.dataset.tint;
+        p[key] = swatch(b.dataset.tone);
+        const group = b.parentElement;
+        group.previousElementSibling.querySelector("span").textContent = tr(
+          paletteLabels[p[key]],
+        );
+        group
+          .querySelectorAll("button")
+          .forEach((k) => k.setAttribute("aria-pressed", k === b));
+        const sample = modal.querySelector(".tint-sample");
+        sample.dataset.paper = swatch(p.background);
+        sample.dataset.titlecolor = swatch(p.titleColor);
+        const m = $("main");
+        m.dataset.paper = sample.dataset.paper;
+        m.dataset.titlecolor = sample.dataset.titlecolor;
+        nav();
+        save();
+      }),
+  );
+}
+function coverMenu(anchor) {
+  window.AtlasDecoration.chooseCover({ ...coverOptions(p), anchor });
+}
+function iconMenu(workspace, anchor) {
+  const page = p,
+    space = w,
+    target = workspace ? w : page;
+  if (workspace ? !canAdmin() : !canEdit(page)) return;
+  window.AtlasDecoration.chooseIcon({
+    current: workspace ? workspaceIcon(target) : pageIcon(target),
+    nativeOnly: workspace,
+    upload: workspace ? null : uploadFor(page),
+    anchor,
+    onPick(icon) {
+      if (
+        w !== space ||
+        p !== page ||
+        (workspace ? !canAdmin() : !canEdit(page))
+      )
+        return;
+      target.icon = icon;
+      if (workspace) {
+        const meta = me.workspaces.find((x) => x.id === space.id);
+        if (meta) meta.icon = icon;
+      } else {
+        const button = $(".heading .symbol");
+        button.innerHTML = ico(icon, 30);
+        button.hidden = !icon;
+        $("#crumb-icon").innerHTML = ico(icon);
+        refreshHeaderTools();
+        sizeTitle();
+      }
+      nav();
+      save();
+      if (modal.open) modal.close();
+    },
+  });
+}
+function statusTag(base, r) {
+  const supplied = base.db.fieldOptions?.status?.find(
+    (x) => x.name === r.status,
+  );
+  const hue =
+    supplied?.color ||
+    {
+      "À faire": "gray",
+      "En cours": "blue",
+      "En revue": "yellow",
+      Terminé: "green",
+    }[r.status] ||
+    "default";
+  return AtlasPicker.tag(
+    i18n.label(base.db, "status", r.status),
+    hue,
+    "status",
+  );
+}
+
+function settingsMenuItem(from) {
+  return `<button type="button" class="act settings-entry" data-a="settings" data-v="${from}" aria-label="${esc(tr("Paramètres"))}">${ico("settings")}<span>${esc(tr("Paramètres"))}</span><small lang="${i18n.lang}">${i18n.languages[i18n.lang]}</small>${ico("right", 14)}</button>`;
+}
+function workspaceTools(from) {
+  return (
+    settingsMenuItem(from) +
+    btn("members", "team", tr("Membres"), "", "nest") +
+    btn("trash", "trash", tr("Corbeille"), "", "nest")
+  );
+}
+function logoutButton() {
+  return `<button type="button" class="act" data-a="logout"><svg width="17" height="17" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M10 4H4v16h6M9 12h12m-5-5 5 5-5 5"/></svg><span>${esc(tr("Se déconnecter"))}</span></button>`;
+}
+function accountMenu() {
+  if (shared) return;
+  box(
+    tr("Mon compte"),
+    '<div class="al-account">' +
+      workspaceTools("account") +
+      "<hr>" +
+      btn("spaces", workspaceIcon(w), tr("Espaces de travail"), "", "nest") +
+      logoutButton() +
+      "</div>",
+    true,
+  );
+  modal.querySelector(".settings-entry").focus({ preventScroll: true });
+}
+function agentSettings() {
+  if (w.role !== "owner") return "";
+  const build = "Atlas Community " + esc(communityVersion);
+  return (
+    btn("agents", "layers", tr("Agents et applications"), "", "nest") +
+    '<p class="lang-note">' +
+    build +
+    "</p>"
+  );
+}
+let settingsFrom = "",
+  choosingLanguage = false;
+function settings(from = "") {
+  settingsFrom = from;
+  const heading = tr("Langue de l’interface");
+  box(
+    tr("Paramètres"),
+    `<div class="lang-heading">${ico("globe", 17)}<strong>${heading}</strong></div>
+    <div class="language-list" role="group" aria-label="${heading}">${Object.entries(
+      i18n.languages,
+    )
+      .map(
+        ([code, name]) =>
+          `<button class="act lang-row" data-a="language" data-v="${code}" type="button" aria-pressed="${i18n.lang === code}" lang="${code}"><span>${name}</span>${i18n.lang === code ? ico("tick", 18) : ""}</button>`,
+      )
+      .join("")}</div>
+    <p class="lang-note">${tr(shared ? "Le choix de langue est enregistré dans ce navigateur." : "Ce réglage s’applique à votre compte sur tous vos appareils. Le contenu des pages reste inchangé.")}</p>` +
+      themes() +
+      (shared
+        ? ""
+        : "<hr>" +
+          btn("members", "team", tr("Membres"), "", "nest") +
+          btn("team-hub", "layers", tr("Espaces d’équipe"), "", "nest") +
+          btn("prefs", "bolt", tr("Réglages de Calm"), "", "nest") +
+          agentSettings()),
+  );
+}
+function setupLanguage(code) {
+  i18n.use(code);
+  window.activateAtlasWidgets();
+}
+async function setLanguage(code) {
+  if (!i18n.valid(code) || code === i18n.lang || choosingLanguage) return;
+  choosingLanguage = true;
+  const list = modal.querySelector(".language-list");
+  list?.setAttribute("aria-busy", "true");
+  try {
+    if (!(await flush())) return;
+    if (!shared) {
+      const response = await api("language", { language: code });
+      me.language = response.language;
+    }
+    const showAgain = modal.open && list?.isConnected;
+    const source = settingsFrom;
+    const main = $("main"),
+      top = main.scrollTop;
+    const scroll = $(".ndb-table-scroll,.ndb-board")?.scrollLeft || 0;
+    const activeRecord = new URLSearchParams(location.hash.slice(1));
+    window.AtlasPicker?.close();
+    $("#body")?._editorCleanup?.();
+    $("#body")?._dbCleanup?.();
+    titleObserver?.disconnect();
+    setupLanguage(code);
+    if (!shared) nav();
+    content();
+    main.scrollTop = top;
+    const grid = $(".ndb-table-scroll,.ndb-board");
+    if (grid) grid.scrollLeft = scroll;
+    if (activeRecord.has("row") && p?.db)
+      window.openDBRow?.(activeRecord.get("row"), {
+        full: activeRecord.get("full") === "1",
+      });
+    if (showAgain) {
+      clearPanels();
+      modal.close();
+      if (["more", "spaces", "account"].includes(source)) await action(source);
+      settings(source);
+      modal
+        .querySelector('[data-a="language"][aria-pressed="true"]')
+        ?.focus({ preventScroll: true });
+    }
+  } finally {
+    list?.removeAttribute("aria-busy");
+    choosingLanguage = false;
+  }
+}
+function descriptionFor(page) {
+  // The importer generated this description. Localise only that known placeholder.
+  const count =
+    page.source &&
+    /^(\d+) fiches importées de Notion$/.exec(page.desc || "")?.[1];
+  if (!count) return page.desc;
+  return tr(
+    +count === 1
+      ? "{0} fiche importée de Notion"
+      : "{0} fiches importées de Notion",
+    count,
+  );
+}
+
+function themes() {
+  return (
+    `<p class="caption">${tr("Apparence")}</p><div class="appearance" role="group" aria-label="${tr("Apparence")}">` +
+    [
+      ["system", "system", tr("Système")],
+      ["light", "sun", tr("Clair")],
+      ["dark", "moon", tr("Sombre")],
+    ]
+      .map(([key, icon, name]) =>
+        btn("theme", icon, name, key).replace(
+          "<button",
+          '<button aria-pressed="' +
+            (document.documentElement.dataset.appearance === key) +
+            '"',
+        ),
+      )
+      .join("") +
+    "</div>"
+  );
+}
+function imported(x) {
+  return Boolean(x?.source && !x.atlasBlocks);
+}
+function rich(x) {
+  if (x.sourceText != null && !x.atlasBlocks)
+    return rowContentHTML({ ...x, notes: x.sourceText }, pages);
+  const html = x.html || "";
+  return imported(x) ? cleanAtlasHTML(html, pages) : html;
+}
+function readable(value) {
+  return cleanAtlasText(value, pages);
+}
+function plain(x) {
+  return readable(rich(x).replace(/<[^>]*>/g, " "));
+}
+let titleObserver;
+function sizeTitle() {
+  const title = $("#title");
+  if (!title) return;
+  title.style.height = "auto";
+  title.style.height = title.scrollHeight + "px";
+}
+function adoptData() {
+  pages = w.data.pages;
+  Object.defineProperty(pages, "notionNames", {
+    value: w.data.notionNames || {},
+    configurable: true,
+  });
+  baseline = snapshot();
+  baselineMeta = { name: w.name, icon: w.icon };
+  awaitingMergedView = false;
+}
+async function api(a, data = {}) {
+  let r = await fetch("/api/" + a, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(data),
+    }),
+    x = await r.json();
+  if (!r.ok)
+    throw Object.assign(Error(i18n.error(x.error)), { status: r.status });
+  return x;
+}
+function save() {
+  if (shared || !w) return;
+  dirty = true;
+  clearTimeout(timer);
+  timer = setTimeout(flush, 350);
+  state(tr("Enregistrement…"));
+}
+function state(t) {
+  window.dispatchEvent(new CustomEvent("atlas-save", { detail: t }));
+  const el = $("#state");
+  if (!el) return;
+  el.textContent = t;
+  el.title = t;
+  el.toggleAttribute("data-saving", t === tr("Enregistrement…"));
+}
+// A keystroke on a card in a large database should not resend hundreds of unrelated records.
+function changedPages(pages, baseline, snap) {
+  const changes = [],
+    recordChanges = [];
+  for (const page of pages) {
+    const original = baseline.get(page.id);
+    if (original === snap.get(page.id)) continue;
+    if (page.db && original && original.length > 24000) {
+      const before = JSON.parse(original);
+      const old = before.db?.rows,
+        current = page.db.rows;
+      if (
+        old &&
+        current.length === old.length &&
+        current.every((r, i) => r.id && r.id === old[i].id)
+      ) {
+        const shell = (p) =>
+          JSON.stringify({ ...p, db: { ...p.db, rows: [] } });
+        if (shell(before) === shell(page)) {
+          for (const [index, row] of current.entries()) {
+            if (JSON.stringify(row) !== JSON.stringify(old[index]))
+              recordChanges.push({ pageId: page.id, index, row });
+          }
+          continue;
+        }
+      }
+    }
+    changes.push(page);
+  }
+  return { changes, recordChanges };
+}
+function conflictDetails(error) {
+  const info = error.conflicts?.[0];
+  if (!info?.pageId) return "";
+  const left = error.mine.find((x) => x.id === info.pageId),
+    right = error.other.find((x) => x.id === info.pageId);
+  const record = (page) =>
+    info.rowId ? page?.db?.rows?.find((x) => x.id === info.rowId) : page;
+  const a = record(left),
+    b = record(right);
+  if (!a || !b) return "";
+  const label = {
+    title: "Titre",
+    html: "Contenu de la page",
+    notesHTML: "Contenu de la fiche",
+    notes: "Contenu de la fiche",
+    status: "Statut",
+    priority: "Priorité",
+    due: "Échéance",
+    assignee: "Responsable",
+    view: "Propriétés et vues",
+    schema: "Propriétés et vues",
+  };
+  const key = info.field;
+  const name = Object.hasOwn(label, key)
+    ? tr(label[key])
+    : left.db?.properties?.find((x) => x.id === key)?.name;
+  const text = (x) => {
+    if (
+      !Object.hasOwn(x, key) ||
+      (typeof x[key] === "object" && !Array.isArray(x[key]))
+    )
+      return "";
+    if (["html", "notesHTML"].includes(key))
+      return rowContentText(x[key] || "", true);
+    return Array.isArray(x[key]) ? x[key].join(", ") : String(x[key] ?? "");
+  };
+  const local = text(a),
+    theirs = text(b);
+  return (
+    `<p><b>${esc([left.title, info.rowId && a.title, name].filter(Boolean).join(" · ") || tr("Sans titre"))}</b></p>` +
+    (local || theirs
+      ? `<label class="conflict-compare">${tr("Votre saisie")}<textarea id="local-conflict" readonly>${esc(local)}</textarea></label><label class="conflict-compare">${tr("Version de l’équipe")}<textarea readonly>${esc(theirs)}</textarea></label>${local ? btn("copy-url", "copy", tr("Copier ma saisie"), local) : ""}`
+      : "")
+  );
+}
+async function flush() {
+  if (saving) await saving;
+  if (!dirty || saving || !w || shared) return !dirty;
+  dirty = false;
+  const current = w,
+    snap = snapshot();
+  const request = {
+    id: w.id,
+    ...changedPages(pages, baseline, snap),
+    order: pages.map((x) => x.id),
+    name: w.name,
+    icon: w.icon,
+    version: w.version,
+    accessVersion: w.accessVersion,
+  };
+  saving = window.AtlasSaveSync.persist({
+    api,
+    request,
+    baseline,
+    snapshot: snap,
+    baseMeta: baselineMeta,
+    roles: w.roles,
+    role: w.role,
+    needsRefresh: awaitingMergedView,
+    changes: changedPages,
+    active: () => w === current,
+  })
+    .then((r) => {
+      if (current !== w) return;
+      current.version = r.version;
+      baseline = snap;
+      baselineMeta = { name: request.name, icon: request.icon };
+      awaitingMergedView = !!r.merged;
+      state(
+        dirty
+          ? tr("Enregistrement…")
+          : r.merged
+            ? tr("Modifications fusionnées")
+            : "",
+      );
+      if (r.merged && !dirty)
+        setTimeout(() => {
+          if (w === current && awaitingMergedView && !dirty && !saving)
+            pollUpdates();
+        }, 250);
+    })
+    .catch((e) => {
+      if (current !== w) return;
+      dirty = true;
+      state(tr("Non enregistré"));
+      if (e.status === 409) {
+        const detail = conflictDetails(e);
+        box(
+          tr("Conflit de versions"),
+          "<p>" +
+            tr(
+              detail
+                ? "Deux personnes ont modifié le même élément. Votre saisie reste disponible ici."
+                : "Un autre membre a enregistré une modification. Exportez votre copie avant de recharger.",
+            ) +
+            "</p>" +
+            detail +
+            btn("export", "download", tr("Exporter ma copie")) +
+            btn("reload", "clock", tr("Recharger la version de l’équipe")),
+        );
+      } else toast(e.message);
+    })
+    .finally(() => (saving = null));
+  await saving;
+  return !dirty;
+}
+addEventListener("beforeunload", (e) => {
+  if (dirty || saving) {
+    e.preventDefault();
+    e.returnValue = "";
+  }
+});
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) flush();
+});
+async function start() {
+  me = await api("me");
+  setupLanguage(me.user ? me.language : i18n.lang);
+  if (!me.user) return location.replace("/");
+  if (params.has("join") || params.has("public")) {
+    history.replaceState(null, "", location.pathname);
+    throw Error(
+      tr(
+        "Les invitations et les liens publics sont désactivés sur cette instance privée.",
+      ),
+    );
+  }
+  if (
+    params.has("page") &&
+    params.has("space") &&
+    !me.workspaces.some((x) => x.id === params.get("space"))
+  )
+    return requestScreen();
+  if (!me.workspaces.length)
+    return create(tr("Mon espace"), {
+      pages: [
+        { id: id(), title: tr("Bienvenue"), icon: "home", html: "<p></p>" },
+      ],
+    });
+  await load(
+    (params.has("page") &&
+      me.workspaces.find((x) => x.id === params.get("space"))?.id) ||
+      me.workspaces.find((x) => x.id === localStorage.lastAtlas)?.id ||
+      me.workspaces[0].id,
+    false,
+  );
+}
+async function create(name, data) {
+  if (!(await flush())) return;
+  let r = await api("create", { name, icon: "layers", data });
+  await load(r.id);
+}
+async function load(key, refresh = true) {
+  if (!(await flush())) return;
+  if (refresh) me = await api("me");
+  if (w?.id !== key) window.AtlasClipboard?.clear();
+  w = await api("load", { id: key });
+  window.AtlasDecoration?.setPhotos?.(
+    !shared && w.role === "owner"
+      ? (payload) => api("photos", { ...payload, id: w.id })
+      : null,
+  );
+  validate(w.data);
+  adoptData();
+  ro = !canCreate();
+  localStorage.lastAtlas = w.id;
+  collapsed = new Set(
+    pages.length > 15 ? pages.filter((y) => y.parent).map((y) => y.id) : [],
+  );
+  const requested = params.get("page");
+  const direct = requested && find(requested) && !find(requested).deleted;
+  if (requested && !direct && params.get("space") === w.id)
+    return requestScreen();
+  openPage(direct ? requested : localStorage["page" + w.id]);
+  if (direct && params.has("row"))
+    window.openDBRow?.(params.get("row"), { full: params.get("full") === "1" });
+  params.delete("page");
+  params.delete("row");
+  params.delete("view");
+}
+function validate(data) {
+  let map = new Map(data.pages.map((x) => [x.id, x]));
+  if (map.size !== data.pages.length) throw Error(tr("Identifiants en double"));
+  for (let x of data.pages) {
+    let visited = new Set();
+    while (x.parent) {
+      if (!map.has(x.parent) || visited.has(x.id))
+        throw Error(tr("Arborescence incorrecte"));
+      visited.add(x.id);
+      x = map.get(x.parent);
+    }
+  }
+}
+function find(k) {
+  return pages.find((x) => x.id === k);
+}
+let activeCalmRow = null;
+function pageURL(page, row, full = false) {
+  const values = new URLSearchParams({ page: page.id, space: w.id });
+  if (row) values.set("row", row);
+  if (full) values.set("full", "1");
+  return location.origin + location.pathname + "#" + values;
+}
+async function openInlineComment(page, row, anchor) {
+  if (!anchor || !canComment(page) || shared || !(await flush()) || p !== page)
+    return;
+  if (row) {
+    row = page.db?.rows.find((x) => x.id === row.id && !x.deleted);
+    if (!row) return;
+  }
+  return window.AtlasDiscussion.open(row, row?.comments, undefined, {
+    ...anchor,
+    quote: String(anchor.quote ?? "").slice(0, 240),
+  });
+}
+function canSeeHistory(page) {
+  return canAdmin() && canEdit(page);
+}
+async function openVersions(page, row) {
+  if (!canSeeHistory(page) || !(await flush()) || p !== page) return;
+  modal.close();
+  const workspace = w;
+  const full = new URLSearchParams(location.hash.slice(1)).get("full") === "1";
+  const ids = { id: w.id, pageId: page.id, ...(row ? { rowId: row.id } : {}) };
+  let preview;
+  window.AtlasHistory.open({
+    title: (row || page).title,
+    locale: i18n.locale,
+    tr,
+    canRestore: true,
+    load: async (version) => {
+      const data = await api("history", { ...ids, version });
+      if (version != null)
+        preview = {
+          version,
+          ifVersion: data.version,
+          accessVersion: data.accessVersion,
+        };
+      return data;
+    },
+    restore: async (version) => {
+      if (
+        w !== workspace ||
+        p !== page ||
+        dirty ||
+        saving ||
+        preview?.version !== version ||
+        !canSeeHistory(page)
+      )
+        return false;
+      try {
+        await api("historyRestore", { ...ids, ...preview });
+      } catch (e) {
+        if (e.status === 409) return false;
+        throw e;
+      }
+      try {
+        await refreshAccess();
+        if (row && p?.id === page.id) window.openDBRow?.(row.id, { full });
+      } catch {
+        location.reload();
+      }
+      return true;
+    },
+  });
+}
+function hasSourceRow(y, page) {
+  return y.sourceRow && page?.db?.rows?.some((r) => r.id === y.sourceRow);
+}
+function openPage(k) {
+  activeCalmRow = null;
+  window.AtlasDecoration?.close();
+  window.AtlasPicker?.close();
+  $("#body")?._editorCleanup?.();
+  $("#body")?._dbCleanup?.();
+  titleObserver?.disconnect();
+  if (matchMedia("(max-width:780px)").matches) root.classList.remove("toggle");
+  modal.close();
+  p =
+    pages.find((x) => x.id === k && !x.deleted) ||
+    pages.find((x) => !x.deleted);
+  ro = !canEdit();
+  if (p) {
+    localStorage["page" + w.id] = p.id;
+    rememberPage(p);
+    if (!shared)
+      history.replaceState(
+        null,
+        "",
+        "#page=" +
+          encodeURIComponent(p.id) +
+          "&space=" +
+          encodeURIComponent(w.id),
+      );
+    let a = p;
+    while (a.parent && find(a.parent)) {
+      collapsed.delete(a.parent);
+      a = find(a.parent);
+    }
+  }
+  const previous = $("aside");
+  const sideScroll =
+    previous && previous._libraryState === navigationState()
+      ? previous.querySelector(".tree")?.scrollTop || 0
+      : 0;
+  root.innerHTML =
+    '<aside></aside><div class="shade" data-a="menu"></div><main></main>';
+  nav();
+  if (sideScroll) $("aside .tree").scrollTop = sideScroll;
+  content();
+}
+// Device-only navigation preferences. Rebuild every list from the server's
+// current projection, never from cached titles, roles or other workspaces.
+let libraryState;
+function navigationState() {
+  const key = "atlas.nav.v1." + JSON.stringify([me.user.id || "local", w.id]);
+  if (libraryState?.key === key) return libraryState;
+  let stored;
+  try {
+    stored = JSON.parse(localStorage.getItem(key));
+  } catch {}
+  const state = {
+    key,
+    recent: Array.isArray(stored?.recent)
+      ? stored.recent.filter((x) => typeof x === "string").slice(0, 40)
+      : [],
+    expanded: new Set(),
+    folded: new Set(
+      Array.isArray(stored?.folded)
+        ? stored.folded.filter((x) => typeof x === "string")
+        : [],
+    ),
+    seen: Number(stored?.seen) || 0,
+    latest: 0,
+    unread: 0,
+    checked: 0,
+    inFlight: false,
+    save() {
+      try {
+        localStorage.setItem(
+          key,
+          JSON.stringify({
+            recent: this.recent,
+            folded: [...this.folded],
+            seen: this.seen,
+          }),
+        );
+      } catch {}
+    },
+  };
+  return (libraryState = state);
+}
+function rememberPage(page) {
+  if (!page || shared) return;
+  const state = navigationState();
+  if (state.recent[0] === page.id) return;
+  state.recent = [page.id, ...state.recent.filter((x) => x !== page.id)].slice(
+    0,
+    40,
+  );
+  state.save();
+}
+function libraryIndex() {
+  const live = pages.filter((x) => !x.deleted),
+    byId = new Map(live.map((x) => [x.id, x]));
+  const children = new Map();
+  for (const x of live) {
+    if (hasSourceRow(x, byId.get(x.parent))) continue;
+    const k = x.parent || "";
+    if (!children.has(k)) children.set(k, []);
+    children.get(k).push(x);
+  }
+  const roots = children.get("") || [],
+    home =
+      roots.find((x) => x.id === "home") ||
+      roots.find((x) => x.icon === "home") ||
+      roots[0] ||
+      live[0];
+  const teams = new Set(Object.values(w.teamPages || {}).flat());
+  const restricted = new Set(w.restrictedRoots || []);
+  const privateIds = new Set(w.privatePageIds || []);
+  const sharedIds = new Set([
+    ...(w.sharedPageIds || []),
+    ...(w.detached || []),
+  ]);
+  // The guest projection is already scoped to pages shared with them.
+  if (w.role === "guest") for (const x of roots) sharedIds.add(x.id);
+  const recent = navigationState()
+    .recent.map((id) => byId.get(id))
+    .filter(Boolean);
+  return {
+    byId,
+    children,
+    home,
+    all: live,
+    recent,
+    fav: live.filter((x) => x.fav),
+    shared: live.filter((x) => sharedIds.has(x.id)),
+    private: live.filter((x) => privateIds.has(x.id)),
+    restricted: roots.filter(
+      (x) =>
+        restricted.has(x.id) &&
+        !privateIds.has(x.id) &&
+        !sharedIds.has(x.id) &&
+        !teams.has(x.id),
+    ),
+    workspace: roots.filter(
+      (x) =>
+        !teams.has(x.id) &&
+        !privateIds.has(x.id) &&
+        !restricted.has(x.id) &&
+        w.role !== "guest" &&
+        !w.detached?.includes(x.id),
+    ),
+    databases: live.filter((x) => x.db),
+  };
+}
+function libraryLabels() {
+  return {
+    all: tr("Toutes les pages"),
+    fav: tr("Favoris"),
+    recent: tr("Récents"),
+    shared: tr("Partagées"),
+    private: tr("Privées"),
+    databases: tr("Bases de données"),
+  };
+}
+function openLibrary(initial = "all") {
+  const labels = libraryLabels(),
+    scope = w;
+  let kind = Object.hasOwn(labels, initial) ? initial : "all",
+    limit = 60;
+  const tabs = Object.keys(labels).filter(
+    (k) => !(w.role === "guest" && k === "private"),
+  );
+  box(
+    tr("Bibliothèque"),
+    '<div class="al-browser"><input type="search" autocomplete="off" aria-label="' +
+      esc(tr("Filtrer par titre…")) +
+      '" placeholder="' +
+      esc(tr("Filtrer par titre…")) +
+      '">' +
+      '<div class="al-tabs" role="group" aria-label="' +
+      esc(tr("Catégories de la bibliothèque")) +
+      '">' +
+      tabs
+        .map(
+          (k) =>
+            '<button type="button" data-library-filter="' +
+            k +
+            '">' +
+            esc(labels[k]) +
+            "</button>",
+        )
+        .join("") +
+      '</div><div class="al-browser-list"></div>' +
+      (canCreate()
+        ? btn("new", "plus", tr("Ajouter un élément"), "", "al-create")
+        : "") +
+      "</div>",
+  );
+  const root = modal.querySelector(".al-browser"),
+    query = root.querySelector("input"),
+    list = root.querySelector(".al-browser-list");
+  const fold = (s) =>
+    String(s || "")
+      .normalize("NFD")
+      .replace(/\p{M}/gu, "")
+      .toLowerCase();
+  function draw() {
+    if (w !== scope || !root.isConnected) return;
+    for (const b of root.querySelectorAll("[data-library-filter]"))
+      b.setAttribute("aria-pressed", String(b.dataset.libraryFilter === kind));
+    const data = libraryIndex(),
+      term = fold(query.value.trim());
+    const matches = data[kind].filter(
+      (x) => !term || fold(x.title || tr("Sans titre")).includes(term),
+    );
+    list.innerHTML =
+      (kind === "private"
+        ? "<small>" +
+          esc(tr("Les administrateurs de l’espace conservent l’accès.")) +
+          "</small>"
+        : "") +
+      (matches
+        .slice(0, limit)
+        .map((page) => {
+          const parent = data.byId.get(page.parent);
+          return (
+            '<button type="button" class="act al-page" data-a="go" data-v="' +
+            esc(page.id) +
+            '">' +
+            ico(pageIcon(page), 18) +
+            "<span>" +
+            esc(page.title || tr("Sans titre")) +
+            (parent
+              ? "<small>" + esc(parent.title || tr("Sans titre")) + "</small>"
+              : "") +
+            "</span>" +
+            (page.fav ? ico("star", 15) : "") +
+            "</button>"
+          );
+        })
+        .join("") || "<p>" + esc(tr("Aucun résultat")) + "</p>") +
+      (matches.length > limit
+        ? '<button class="act al-more" type="button">' +
+          esc(tr("Afficher plus")) +
+          "</button>"
+        : "");
+  }
+  query.oninput = () => {
+    limit = 60;
+    draw();
+    list.scrollTop = 0;
+  };
+  query.onkeydown = (e) => {
+    if (e.key === "Enter" && !e.isComposing) {
+      e.preventDefault();
+      list.querySelector(".al-page")?.click();
+    }
+  };
+  root.onclick = (e) => {
+    const tab = e.target.closest("[data-library-filter]");
+    if (tab) {
+      kind = tab.dataset.libraryFilter;
+      limit = 60;
+      draw();
+      list.scrollTop = 0;
+    } else if (e.target.closest(".al-more")) {
+      limit += 60;
+      draw();
+    }
+  };
+  draw();
+  const active = root.querySelector('[aria-pressed="true"]');
+  if (active) active.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+  if (!matchMedia("(pointer:coarse)").matches) query.focus();
+}
+function updateNotificationBadge() {
+  const control = $('aside [data-a="inbox"]');
+  if (!control || shared) return;
+  const n = navigationState().unread;
+  const badge = control.querySelector(".al-count");
+  badge.hidden = !n;
+  badge.textContent = n > 99 ? "99+" : String(n);
+  control.title = tr("Notifications") + (n ? " · " + n : "");
+  control.setAttribute("aria-label", control.title);
+}
+function refreshNotificationBadge() {
+  if (shared) return;
+  const state = navigationState();
+  updateNotificationBadge();
+  if (state.inFlight || Date.now() - state.checked < 60000) return;
+  const scope = w;
+  state.inFlight = true;
+  api("inbox", { id: scope.id })
+    .then(({ items = [] }) => {
+      if (scope !== w || libraryState !== state) return;
+      const times = items.map(
+        (x) => Number(x.updated) || Date.parse(x.updated) || 0,
+      );
+      state.latest = Math.max(0, ...times);
+      state.unread = times.filter((t) => t > state.seen).length;
+      updateNotificationBadge();
+    })
+    .catch(() => {})
+    .finally(() => {
+      state.checked = Date.now();
+      state.inFlight = false;
+    });
+}
+function nav() {
+  const aside = $("aside");
+  if (!aside || shared) return;
+  const state = navigationState(),
+    data = libraryIndex(),
+    labels = libraryLabels();
+  const scroll = aside.querySelector(".tree")?.scrollTop || 0;
+  const active = !!p && data.home === p;
+  const row = (x, d = 0, shortcut = false) => {
+    const sub = data.children.get(x.id) || [],
+      folded = collapsed.has(x.id);
+    const current = p === x && !active;
+    const fold =
+      !shortcut && sub.length
+        ? mini(
+            "fold",
+            folded ? "right" : "down",
+            tr(folded ? "Déplier" : "Réduire"),
+            x.id,
+          ).replace("<button", '<button aria-expanded="' + !folded + '"')
+        : "";
+    return (
+      '<div data-node="' +
+      esc(x.id) +
+      '" data-titlecolor="' +
+      swatch(x.titleColor) +
+      '" class="navrow ' +
+      (current ? "active" : "") +
+      '" style="padding-left:' +
+      Math.min(96, d * 13) +
+      'px">' +
+      fold +
+      btn("go", pageIcon(x), x.title || tr("Sans titre"), x.id) +
+      (canEdit(x)
+        ? mini("child", "plus", tr("Ajouter une sous-page"), x.id)
+        : "") +
+      "</div>" +
+      (!shortcut && !folded ? sub.map((y) => row(y, d + 1)).join("") : "")
+    );
+  };
+  const group = (
+    key,
+    label,
+    contents,
+    actions = "",
+    hint = "",
+    filled = true,
+  ) => {
+    const open = !state.folded.has(key) && (filled || state.expanded.has(key));
+    return (
+      '<section class="al-group" data-section="' +
+      key +
+      '"><div class="al-heading">' +
+      '<button class="act" type="button" data-a="library-fold" data-v="' +
+      key +
+      '" aria-controls="al-' +
+      key +
+      '" aria-expanded="' +
+      open +
+      '" title="' +
+      esc(hint || label) +
+      '"><span>' +
+      esc(label) +
+      "</span>" +
+      ico("right", 14) +
+      "</button>" +
+      actions +
+      '</div><div id="al-' +
+      key +
+      '" ' +
+      (open ? "" : "hidden") +
+      ">" +
+      contents +
+      "</div></section>"
+    );
+  };
+  const section = (key, empty, actions = "", hint = "") => {
+    const items = data[key];
+    const shortcuts = key === "fav" || key === "recent";
+    const max = shortcuts ? 5 : 12;
+    const contents =
+      items
+        .slice(0, max)
+        .map((x) => row(x, 0, shortcuts))
+        .join("") +
+      (items.length > max
+        ? btn("library", "more", tr("Voir tout"), key, "al-more")
+        : "");
+
+    return group(
+      key,
+      labels[key],
+      contents || '<small class="al-empty">' + esc(empty) + "</small>",
+      actions,
+      hint,
+      items.length > 0,
+    );
+  };
+  const teams = w.teams || [],
+    teamTree = teams
+      .map((t) => {
+        const roots = (w.teamPages?.[t.id] || [])
+          .map((id) => data.byId.get(id))
+          .filter(Boolean);
+        const member = t.members?.find((x) => x.userId === me.user.id);
+        if (!roots.length && !member && !canAdmin()) return "";
+        const key = "team:" + t.id,
+          open = !collapsed.has(key);
+        return (
+          '<div class="team-line">' +
+          (roots.length
+            ? mini(
+                "fold",
+                open ? "down" : "right",
+                tr(open ? "Réduire" : "Déplier"),
+                key,
+              )
+            : "") +
+          btn("team-hub", t.icon, t.name, t.id, "team-name") +
+          (canCreate() && (canAdmin() || member?.role === "manager")
+            ? mini("restricted", "plus", tr("Créer dans cette équipe"), t.id)
+            : "") +
+          mini("teams", "more", tr("Gérer l’équipe"), t.id) +
+          "</div>" +
+          (open ? roots.map((x) => row(x, 1)).join("") : "")
+        );
+      })
+      .join("");
+  const home = btn(
+    "library-home",
+    "li:house",
+    tr("Accueil"),
+    "",
+    "al-home" + (active ? " active" : ""),
+  );
+  const newLabel = tr("Nouvelle page");
+  const accountName = me.user.name || me.user.email || tr("Mon compte");
+  const pen =
+    '<svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-7"/><path d="m10 14 1-4 8-8 3 3-8 8-4 1Z"/></svg>';
+  aside.className = "atlas-side";
+  aside._libraryState = state;
+  aside.setAttribute("aria-label", tr("Navigation de l’espace"));
+  aside.innerHTML =
+    '<div class="line brand"><button class="act" data-a="spaces"><i class="mark">' +
+    ico(workspaceIcon(w), 19) +
+    "</i><b>" +
+    esc(w.name) +
+    "</b>" +
+    ico("down", 14) +
+    "</button>" +
+    ('<button type="button" class="act small al-inbox" data-a="inbox" aria-label="' +
+      esc(tr("Notifications")) +
+      '">' +
+      ico("inbox", 20) +
+      '<b class="al-count" hidden></b></button>') +
+    (canCreate()
+      ? '<button type="button" data-a="make" class="act small" aria-label="' +
+        esc(newLabel) +
+        '" title="' +
+        esc(newLabel) +
+        '">' +
+        pen +
+        "</button>"
+      : "") +
+    "</div>" +
+    '<button class="act lookup" data-a="search">' +
+    ico("search", 16) +
+    "<span>" +
+    esc(tr("Rechercher ou demander")) +
+    "</span><kbd>" +
+    (/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘ K" : "Ctrl K") +
+    "</kbd></button>" +
+    '<div class="tree"><div class="al-main">' +
+    home +
+    (canCreate() ? btn("make", "plus", newLabel) : "") +
+    (p ? btn("calm", "li:message-circle", tr("Nouvelle conversation")) : "") +
+    btn("tasks", "li:circle-check", tr("Mes tâches")) +
+    "</div>" +
+    section("fav", tr("Aucun favori")) +
+    section(
+      "recent",
+      tr("Aucune page récente"),
+      data.recent.length
+        ? mini(
+            "library-clear",
+            "close",
+            tr("Effacer les pages récentes sur cet appareil"),
+          )
+        : "",
+    ) +
+    section("shared", tr("Aucune page partagée")) +
+    (w.role !== "guest"
+      ? section(
+          "private",
+          tr("Aucune page privée"),
+          canCreate()
+            ? mini("restricted", "plus", tr("Créer en accès restreint"))
+            : "",
+          tr("Les administrateurs de l’espace conservent l’accès."),
+        )
+      : "") +
+    group(
+      "library",
+      tr("Bibliothèque"),
+      btn("library", "li:library", tr("Voir tout"), "all") +
+        btn("library", "star", labels.fav, "fav") +
+        btn("library", "table", labels.databases, "databases") +
+        (canCreate() ? btn("new", "plus", tr("Ajouter un élément")) : ""),
+    ) +
+    (w.role !== "guest" || teamTree
+      ? group(
+          "teams",
+          tr("Espaces d’équipe"),
+          teamTree +
+            btn(
+              "team-hub",
+              "team",
+              tr("Tous les espaces d’équipe"),
+              "",
+              "browse-teams",
+            ),
+          canAdmin()
+            ? mini("create-team", "plus", tr("Nouvel espace d’équipe"))
+            : mini("team-hub", "more", tr("Parcourir les équipes")),
+        )
+      : "") +
+    (data.restricted.length
+      ? group(
+          "restricted",
+          tr("Accès restreint"),
+          data.restricted.map((x) => row(x)).join(""),
+        )
+      : "") +
+    (data.workspace.length || canCreate()
+      ? group(
+          "pages",
+          tr("Pages de l’espace"),
+          data.workspace.map((x) => row(x)).join(""),
+          canCreate() ? mini("new", "plus", tr("Créer")) : "",
+        )
+      : "") +
+    "</div>" +
+    '<footer class="al-profile"><button type="button" class="act profile" data-a="account" aria-haspopup="dialog" aria-controls="modal" title="' +
+    esc(tr("Mon compte")) +
+    '" aria-label="' +
+    esc(tr("Mon compte") + " · " + accountName) +
+    '"><i aria-hidden="true">' +
+    esc(Array.from(accountName)[0]) +
+    "</i><span>" +
+    esc(accountName) +
+    "</span>" +
+    ico("down", 14) +
+    "</button>" +
+    mini("menu", "panel", tr("Réduire")) +
+    "</footer>";
+  if (active)
+    aside.querySelector(".al-home").setAttribute("aria-current", "page");
+  aside.querySelector(".tree").scrollTop = scroll;
+  refreshNotificationBadge();
+}
+let detachReaders;
+function attachReaders(host, page, row) {
+  if (shared || !w?.id || !host) return;
+  return window.AtlasReaders?.attach({
+    host,
+    pageId: page.id,
+    rowId: row?.id,
+    api,
+    workspace: w,
+    user: me.user,
+    ico,
+  });
+}
+// These shortcuts live outside the editor. They are never saved, exported
+// or sent through the API as part of the user's document.
+const tipsKey = "atlas.home.tips.dismissed";
+function homeTips(page) {
+  if (
+    ro ||
+    w.role !== "owner" ||
+    w.id !== "workspace" ||
+    page.id !== "home" ||
+    page.db ||
+    page.desc ||
+    page.atlasBlocks ||
+    page.html !== "<p></p>" ||
+    pages.length !== 1 ||
+    localStorage.getItem(tipsKey)
+  )
+    return "";
+  return `<section class="home-tips" aria-labelledby="tips-title">
+    <div class="line"><strong id="tips-title">${esc(tr("Bienvenue dans Atlas"))}</strong>
+      ${mini("dismiss-tips", "close", tr("Masquer ces conseils"))}</div>
+    <p>${esc(tr("Votre espace est privé. Commencez à écrire ou choisissez une action."))}</p>
+    <div class="tips-actions">
+      ${btn("meeting", "pen", tr("Compte rendu"), page.id)}
+      ${btn("database", "table", tr("Créer une base de données"), page.id)}
+      ${btn("agents", "bolt", tr("Connecter un agent"))}
+    </div>
+  </section>`;
+}
+function content() {
+  detachReaders?.();
+  const version = "v" + esc(communityVersion);
+  const versionBadge =
+    '<span class="atlas-version" title="Atlas ' +
+    version +
+    '">' +
+    version +
+    "</span>";
+  ro = !canEdit();
+  let m = $("main");
+  if (!p) {
+    m.innerHTML =
+      `<header>${mini("menu", "panel", tr("Menu"))}${esc(w.name)}<div class="spacer"></div>${versionBadge}</header>` +
+      (ro ? tr("Espace vide") : btn("new", "plus", tr("Créer une page")));
+    return;
+  }
+  let parent = find(p.parent);
+  const sourceRecord = parent?.db?.rows?.find((r) => r.id === p.sourceRow);
+  document.title = (p.title || tr("Sans titre")) + " · Atlas";
+  const markup = rich(p);
+  const represented = new Set(
+    [...markup.matchAll(/href="#page=([^"&]+)/g)].map((m) => m[1]),
+  );
+  const wide = p.db || p.wide;
+  m.dataset.paper = swatch(p.background);
+  m.dataset.titlecolor = swatch(p.titleColor);
+  m.innerHTML = `<header>${shared ? "Atlas" : mini("menu", "panel", tr("Menu"))}${parent ? btn("go", pageIcon(parent), parent.title || tr("Sans titre"), parent.id, "path") + '<span class="separator">/</span>' : ""}<span id="crumb-icon">${ico(pageIcon(p))}</span><span id="crumb">${esc(p.title || tr("Sans titre"))}</span><div class="spacer"></div><small id="state" role="status">${pageRole() === "content" ? tr("Édition des fiches") : pageRole() === "commenter" ? tr("Commentaires autorisés") : ro ? tr("Lecture seule") : ""}</small>${versionBadge}${shared ? mini("appearance", "settings", tr("Paramètres")) : mini("search", "search", tr("Rechercher")).replace("act small", "act small phone-only") + discussionButton() + btn("share", w.restricted?.includes(p.id) ? "lock" : "share", tr("Accès"), "", "outline") + (ro ? "" : mini("fav", "star", tr("Favori"))) + mini("more", "more", tr("Options de la page"))}</header>
+  ${coverMarkup(p)}
+  <article class="${p.db ? "wide" : wide ? "free" : ""} ${p.cover ? "covered" : ""}">
+   ${sourceRecord ? btn("task", "right", readable(sourceRecord.title) || tr("Fiche parente"), JSON.stringify([parent.id, sourceRecord.id]), "back-to-task") : ""}
+   <div class="page-intro"><div class="page-actions">${headerTools(p)}</div>
+   <div class="heading"><button class="symbol" ${p.icon ? "" : "hidden"} aria-label="${tr("Modifier l’icône")}" ${ro ? "disabled" : 'data-a="icons"'}>${ico(pageIcon(p), 30)}</button><textarea id="title" rows="1" placeholder="${tr("Sans titre")}" aria-label="${tr("Titre")}" enterkeyhint="next" ${ro ? "readonly" : ""}>${esc(p.title)}</textarea></div>
+   <textarea rows="1" id="desc" aria-label="${tr("Ajouter une description…")}" placeholder="${tr("Ajouter une description…")}" ${ro ? "readonly" : ""} ${p.desc ? "" : "hidden"}>${esc(descriptionFor(p))}</textarea></div>
+   <div id="body"></div>${homeTips(p)}<div class="children">${pages
+     .filter(
+       (y) =>
+         y.parent === p.id &&
+         !y.deleted &&
+         !hasSourceRow(y, p) &&
+         !represented.has(y.id),
+     )
+     .map((x) =>
+       btn("go", pageIcon(x) || "page", x.title || tr("Sans titre"), x.id),
+     )
+     .join("")}</div>
+  </article>`;
+  detachReaders = attachReaders(m.querySelector("header"), p);
+  sizeTitle();
+  resizeDesc();
+  window.AtlasDecoration.bindCover(coverOptions(p));
+  if (window.ResizeObserver) {
+    titleObserver = new ResizeObserver(() => {
+      const t = $("#title");
+      if (t && t.clientWidth !== Number(t.dataset.w)) {
+        t.dataset.w = t.clientWidth;
+        sizeTitle();
+        resizeDesc();
+      }
+    });
+    titleObserver.observe($("#title"));
+  }
+  if (p.fav) $("main>header [data-a=fav]")?.classList.add("gold");
+  let page = p;
+  if (
+    !shared &&
+    p.source &&
+    /^https:\/\/app\.notion\.com\/p\/[a-f0-9]{32}$/.test(p.source)
+  )
+    $(".children").insertAdjacentHTML(
+      "beforeend",
+      '<a class="source" rel="noreferrer" target="_blank" href="' +
+        p.source +
+        `">${tr("Ouvrir la source Notion")}</a>`,
+    );
+  if (!ro) {
+    $("#title").oninput = (e) => {
+      page.title = e.target.value.replace(/[\r\n]+/g, " ");
+      if (page.title !== e.target.value) e.target.value = page.title;
+      document.title = (page.title || tr("Sans titre")) + " · Atlas";
+      sizeTitle();
+      $("#crumb").textContent = page.title;
+      for (const row of document.querySelectorAll("[data-node]")) {
+        const label = row.querySelector("[data-a=go] span");
+        if (label && row.dataset.node === page.id)
+          label.textContent = page.title || tr("Sans titre");
+      }
+      save();
+    };
+    $("#title").onkeydown = (e) => {
+      if (e.key === "Enter" && !e.isComposing) {
+        e.preventDefault();
+        const next = $("#body [contenteditable=true],#desc:not([hidden])");
+        if (next) next.focus();
+        else e.target.blur();
+      }
+    };
+    const description = $("#desc");
+    description.oninput = () => {
+      page.desc = description.value;
+      resizeDesc();
+      save();
+    };
+    description.onblur = () => {
+      if (!description.value) description.hidden = true;
+      const add = $('.page-actions [data-a="add-description"]');
+      if (description.value) add?.remove();
+      else if (!add) refreshHeaderTools();
+    };
+    description.onkeydown = (e) => {
+      if (
+        e.key === "Escape" ||
+        (e.key === "Enter" && !e.shiftKey && !e.isComposing)
+      ) {
+        e.preventDefault();
+        description.blur();
+        if (e.key === "Enter") $("#body [contenteditable=true]")?.focus();
+      }
+    };
+  }
+  if (p.db)
+    renderDB(
+      $("#body"),
+      canChangeRecords(page) ? p.db : structuredClone(p.db),
+      {
+        readonly: !canChangeRecords(page),
+        owner: !shared && w.role === "owner",
+        viewId: params.get("page") === page.id ? params.get("view") : null,
+        attachReaders: shared
+          ? null
+          : (host, row) => attachReaders(host, page, row),
+        openSource: shared
+          ? null
+          : async (pageId) => {
+              if (
+                pages.some((x) => x.id === pageId && x.db && !x.deleted) &&
+                (await flush())
+              )
+                openPage(pageId);
+            },
+        autofill:
+          !shared && w.role === "owner" && me.gemini && canChangeRecords(page)
+            ? async (text, prompt) =>
+                (
+                  await api("calm", {
+                    id: w.id,
+                    text,
+                    prompt,
+                    language: i18n.lang,
+                  })
+                ).text
+            : null,
+        contentOnly: pageRole(page) === "content",
+        canComment: canComment(page),
+        commentCounts: w.commentCounts,
+        comment:
+          !shared && canComment(page)
+            ? (row, anchor) => openInlineComment(page, row, anchor)
+            : null,
+        cellComment:
+          !shared && canComment(page)
+            ? (row, key, label) =>
+                openInlineComment(page, row, {
+                  kind: "cell",
+                  key,
+                  quote: label,
+                })
+            : null,
+        versions: canSeeHistory(page) ? (row) => openVersions(page, row) : null,
+        discuss: shared
+          ? null
+          : (row, legacy) => window.AtlasDiscussion.open(row, legacy),
+        upload: canChangeRecords(page) ? uploadFor(page) : null,
+        members: w.members,
+        pageId: page.id,
+        pages,
+        user: me?.user,
+        name: page.title || tr("Base de données"),
+        flush: canChangeRecords(page) ? flush : null,
+        recordLink: shared ? null : (rid) => pageURL(page, rid),
+        onRecord: (record, full) => {
+          document.title =
+            ((record || page).title || tr("Sans titre")) + " · Atlas";
+          if (!shared && page === p)
+            history.replaceState(null, "", pageURL(page, record?.id, full));
+        },
+        calm: shared ? null : (record) => calm(record),
+        createChild:
+          ro || shared
+            ? null
+            : (record) => {
+                const child = {
+                  id: id(),
+                  title: "",
+                  parent: page.id,
+                  sourceRow: record.id,
+                  icon: "page",
+                  html: "",
+                };
+                pages.push(child);
+                collapsed.delete(page.id);
+                p = child;
+                changePage();
+                $("#title")?.focus();
+              },
+        imported: !!page.source,
+        displayText: page.source ? readable : (s) => s,
+        change: save,
+      },
+    );
+  else
+    $("#body").pageEditor = renderEditor($("#body"), markup, {
+      comment:
+        !shared && canComment(page)
+          ? (anchor) => openInlineComment(page, null, anchor)
+          : null,
+      readonly: ro,
+      notify: toast,
+      upload: ro ? null : uploadFor(page),
+      change: (h) => {
+        if (!page.atlasBlocks) $(".home-tips")?.remove();
+        page.html = h;
+        page.atlasBlocks = true;
+        delete page.sourceText;
+        save();
+      },
+    });
+}
+
+function choices(parent = "") {
+  box(
+    tr("Créer"),
+    btn("make", "page", tr("Page"), parent) +
+      btn("database", "board", tr("Base de données"), parent) +
+      btn("meeting", "pen", tr("Compte rendu"), parent) +
+      (!parent
+        ? "<hr>" + btn("restricted", "lock", tr("Accès restreint"), "", "nest")
+        : ""),
+  );
+}
+function descendants(x) {
+  return [
+    x,
+    ...pages
+      .filter((y) => y.parent === x.id && !y.deleted)
+      .flatMap(descendants),
+  ];
+}
+function changePage() {
+  save();
+  openPage(p?.id);
+}
+function exportData() {
+  let a = document.createElement("a");
+  a.href = URL.createObjectURL(
+    new Blob(
+      [JSON.stringify({ name: w.name, icon: w.icon, data: w.data }, null, 2)],
+      { type: "application/json" },
+    ),
+  );
+  a.download = w.name + ".json";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+function importData(file) {
+  if (!file) return;
+  file
+    .text()
+    .then(JSON.parse)
+    .then((x) => {
+      if (
+        !x.name ||
+        !Array.isArray(x.data?.pages) ||
+        x.data.pages.some(
+          (y) =>
+            typeof y.id !== "string" || (y.db && !Array.isArray(y.db.rows)),
+        )
+      )
+        throw Error(tr("Format Atlas requis"));
+      validate(x.data);
+      return create(x.name, x.data);
+    })
+    .catch((e) => toast(e.message));
+}
+function taskCenter() {
+  const mine = [me.user.name, me.user.email]
+    .filter(Boolean)
+    .map((x) => x.toLowerCase());
+  const bases = pages.filter(
+    (x) =>
+      !x.deleted &&
+      x.db &&
+      (!x.source ||
+        /\b(tasks?|tâches?)\b/i.test(x.title) ||
+        x.db.properties?.some((f) =>
+          /^(?:Assigned to|Assign to|Assignee|Responsable)$/i.test(f.name),
+        )),
+  );
+  const rows = bases
+    .flatMap((x) => {
+      const col = x.db.properties?.find((f) =>
+        /^(?:Assigned to|Assign to|Assignee|Responsable)$/i.test(f.name),
+      )?.id;
+      return x.db.rows
+        .filter((y) => !y.deleted && !y.atlasArchived)
+        .map((y) => {
+          const who = readable(y.assignee || (col ? y[col] : "") || "");
+          return {
+            x,
+            y,
+            who,
+            mine: who
+              .toLowerCase()
+              .split(/[,;]\s*/)
+              .some((n) => mine.includes(n.trim())),
+            done: AtlasPicker.isDone(x.db, y.status),
+          };
+        });
+    })
+    .sort((a, b) => (a.y.due || "9999").localeCompare(b.y.due || "9999"));
+  let view = rows.some((r) => r.mine && !r.done) ? "mine" : "active";
+  box(
+    tr("Tâches"),
+    `<div class="task-filter">${[
+      ["mine", tr("Pour moi")],
+      ["active", tr("Ouvertes")],
+      ["done", tr("Terminées")],
+    ]
+      .map(([k, label]) => `<button data-scope="${k}">${label}</button>`)
+      .join("")}</div>
+    ${!canCreate() && !bases.some(canChangeRecords) ? "" : btn("pick-task", "plus", tr("Nouvelle tâche"), "", "add-task")}
+    <div id="task-items"></div>`,
+  );
+  function show() {
+    for (const b of modal.querySelectorAll("[data-scope]")) {
+      b.setAttribute("aria-pressed", b.dataset.scope === view);
+      b.onclick = () => {
+        view = b.dataset.scope;
+        show();
+      };
+    }
+    $("#task-items").innerHTML =
+      rows
+        .filter((r) =>
+          view === "mine"
+            ? r.mine && !r.done
+            : view === "done"
+              ? r.done
+              : !r.done,
+        )
+        .map(
+          ({ x, y, who, done }) =>
+            `<button class="act task-item" data-a="task" data-v="${esc(JSON.stringify([x.id, y.id]))}">${ico(done ? "tick" : "check")}<span>${esc(readable(y.title) || tr("Sans titre"))}<small>${esc([x.title, who].filter(Boolean).join(" · "))}</small><span class="task-details">${statusTag(x, y)}${y.due ? AtlasPicker.display({ type: "date" }, y.due) : ""}</span></span></button>`,
+        )
+        .join("") ||
+      "<p>" +
+        (view === "mine"
+          ? tr("Aucune tâche en attente à votre nom.")
+          : tr("Aucune tâche dans cette vue.")) +
+        "</p>";
+  }
+  show();
+  const add = modal.querySelector("[data-a=pick-task]");
+  if (add) {
+    add.removeAttribute("data-a");
+    add.onclick = () =>
+      box(
+        tr("Nouvelle tâche"),
+        bases
+          .filter(canChangeRecords)
+          .map((x) =>
+            btn("quick-task", x.icon, x.title || tr("Sans titre"), x.id),
+          )
+          .join("") ||
+          btn("database", "board", tr("Créer une base de données")),
+      );
+  }
+}
+async function action(a, v, anchor = document.activeElement) {
+  switch (a) {
+    case "dismiss-tips":
+      $(".home-tips")?.remove();
+      localStorage.setItem(tipsKey, "1");
+      $("#body .ne-content")?.focus();
+      return;
+    case "library-home": {
+      if (shared) return;
+      const home = libraryIndex().home;
+      return home ? openPage(home.id) : openLibrary();
+    }
+    case "library":
+      if (!shared) return openLibrary(v);
+      return;
+    case "library-fold": {
+      if (shared) return;
+      const state = navigationState(),
+        target = anchor.closest(".al-group")?.querySelector(":scope > div[id]");
+      if (!target) return;
+      target.hidden = !target.hidden;
+      anchor.setAttribute("aria-expanded", String(!target.hidden));
+      if (target.hidden) {
+        state.folded.add(v);
+        state.expanded.delete(v);
+      } else {
+        state.folded.delete(v);
+        state.expanded.add(v);
+      }
+      state.save();
+      return;
+    }
+    case "library-clear": {
+      const state = navigationState();
+      state.recent = [];
+      state.save();
+      nav();
+      return;
+    }
+    case "library-ask": {
+      if (shared || !p) return;
+      const text = $("#query")?.value || "";
+      calm();
+      const q = $("#question");
+      q.value = text;
+      q.focus();
+      return;
+    }
+    case "calm":
+      calm();
+      $("#question")?.focus();
+      return;
+    case "unsplash-settings":
+      return photoSettings();
+    case "agents":
+      return integrations();
+    case "key":
+      return makeKey(v);
+    case "unkey":
+      if (!confirm(tr("Révoquer cet accès à l’espace ?"))) return;
+      await api("unkey", { id: w.id, hash: v });
+      return integrations();
+    case "prefs":
+      return preferences();
+    case "ai":
+      return askCalm(v);
+    case "result":
+      return insertResult();
+    case "return":
+      return returnPanel();
+    case "customize":
+      if (!ro) customize();
+      return;
+    case "page-columns":
+    case "copy-blocks":
+    case "paste-blocks": {
+      if (ro || !p || p.db) return;
+      const editor = $("#body")?.pageEditor;
+      const target = modal.open ? $("main>header [data-a=more]") : anchor;
+      if (modal.open) modal.close();
+      if (a === "page-columns") return editor?.columns?.(target);
+      if (a === "copy-blocks") return editor?.copyPage?.();
+      return editor?.pasteBlocks?.();
+    }
+    case "add-description":
+      if (!ro) {
+        const el = $("#desc");
+        el.hidden = false;
+        resizeDesc();
+        el.focus();
+      }
+      return;
+    case "cover-menu":
+      if (!ro) coverMenu(anchor);
+      return;
+    case "copy-url": {
+      try {
+        await navigator.clipboard.writeText(v);
+        const b = [...modal.querySelectorAll("[data-a=copy-url]")].find(
+          (x) => x.dataset.v === v,
+        );
+        if (b) {
+          const svg = b.querySelector("svg");
+          if (svg) {
+            const tick = document.createElement("span");
+            tick.innerHTML = ico("tick");
+            svg.replaceWith(tick);
+            setTimeout(() => tick.replaceWith(svg), 1500);
+          }
+        }
+      } catch {
+        box(
+          tr("Copier"),
+          '<textarea id="copyable" readonly>' + esc(v) + "</textarea>",
+        );
+        $("#copyable").select();
+      }
+      return;
+    }
+    case "close":
+      modal.close();
+      break;
+    case "menu":
+      root.classList.toggle("toggle");
+      break;
+    case "logout":
+      if (await flush()) {
+        const response = await fetch("/_atlas/logout", {
+          method: "POST",
+          mode: "same-origin",
+          redirect: "error",
+        });
+        if (!response.ok && response.status !== 401)
+          throw Error(tr("Déconnexion impossible. Réessayez."));
+        window.AtlasClipboard?.clear();
+        return location.replace("/");
+      }
+      break;
+    case "go":
+      openPage(v);
+      break;
+    case "fold":
+      collapsed.has(v) ? collapsed.delete(v) : collapsed.add(v);
+      nav();
+      break;
+    case "new":
+      choices();
+      break;
+    case "child":
+      choices(v);
+      break;
+    case "make":
+    case "database":
+    case "meeting": {
+      let x = {
+        id: id(),
+        title:
+          a === "meeting"
+            ? tr("Réunion du ") + new Date().toLocaleDateString(i18n.locale)
+            : "",
+        icon: a === "database" ? "board" : "",
+        parent: v,
+        html:
+          a === "meeting"
+            ? `<h2>${tr("Participants")}</h2><p></p><h2>${tr("Décisions")}</h2><p></p><h2>${tr("Prochaines actions")}</h2><p></p>`
+            : "",
+      };
+      if (a === "database") {
+        x.db = newDB();
+        x.type = "db";
+      }
+      collapsed.delete(v);
+      pages.push(x);
+      p = x;
+      changePage();
+      $("#title").focus();
+      break;
+    }
+    case "fav":
+      p.fav = !p.fav;
+      modal.close();
+      nav();
+      save();
+      $("main>header [data-a=fav]")?.classList.toggle("gold", p.fav);
+      break;
+    case "icons":
+    case "wicons":
+      return iconMenu(a === "wicons", anchor);
+    case "theme":
+      chooseTheme(v);
+      modal
+        .querySelectorAll("[data-a=theme]")
+        .forEach((x) =>
+          x.setAttribute("aria-pressed", String(x.dataset.v === v)),
+        );
+      break;
+    case "language":
+      return setLanguage(v);
+    case "settings":
+      return settings(v);
+    case "appearance":
+      settings();
+      break;
+    case "size":
+      p.wide = !p.wide;
+      modal.close();
+      $("main>article").classList.toggle("free", p.wide);
+      save();
+      break;
+    case "copy-page": {
+      const url = pageURL(p);
+      try {
+        await navigator.clipboard.writeText(url);
+        modal.close();
+        toast(tr("Lien copié · Accès réservé aux membres"));
+      } catch {
+        box(
+          tr("Copier le lien"),
+          `<input id="link" readonly value="${esc(url)}">`,
+        );
+        $("#link").select();
+      }
+      return;
+    }
+    case "more":
+      box(
+        tr("Options de la page"),
+        btn("copy-page", "copy", tr("Copier le lien interne")) +
+          btn("share", "share", tr("Accès"), "", "nest") +
+          (shared
+            ? ""
+            : btn(
+                "readers",
+                "eye",
+                tr("Historique des consultations"),
+                "",
+                "nest",
+              )) +
+          (canSeeHistory(p)
+            ? btn(
+                "versions",
+                "clock",
+                tr("Historique des versions"),
+                "",
+                "nest",
+              )
+            : "") +
+          (ro
+            ? ""
+            : btn(
+                "fav",
+                "star",
+                p.fav ? tr("Retirer des favoris") : tr("Ajouter aux favoris"),
+              )) +
+          btn("calm", "bolt", tr("Demander à Calm"), "", "nest") +
+          (ro
+            ? ""
+            : "<hr>" +
+              (!p.db
+                ? btn(
+                    "page-columns",
+                    "li:columns-3",
+                    tr("Insérer des colonnes"),
+                    "",
+                    "nest",
+                  ) +
+                  btn("copy-blocks", "copy", tr("Copier le contenu")) +
+                  btn(
+                    "paste-blocks",
+                    "li:clipboard-list",
+                    tr("Coller les blocs"),
+                  )
+                : "") +
+              btn("customize", "palette", tr("Style de la page"), "", "nest") +
+              btn("child", "plus", tr("Ajouter une sous-page"), p.id) +
+              (canContain(p.parent)
+                ? btn("duplicate", "layers", tr("Dupliquer"))
+                : "") +
+              (canManage() &&
+              !w.detached?.includes(p.id) &&
+              canContain(p.parent)
+                ? btn("move", "folder", tr("Déplacer"), "", "nest")
+                : "") +
+              btn("cover-menu", "page", tr("Couverture"), "", "nest")) +
+          "<hr>" +
+          agentSettings() +
+          settingsMenuItem("more") +
+          (ro
+            ? ""
+            : "<hr>" + btn("delete", "trash", tr("Mettre à la corbeille"))),
+        true,
+      );
+      break;
+    case "duplicate": {
+      const copyAsChild =
+        w.restricted?.includes(p.id) || w.detached?.includes(p.id);
+      const parentPage = p;
+      p = {
+        ...structuredClone(p),
+        id: id(),
+        title: p.title + tr(" (copie)"),
+        fav: false,
+      };
+      delete p.comments;
+      if (copyAsChild) {
+        p.parent = parentPage.id;
+        delete p.sourceRow;
+      }
+      if (p.db)
+        for (const r of p.db.rows) {
+          r.id = id();
+          delete r.comments;
+        }
+      pages.push(p);
+      changePage();
+      break;
+    }
+    case "move": {
+      let skip = descendants(p);
+      box(
+        tr("Déplacer vers"),
+        (canCreate() ? btn("parent", "home", w.name) : "") +
+          pages
+            .filter((x) => !x.deleted && canEdit(x) && !skip.includes(x))
+            .map((x) => btn("parent", pageIcon(x), x.title, x.id))
+            .join(""),
+      );
+      break;
+    }
+    case "parent":
+      if (v !== p.parent) delete p.sourceRow;
+      p.parent = v;
+      collapsed.delete(v);
+      changePage();
+      break;
+    case "delete":
+      descendants(p).forEach((y) => (y.deleted = p.id));
+      changePage();
+      break;
+    case "trash":
+      box(
+        tr("Corbeille"),
+        pages
+          .filter((x) => x.deleted === x.id)
+          .map((x) =>
+            btn("restore", "clock", tr("Restaurer · ") + x.title, x.id),
+          )
+          .join("") || `<p>${tr("La corbeille est vide.")}</p>`,
+      );
+      break;
+    case "restore":
+      if (!canEdit(find(v))) return toast(tr("Lecture seule"));
+      pages.filter((x) => x.deleted === v).forEach((x) => delete x.deleted);
+      p = find(v);
+      if (find(p.parent)?.deleted) p.parent = "";
+      changePage();
+      break;
+    case "search":
+      catalogSearch();
+      if (p && !shared)
+        $("#query")?.insertAdjacentHTML(
+          "afterend",
+          btn(
+            "library-ask",
+            "li:message-circle",
+            tr("Demander à Calm"),
+            "",
+            "al-ask",
+          ),
+        );
+      return;
+    case "tasks":
+      return taskCenter();
+    case "quick-task":
+      if (!canChangeRecords(find(v))) return;
+      openPage(v);
+      $("#body")?.newTask?.(me.user.name || me.user.email);
+      break;
+    case "task": {
+      let [k, t] = JSON.parse(v);
+      openPage(k);
+      window.openDBRow?.(t);
+      break;
+    }
+    case "account":
+      return accountMenu();
+    case "spaces":
+      box(
+        tr("Espaces de travail"),
+        me.workspaces
+          .map((x) =>
+            btn(
+              "load",
+              workspaceIcon(x),
+              x.id === w.id ? w.name : x.name,
+              x.id,
+            ),
+          )
+          .join("") +
+          "<hr>" +
+          workspaceTools("spaces") +
+          "<hr>" +
+          btn("prefs", "bolt", tr("Réglages de Calm")) +
+          (w.role === "owner"
+            ? btn("agents", "layers", tr("Agents et applications"))
+            : "") +
+          btn("space", "plus", tr("Créer un espace")) +
+          (!canAdmin()
+            ? ""
+            : btn("rename", "pen", tr("Renommer cet espace")) +
+              btn("wicons", "layers", tr("Changer l’icône"))) +
+          btn("export", "download", tr("Exporter cet espace")) +
+          `<label class="act">${tr("Importer un espace JSON")}<input type="file" id="import" accept=".json" hidden></label>` +
+          logoutButton(),
+      );
+      $("#import").onchange = (e) => importData(e.target.files[0]);
+      break;
+    case "load":
+      await load(v);
+      break;
+    case "space":
+    case "rename":
+      box(
+        tr("Nom de l’espace"),
+        `<form id="space"><input required maxlength="120" value="${a === "rename" ? esc(w.name) : ""}"><button class="act blue">${tr("Enregistrer")}</button></form>`,
+      );
+      $("#space").onsubmit = (e) => {
+        e.preventDefault();
+        let n = e.target.elements[0].value.trim();
+        if (!n) return;
+        if (a === "rename") {
+          w.name = n;
+          changePage();
+        } else create(n, { pages: [] });
+      };
+      $("#space input").focus();
+      break;
+    case "members":
+      return window.AtlasSharing.members();
+    case "team-hub":
+      if (shared) return;
+      return window.AtlasTeamspaces.open(
+        {
+          w,
+          me,
+          pages,
+          box,
+          btn,
+          mini,
+          ico,
+          esc,
+          tr,
+          canAdmin,
+          openPage,
+          action,
+          pageIcon,
+          refresh: () => ({ w, me, pages }),
+        },
+        v,
+      );
+    case "create-team":
+      if (canAdmin()) return window.AtlasSharing.newTeam();
+      break;
+    case "teams":
+      return window.AtlasSharing.teams(v);
+    case "share":
+      if (await flush()) return window.AtlasSharing.share();
+      break;
+    case "readers":
+      modal.close();
+      $("main > header .ar-seen")?.click();
+      break;
+    case "versions":
+      return openVersions(p);
+    case "access-history":
+      return accessHistory();
+    case "restricted":
+      return restrictedChoices(v);
+    case "make-restricted":
+    case "database-restricted": {
+      if (!(await flush())) return;
+      const r = await accessChange("newRestricted", {
+        version: w.version,
+        teamId: v || undefined,
+        database: a === "database-restricted",
+      });
+      openPage(r.pageId);
+      $("#title")?.focus();
+      return;
+    }
+    case "discuss":
+      if (await flush()) return window.AtlasDiscussion.open();
+      break;
+    case "inbox": {
+      if (shared) return;
+      const scope = w,
+        state = navigationState();
+      await inboxPanel();
+      if (scope !== w || !modal.open) return;
+      state.seen = Math.max(state.latest, state.seen, Date.now());
+      state.unread = 0;
+      state.save();
+      updateNotificationBadge();
+      return;
+    }
+    case "open-thread": {
+      const [pid, rid, note] = JSON.parse(v);
+      if (!find(pid) || !(await flush())) return;
+      openPage(pid);
+      const record = rid ? p.db?.rows.find((x) => x.id === rid) : null;
+      if (rid && !record) return;
+      if (record) window.openDBRow?.(rid);
+      return window.AtlasDiscussion.open(record, record?.comments, note);
+    }
+    case "copy":
+      $("#link").select();
+      try {
+        await navigator.clipboard.writeText($("#link").value);
+      } catch {
+        document.execCommand("copy");
+      }
+      modal.close();
+      toast(tr("Lien copié"));
+      break;
+    case "export":
+      exportData();
+      break;
+    case "reload":
+      dirty = false;
+      location.reload();
+      break;
+  }
+}
+document.addEventListener("click", (e) => {
+  let a = e.target.closest('a[href^="#page="]');
+  if (a) {
+    e.preventDefault();
+    const destination = new URLSearchParams(a.getAttribute("href").slice(1)),
+      k = destination.get("page");
+    if (!shared && find(k) && !find(k).deleted) {
+      openPage(k);
+      if (destination.has("row")) window.openDBRow?.(destination.get("row"));
+    } else toast(tr("Page non disponible dans cet espace."));
+    return;
+  }
+  let b = e.target.closest("[data-a]");
+  if (b)
+    action(b.dataset.a, b.dataset.v || "", b).catch((e) => toast(e.message));
+  if (e.target === modal) {
+    const r = modal.getBoundingClientRect();
+    if (
+      e.clientX < r.left ||
+      e.clientX > r.right ||
+      e.clientY < r.top ||
+      e.clientY > r.bottom
+    )
+      modal.close();
+  }
+});
+modal.addEventListener("keydown", (e) => {
+  if (e.defaultPrevented || e.isComposing || e.target.closest(".ap-picker"))
+    return;
+  if (e.key === "ArrowLeft" && panels.length && e.target.matches("button")) {
+    e.preventDefault();
+    return returnPanel();
+  }
+  if (e.key === "ArrowRight" && e.target.closest(".nest, .settings-entry")) {
+    e.preventDefault();
+    e.target.click();
+    return;
+  }
+  const query = e.target.id === "query";
+  const list = modal.querySelector("#results");
+  if (query && e.key === "Enter") {
+    e.preventDefault();
+    list?.querySelector("button")?.click();
+    return;
+  }
+  if (!query && !e.target.matches("button")) return;
+  if (!["ArrowUp", "ArrowDown", "Home", "End"].includes(e.key)) return;
+  if (query && ["Home", "End"].includes(e.key)) return;
+  const buttons = [
+    ...(list || modal).querySelectorAll("button:not(:disabled)"),
+  ].filter((x) => x.offsetHeight);
+  if (!buttons.length) return;
+  e.preventDefault();
+  let pos = buttons.indexOf(e.target);
+  if (list && pos === 0 && e.key === "ArrowUp") return $("#query").focus();
+  buttons[
+    e.key === "Home"
+      ? 0
+      : e.key === "End"
+        ? buttons.length - 1
+        : e.key === "ArrowDown"
+          ? (pos + 1) % buttons.length
+          : pos < 0
+            ? buttons.length - 1
+            : (pos + buttons.length - 1) % buttons.length
+  ].focus();
+});
+document.addEventListener("keydown", (e) => {
+  if (e.defaultPrevented || e.target.closest?.(".ah-dialog")) return;
+  if (
+    e.key === "Escape" &&
+    !modal.open &&
+    matchMedia("(max-width:780px)").matches
+  )
+    root.classList.remove("toggle");
+  if (w && !shared && (e.ctrlKey || e.metaKey) && ["k", "n"].includes(e.key)) {
+    e.preventDefault();
+    if (e.key === "k") action("search");
+    else if (canCreate()) choices();
+  }
+});
+window.addEventListener("unhandledrejection", (e) => toast(e.reason.message));
+let baseline = new Map(),
+  baselineMeta = {},
+  awaitingMergedView = false;
+const snapshot = () => new Map(pages.map((x) => [x.id, JSON.stringify(x)]));
+start().catch((e) => {
+  root.textContent = i18n.error(e.message);
+  let a = document.createElement("a");
+  a.href = location.pathname;
+  a.textContent = tr(" · Accueil");
+  root.append(a);
+  a.onclick = () => location.reload();
+});
+
+let polling = false;
+setInterval(pollUpdates, 10000);
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) pollUpdates();
+});
+window.addEventListener("atlas-discussion", () => {
+  const el = $("main>header [data-a=discuss]");
+  if (el) el.outerHTML = discussionButton();
+});
+function uploadFor(page) {
+  const wid = w.id;
+  return async (file) => {
+    if (!file.size || file.size > 25e6)
+      throw Error(tr("Choisissez un fichier de 1 octet à 25 Mo."));
+    if (!baseline.has(page.id) && !(await flush()))
+      throw Error(tr("Non enregistré"));
+    const url =
+      "/api/upload?" +
+      new URLSearchParams({ id: wid, pid: page.id, name: file.name });
+    const r = await fetch(url, {
+      method: "POST",
+      headers: {
+        "X-Atlas-Upload": "1",
+        "Content-Type": file.type || "application/octet-stream",
+      },
+      body: file,
+    });
+    if (!r.ok) throw Error(i18n.error((await r.json()).error));
+    if (w.id !== wid || p !== page) throw Error(tr("Page modifiée"));
+    return r.json();
+  };
+}
+function preferences() {
+  const account = tr("Compte Atlas");
+  box(
+    tr("Réglages de Calm"),
+    `<p>${account}<br><b>${esc(me.user.email || me.user.name)}</b></p><p>Gemini · ${me.gemini ? tr("Clé enregistrée") : tr("À configurer")}</p><form id="keys"><input type="password" autocomplete="off" placeholder="${tr("Clé API Gemini")}" required minlength="20"><button class="act blue">${tr("Enregistrer la clé")}</button></form>${me.gemini ? `<button class="act" id="forget">${tr("Supprimer ma clé")}</button>` : ""}<p>${tr("Clé personnelle chiffrée côté serveur. Les demandes à Gemini envoient le texte de la page active à Google et peuvent consommer votre quota.")}</p>${btn("calm", "bolt", tr("Ouvrir Calm"))}`,
+  );
+  const set = async (key) => {
+    me.gemini = (await api("settings", { key })).gemini;
+    preferences();
+  };
+  $("#keys").onsubmit = (e) => {
+    e.preventDefault();
+    set(e.target.elements[0].value.trim());
+  };
+  if ($("#forget")) $("#forget").onclick = () => set("");
+}
+function calm(record = null) {
+  activeCalmRow = record;
+  box(
+    "Calm",
+    `<p>${esc((record || p)?.title || tr("Sans titre"))} · ${me.gemini ? "Gemini Flash" : tr("Mode local")}</p>
+ <textarea id="question" placeholder="${tr("Une question sur cette page…")}" rows="3"></textarea>
+ <div class="line">${btn("ai", "chat", tr("Demander"), "ask", "blue")}${btn("ai", "page", tr("Résumer"), "summary")}</div>
+ <div class="line"><select id="lang"><option value="en">${tr("Anglais")}</option><option value="fr">${tr("Français")}</option><option value="es">${tr("Espagnol")}</option><option value="de">${tr("Allemand")}</option><option value="it">${tr("Italien")}</option><option value="pt">${tr("Portugais")}</option></select>${btn("ai", "book", tr("Traduire"), "translate")}</div>
+ <div id="answer" role="status"></div>
+ ${btn("prefs", "bolt", tr("Réglages de Calm"))}<small>${me.gemini ? tr("Le contenu de la page sera envoyé à Gemini.") : tr("Recherche et extraits locaux. Pour traduire, utilisez Gemini ou un navigateur avec traduction intégrée compatible.")}</small>`,
+  );
+}
+async function askCalm(mode) {
+  if (!p) throw Error(tr("Ouvrez une page."));
+  const q = $("#question").value.trim(),
+    target = $("#lang"),
+    lang = target.selectedOptions[0].textContent,
+    out = $("#answer");
+  if (mode === "ask" && !q) throw Error(tr("Saisissez une question."));
+  let temp = document.createElement("template");
+  temp.innerHTML = safeHTML(rich(p));
+  const plain = activeCalmRow
+    ? [
+        activeCalmRow.title,
+        i18n.label(p.db, "status", activeCalmRow.status),
+        activeCalmRow.due,
+        activeCalmRow.assignee,
+        rowContentText(rowContentHTML(activeCalmRow, pages)),
+      ]
+        .filter(Boolean)
+        .join("\n")
+    : [
+        p.title,
+        p.desc,
+        ...Array.from(temp.content.childNodes, (n) => n.textContent),
+        ...(p.db?.rows || []).map((r) =>
+          [
+            r.title,
+            i18n.label(p.db, "status", r.status),
+            r.due,
+            r.assignee,
+            r.notes,
+          ]
+            .filter(Boolean)
+            .join(" · "),
+        ),
+      ]
+        .filter(Boolean)
+        .join("\n");
+  out.textContent = tr("Traitement en cours…");
+  try {
+    let value = "";
+    if (me.gemini) {
+      if (plain.length > 100000)
+        throw Error(
+          tr(
+            "Cette page dépasse 100 000 caractères. Créez une page plus courte pour cette demande.",
+          ),
+        );
+      const prompt =
+        mode === "ask"
+          ? q
+          : mode === "summary"
+            ? tr(
+                "Résume cette page en français. Liste les actions à mener si elles sont explicites.",
+              )
+            : tr("Traduis tout le document en ") + lang + tr(" sans ajout.");
+      value = (
+        await api("calm", {
+          id: w.id,
+          text: plain,
+          prompt,
+          language: i18n.lang,
+        })
+      ).text;
+    } else if (mode === "translate") {
+      if (!window.Translator || !window.LanguageDetector)
+        throw Error(
+          tr(
+            "Traduction locale indisponible sur cet appareil. Ajoutez une clé Gemini dans Réglages de Calm.",
+          ),
+        );
+      const detector = await LanguageDetector.create(),
+        sourceLanguage = (await detector.detect(plain))[0]?.detectedLanguage;
+      if (!sourceLanguage) throw Error(tr("Langue non détectée"));
+      if (sourceLanguage === target.value) value = plain;
+      else {
+        const translator = await Translator.create({
+          sourceLanguage,
+          targetLanguage: target.value,
+        });
+        value = await translator.translate(plain);
+        translator.destroy();
+      }
+      detector.destroy();
+    } else {
+      const terms = q
+        .toLowerCase()
+        .split(/[^\p{L}\d]+/u)
+        .filter((t) => t.length > 2);
+      const lines = plain
+        .split(/[\n]+|(?<=[.!?])\s+/)
+        .filter((l) => l.trim().length > 4);
+      value =
+        mode === "summary"
+          ? tr("Extraits de la page\n") + lines.slice(0, 6).join("\n")
+          : lines
+              .map((l) => [
+                l,
+                terms.filter((t) => l.toLowerCase().includes(t)).length,
+              ])
+              .filter((x) => x[1])
+              .sort((a, b) => b[1] - a[1])
+              .slice(0, 8)
+              .map((x) => x[0])
+              .join("\n") ||
+            tr(
+              "Aucun extrait correspondant. Utilisez la recherche globale pour consulter tout l’espace.",
+            );
+    }
+    out.innerHTML =
+      '<div id="resultText">' +
+      esc(value) +
+      "</div>" +
+      (!ro ? btn("result", "plus", tr("Enregistrer dans une sous-page")) : "");
+  } catch (e) {
+    out.textContent = i18n.error(e.message);
+  }
+}
+function insertResult() {
+  if (ro || !p) return;
+  let text = $("#resultText").textContent;
+  let x = {
+    id: id(),
+    parent: p.id,
+    ...(activeCalmRow ? { sourceRow: activeCalmRow.id } : {}),
+    title: "Calm · " + (activeCalmRow || p).title,
+    icon: "bolt",
+    html: text
+      .split("\n")
+      .map((l) => "<p>" + esc(l) + "</p>")
+      .join(""),
+  };
+  pages.push(x);
+  p = x;
+  changePage();
+}
+function connectPanel(keys) {
+  const origin = location.origin;
+  const endpoint = (caption, path) =>
+    `<div class="endpoint"><div><b>${caption}</b><code>${esc(origin + path)}</code></div>${mini("copy-url", "copy", tr("Copier ") + caption, origin + path)}</div>`;
+  const excluded = new Set([
+    ...(w.restricted || []),
+    ...(w.restrictedRoots || []),
+    ...(w.privatePageIds || []),
+  ]);
+  const byId = new Map(pages.map((page) => [page.id, page]));
+  const eligible = pages.filter((page) => {
+    let x = page;
+    for (let depth = 0; depth <= 80; depth++) {
+      if (!x || x.deleted || excluded.has(x.id)) return false;
+      if (!x.parent) return true;
+      x = byId.get(x.parent);
+    }
+    return false;
+  });
+  const readable = (id) => eligible.find((x) => x.id === id);
+  const titleOf = (x) =>
+    x ? x.title || tr("Sans titre") : tr("Page indisponible");
+  const selected = readable(p?.id);
+  const everyone = tr("Toutes les pages autorisées de cet espace");
+  const scopeOptions = eligible
+    .map(
+      (x) =>
+        `<option value="${esc(x.id)}" ${selected?.id === x.id ? "selected" : ""}>${esc((x.parent && readable(x.parent) ? titleOf(readable(x.parent)) + " / " : "") + titleOf(x) + " · " + x.id.slice(-6))}</option>`,
+    )
+    .join("");
+  const command =
+    "curl -X POST '" +
+    origin +
+    "/v1/" +
+    "list_pages" +
+    "' \\\n" +
+    "  -H \"Authorization: Bearer $ATLAS_TOKEN\" \\\n  -H 'Content-Type: application/json' \\\n  --data '" +
+    JSON.stringify({ limit: 5 }).replaceAll("'", "\\u0027") +
+    "'";
+  const config = JSON.stringify(
+    {
+      mcpServers: {
+        atlas: {
+          type: "http",
+          url: origin + "/v1/mcp",
+          headers: {
+            Authorization: "Bearer ${ATLAS_TOKEN}",
+          },
+        },
+      },
+    },
+    null,
+    2,
+  );
+  const instructions = tr(
+    "Les appels MCP et REST nécessitent uniquement un jeton Atlas lié à cet espace. Conservez-le côté serveur dans la variable ATLAS_TOKEN. Adaptez la syntaxe à votre client MCP.",
+  );
+  box(
+    tr("Agents et applications"),
+    `<div class="connection"><p>${esc(w.name)}</p>
+    <div class="conn-heading">${tr("Agents externes")}</div>
+    ${endpoint(tr("MCP par HTTP"), "/v1/mcp")}${endpoint(tr("API REST · POST"), "/v1/")}
+    <a class="act" href="/openapi.json" target="_blank" rel="noopener">${ico("book")}${tr("Spécification OpenAPI")}</a>
+    <details><summary>${tr("Configurer un agent")}</summary>
+      <p>${instructions}</p>
+      <div class="line"><strong>MCP</strong>${mini("copy-url", "copy", tr("Copier la configuration"), config)}</div>
+      <pre>${esc(config)}</pre>
+      <div class="line"><strong>${tr("Exemple REST")}</strong>${mini("copy-url", "copy", tr("Copier la commande"), command)}</div>
+      <pre>${esc(command)}</pre>
+    </details>
+    <hr><div class="conn-heading">${tr("Connexions actives")} · ${keys.length}</div>
+    ${keys.map((k) => `<div class="line agent-token"><div>${esc(k.label)}<small>${esc(k.pid ? titleOf(readable(k.pid)) : everyone)}</small><small>${k.role === "viewer" ? tr("Lecture") : tr("Édition")} · ${tr("expire le")} ${esc(new Date(k.expires).toLocaleDateString(i18n.locale))}</small></div>${mini("unkey", "trash", tr("Révoquer"), k.hash)}</div>`).join("") || `<small>${tr("Aucune connexion active")}</small>`}
+    <hr><div class="conn-heading">${tr("Nouvelle connexion")}</div>
+    <label>${tr("Application ou agent")}<input id="keylabel" maxlength="80" autocomplete="off" placeholder="${tr("Nom, projet ou usage")}"></label>
+    <label>${tr("Accès limité à")}<select data-native id="keyscope">${selected ? "" : `<option value="-" selected disabled>${tr("Choisir une page ou une base")}</option>`}${scopeOptions}<option value="">${esc(everyone)}</option></select></label>
+    <small id="scope-note"></small>
+    <label>${tr("Durée de l’accès")}<select data-native id="keydays">${[1, 7, 30, 90].map((days) => `<option value="${days}" ${days === 7 ? "selected" : ""}>${days === 1 ? tr("1 jour") : tr("{0} jours", days)}</option>`).join("")}</select></label>
+    <div class="line">${btn("key", "book", tr("Lecture"), "viewer", "blue")}${btn("key", "pen", tr("Édition"), "editor")}</div>
+    <hr>${btn("prefs", "bolt", me.gemini ? tr("Gemini connecté") : tr("Configurer Gemini"), "", "nest")}${btn("unsplash-settings", "li:image", "Unsplash", "", "nest")}</div>`,
+  );
+  const scope = $("#keyscope");
+  function summary() {
+    const x = readable(scope.value);
+    const editor = $('.connection [data-a="key"][data-v="editor"]');
+    editor.hidden = scope.value !== "";
+    editor.disabled = editor.hidden;
+    $('.connection [data-v="viewer"]').disabled = scope.value === "-";
+    $("#scope-note").textContent =
+      scope.value === "-"
+        ? tr("Cette page est restreinte. Sélectionnez une autre page.")
+        : !x
+          ? tr("Les pages restreintes sont exclues.")
+          : x.db
+            ? tr(
+                "Toutes les fiches de cette base seront accessibles en lecture. Les sous-pages restent privées.",
+              )
+            : tr("Lecture de cette page uniquement, sans ses sous-pages.");
+  }
+  scope.onchange = summary;
+  summary();
+}
+async function photoSettings() {
+  const target = w;
+  if (shared || w.role !== "owner") return;
+  const status = await api("photos", { id: w.id, status: true });
+  if (w !== target) return;
+  box(
+    "Unsplash",
+    `<div class="connection">
+  <p>${status.configured ? tr("Clé enregistrée") : tr("À configurer")}</p>
+  <p>${tr("La recherche en ligne utilise votre clé Unsplash. Seuls les termes saisis sont envoyés pour la recherche. Les photos choisies sont chargées depuis Unsplash.")}</p>
+  <a class="act" href="https://unsplash.com/developers" rel="noopener noreferrer" target="_blank">${ico("globe")}Unsplash Developers</a>
+  <form id="photo-key"><label>Unsplash Access Key<input type="password" minlength="20" maxlength="128" required pattern="[a-zA-Z0-9_\\-]{20,128}" autocomplete="off"></label>
+  <button class="act blue">${tr("Enregistrer la clé")}</button></form>
+  ${status.personal ? `<button type="button" class="act" id="remove-key">${ico("trash")}${tr("Supprimer ma clé")}</button>` : ""}</div>`,
+  );
+  const saveKey = async (key) => {
+    if (w !== target) return;
+    try {
+      await api("photos", { id: target.id, key });
+      if (w === target && $("#photo-key")) await photoSettings();
+    } catch (err) {
+      toast(err.message);
+    }
+  };
+  $("#photo-key").onsubmit = (e) => {
+    e.preventDefault();
+    saveKey(e.target.querySelector("input").value.trim());
+  };
+  if ($("#remove-key")) $("#remove-key").onclick = () => saveKey("");
+}
+async function integrations() {
+  const target = w;
+  const keys = await api("keys", { id: w.id });
+  if (w !== target) return;
+  connectPanel(keys);
+}
+function catalogSearch() {
+  box(
+    tr("Recherche"),
+    `<input type="search" id="query" placeholder="${tr("Rechercher une page, une fiche, un tag…")}" autocomplete="off"><div id="results"></div>`,
+  );
+  const query = $("#query"),
+    results = $("#results"),
+    live = pages.filter((x) => !x.deleted);
+  const norm = (s) =>
+    String(s ?? "")
+      .normalize("NFD")
+      .replace(/\p{M}/gu, "")
+      .toLowerCase();
+  const items = [];
+  for (const page of live) {
+    items.push({ page, name: norm(page.title) });
+    for (const row of page.db?.rows || [])
+      if (!row.deleted && !row.atlasArchived)
+        items.push({ page, row, name: norm(readable(row.title)) });
+  }
+  let seq = 0;
+  const result = ({ page, row }) =>
+    row
+      ? `<button type="button" class="act result-item" data-a="task" data-v="${esc(JSON.stringify([page.id, row.id]))}">${ico("page")}<span>${esc(readable(row.title) || tr("Sans titre"))}<small>${esc(page.title)}</small></span>${row.status && row.status !== "Sans statut" ? statusTag(page, row) : ""}</button>`
+      : btn("go", pageIcon(page), page.title || tr("Sans titre"), page.id);
+  function search() {
+    const token = ++seq,
+      term = norm(query.value.trim());
+    if (!term) {
+      results.innerHTML =
+        items
+          .filter((x) => !x.row)
+          .sort((a, b) => Number(!!b.page.fav) - Number(!!a.page.fav))
+          .map(result)
+          .join("") || `<p>${tr("Aucune page")}</p>`;
+      return;
+    }
+    const matches = items
+      .filter((x) => x.name.includes(term))
+      .sort((a, b) => a.name.indexOf(term) - b.name.indexOf(term));
+    const remaining = items.filter((x) => !x.name.includes(term));
+    let offset = 0;
+    function drawResults() {
+      const displayed = matches.slice(0, 100);
+      results.innerHTML =
+        displayed.map(result).join("") +
+        (matches.length > 100
+          ? "<small>" +
+            matches.length +
+            ` ${tr("résultats · précisez votre recherche")}</small>`
+          : "") +
+        (offset < remaining.length
+          ? `<p role="status">${tr("Recherche dans les contenus…")}</p>`
+          : matches.length
+            ? ""
+            : `<p>${tr("Aucun résultat")}</p>`);
+    }
+    function batch() {
+      if (token !== seq || !query.isConnected || !modal.open) return;
+      const start = performance.now();
+      do {
+        const it = remaining[offset++];
+        if (!it) break;
+        const { page, row } = it;
+        if (!it.body)
+          it.body = norm(
+            row
+              ? [
+                  rowContentText(rowContentHTML(row, pages), true),
+                  i18n.label(page.db, "status", row.status),
+                  i18n.label(page.db, "priority", row.priority),
+                  row.status,
+                  row.priority,
+                  row.assignee,
+                  row.due,
+                  ...(page.db.properties || []).map((f) =>
+                    readable(
+                      f.type === "formula"
+                        ? window.AtlasFormulas.value(page.db, row, f.id)
+                        : row[f.id],
+                    ),
+                  ),
+                  ...(row.attachments || []).map((a) => a.name),
+                  ...(row.comments || []).map((c) => c.text),
+                ]
+                  .filter(Boolean)
+                  .join(" ")
+              : [page.desc, plain(page)].join(" "),
+          );
+        if (it.body.includes(term)) matches.push(it);
+      } while (offset < remaining.length && performance.now() - start < 7);
+      if (offset < remaining.length) requestAnimationFrame(batch);
+      else if (!results.contains(document.activeElement)) drawResults();
+    }
+    drawResults();
+    if (remaining.length) requestAnimationFrame(batch);
+  }
+  query.oninput = search;
+  query.focus();
+  search();
+}
+
+async function makeKey(role) {
+  const target = w;
+  const scope = $("#keyscope");
+  if (
+    !scope ||
+    scope.value === "-" ||
+    scope.disabled ||
+    (scope.value && role !== "viewer")
+  )
+    return;
+  if (
+    role === "editor" &&
+    !confirm(
+      tr(
+        "Autoriser cet agent à modifier les pages accessibles de tout l’espace ?",
+      ),
+    )
+  )
+    return;
+  const pageId = scope.value || undefined;
+  const days = Number($("#keydays").value);
+  scope.disabled = true;
+  const buttons = modal.querySelectorAll('[data-a="key"]');
+  for (const button of buttons) button.disabled = true;
+  let token;
+  try {
+    ({ token } = await api("agent", {
+      id: w.id,
+      role,
+      label: $("#keylabel").value.trim() || tr("Agent"),
+      pageId,
+      days,
+    }));
+  } finally {
+    scope.disabled = false;
+    for (const button of buttons) button.disabled = button.hidden;
+  }
+  if (target !== w || !scope.isConnected || !modal.open) return;
+  const message = tr(
+    "Copiez ce jeton maintenant. Utilisez la valeur complète dans l’en-tête Authorization ou placez uniquement le jeton sans le préfixe Bearer dans ATLAS_TOKEN.",
+  );
+  box(
+    tr("Jeton d’accès"),
+    `<div class="connection"><p>${message}</p><input id="link" autocomplete="off" readonly value="Bearer ${esc(token)}">
+    <button class="act blue" id="token-only">${ico("copy")}${tr("Copier le jeton seul")}</button>
+    <button class="act" id="token-header">${ico("copy")}${tr("Copier avec Bearer")}</button>
+    <hr><button class="act" id="test-access">${ico("check")}${tr("Vérifier en lecture")}</button><p id="token-result" role="status"></p></div>`,
+  );
+  const output = $("#token-result");
+  async function copy(includeHeader) {
+    try {
+      await navigator.clipboard.writeText(
+        includeHeader ? "Bearer " + token : token,
+      );
+      output.textContent = tr("Jeton copié");
+    } catch {
+      const input = $("#link");
+      input?.setSelectionRange(includeHeader ? 0 : 7, input.value.length);
+      output.textContent = tr(
+        "Copie indisponible. Sélectionnez le jeton manuellement.",
+      );
+    }
+  }
+  $("#token-only").onclick = () => copy(false);
+  $("#token-header").onclick = () => copy(true);
+  $("#test-access").onclick = async (e) => {
+    const button = e.currentTarget;
+    button.disabled = true;
+    output.textContent = tr("Vérification en cours…");
+    try {
+      const response = await fetch("/v1/mcp", {
+        method: "POST",
+        redirect: "error",
+        credentials: "omit",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Bearer " + token,
+        },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 1,
+          method: "tools/call",
+          params: { name: "list_pages", arguments: { limit: 2 } },
+        }),
+      });
+      const { result } = await response.json();
+      if (!response.ok || !result || result.isError) throw Error();
+      const found = JSON.parse(result.content[0].text);
+      if (
+        !Array.isArray(found) ||
+        (pageId && (found.length !== 1 || found[0].id !== pageId))
+      )
+        throw Error();
+      output.textContent = tr("Lecture MCP vérifiée");
+    } catch {
+      output.textContent = tr(
+        "Lecture impossible. Vérifiez la portée et la validité du jeton.",
+      );
+    } finally {
+      button.disabled = false;
+    }
+  };
+}
+function moveNode(source, target, nested) {
+  const x = find(source),
+    y = find(target);
+  if (
+    !x ||
+    !y ||
+    !canEdit(x) ||
+    w.detached?.includes(x.id) ||
+    !canContain(x.parent) ||
+    descendants(x).includes(y)
+  )
+    return;
+  const dest = nested ? y.id : y.parent || "";
+  if (dest !== (x.parent || "") && (!canManage(x) || !canContain(dest)))
+    return toast(tr("Accès refusé"));
+  if (dest !== (x.parent || "")) delete x.sourceRow;
+  pages.splice(pages.indexOf(x), 1);
+  x.parent = nested ? y.id : y.parent || "";
+  pages.splice(pages.indexOf(y) + (nested ? 1 : 0), 0, x);
+  if (nested) collapsed.delete(y.id);
+  nav();
+  save();
+}
+document.addEventListener("pointerdown", (e) => {
+  const row = e.target.closest("[data-node]");
+  if (
+    !row ||
+    !canEdit(find(row.dataset.node)) ||
+    e.button !== 0 ||
+    !e.target.closest("[data-a=go]")
+  )
+    return;
+  const target = e.target.closest("[data-a=go]");
+  const startX = e.clientX,
+    startY = e.clientY;
+  let active = false,
+    over = null,
+    nested = false;
+  function activate() {
+    active = true;
+    target.setPointerCapture(e.pointerId);
+    row.classList.add("moving");
+  }
+  const timer = setTimeout(activate, 350);
+  function move(ev) {
+    if (!active && Math.hypot(ev.clientX - startX, ev.clientY - startY) > 8) {
+      if (ev.pointerType === "touch") return stop(ev, true);
+      activate();
+    }
+    if (!active) return;
+    ev.preventDefault();
+    over?.classList.remove("before", "inside");
+    over = document
+      .elementFromPoint(ev.clientX, ev.clientY)
+      ?.closest("[data-node]");
+    if (over) {
+      nested = ev.clientX > over.getBoundingClientRect().left + 112;
+      over.classList.add(nested ? "inside" : "before");
+    }
+  }
+  function stop(ev, cancel = false) {
+    clearTimeout(timer);
+    document.removeEventListener("pointermove", move);
+    document.removeEventListener("pointerup", up);
+    document.removeEventListener("pointercancel", abort);
+    row.classList.remove("moving");
+    over?.classList.remove("before", "inside");
+    if (active && !cancel && over)
+      moveNode(row.dataset.node, over.dataset.node, nested);
+  }
+  const up = (ev) => stop(ev),
+    abort = (ev) => stop(ev, true);
+  document.addEventListener("pointermove", move, { passive: false });
+  document.addEventListener("pointerup", up);
+  document.addEventListener("pointercancel", abort);
+});

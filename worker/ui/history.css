@@ -1,0 +1,317 @@
+dialog.ah-dialog {
+  width: min(1050px, 95vw);
+  height: min(720px, 88dvh);
+  max-width: 100%;
+  max-height: 100dvh;
+  padding: 0;
+  overflow: hidden;
+  font-size: 15px;
+  line-height: 1.5;
+}
+.ah-dialog[open] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+.ah-dialog button {
+  border-radius: 7px;
+  min-height: 38px;
+  padding: 7px 12px;
+  font-weight: 500;
+}
+.ah-dialog button:disabled {
+  opacity: 0.45;
+}
+.ah-dialog :focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.ah-header,
+.ah-footer,
+.ah-info,
+.ah-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ah-header {
+  border-bottom: 1px solid var(--line);
+  padding: 10px 14px;
+}
+.ah-label {
+  flex: 1;
+  min-width: 0;
+  padding-inline: 4px;
+}
+.ah-subtitle,
+.ah-name {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.ah-subtitle,
+.ah-author,
+.ah-caption,
+.ah-context,
+.ah-day,
+.ah-tag,
+.ah-empty,
+.ah-status,
+.ah-notice {
+  color: var(--muted);
+}
+.ah-subtitle,
+.ah-author,
+.ah-time,
+.ah-caption,
+.ah-context,
+.ah-day {
+  font-size: 13px;
+}
+.ah-dialog .ah-back,
+.ah-dialog .ah-close {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  padding: 0;
+}
+.ah-dialog:not(.ah-selected) .ah-back {
+  display: none;
+}
+.ah-dialog svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+}
+.ah-workspace {
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(230px, 27%) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+}
+.ah-list,
+.ah-pane,
+.ah-footer,
+.ah-context {
+  overflow: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+}
+.ah-list {
+  border-right: 1px solid var(--line);
+  background: var(--surface);
+  padding: 4px 8px 20px;
+}
+.ah-retention {
+  font-size: 14px;
+  color: var(--muted);
+  margin: 16px 10px;
+}
+.ah-day {
+  font-weight: 600;
+  margin: 14px 10px 5px;
+}
+.ah-dialog .ah-entry {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 10px;
+  margin: 3px 0;
+}
+.ah-info {
+  gap: 4px;
+  margin-bottom: 4px;
+}
+.ah-time {
+  font-variant-numeric: tabular-nums;
+  margin-right: auto;
+}
+.ah-tag {
+  font-size: 12px;
+  padding: 0 5px;
+  border-radius: 5px;
+  background: var(--hover);
+}
+.ah-author {
+  display: block;
+  font-weight: 400;
+}
+.ah-name {
+  font-weight: 600;
+  font-size: 14px;
+}
+@media (hover: hover) {
+  .ah-dialog button:not(:disabled):not(.ah-submit):hover {
+    background: var(--hover);
+  }
+}
+.ah-dialog .ah-entry[aria-current="true"],
+.ah-dialog .ah-entry[aria-current="true"]:hover {
+  background: var(--soft);
+  box-shadow: inset 3px 0 var(--accent);
+}
+.ah-detail {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.ah-context {
+  padding: 12px 20px;
+  border-bottom: 1px solid var(--line);
+  max-height: 30%;
+}
+.ah-panels {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: minmax(0, 1fr);
+  min-height: 0;
+  flex: 1;
+}
+.ah-pane {
+  background: var(--bg);
+  padding: 0 clamp(16px, 2vw, 26px) 32px;
+  flex: 1;
+}
+.ah-pane + .ah-pane {
+  border-left: 1px solid var(--line);
+}
+.ah-caption {
+  padding: 14px 0;
+  position: sticky;
+  top: 0;
+  background: var(--bg);
+  font-weight: 600;
+}
+.ah-panels .ah-pane:first-child .ah-caption {
+  color: var(--accent);
+}
+.ah-title {
+  font-size: 22px;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+  margin: 4px 0 14px;
+}
+.ah-changed {
+  color: var(--accent);
+}
+.ah-difference {
+  color: inherit;
+  background: var(--soft);
+  border-radius: 3px;
+}
+.ah-body {
+  white-space: pre-wrap;
+  line-height: 1.65;
+}
+.ah-status {
+  flex-direction: column;
+  text-align: center;
+  padding: 24px 12px;
+  margin: auto;
+  justify-content: center;
+}
+.ah-footer:empty {
+  display: none;
+}
+.ah-footer {
+  border-top: 1px solid var(--line);
+  padding: 10px 16px;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  max-height: 45dvh;
+}
+.ah-footer .ah-status {
+  padding: 0;
+  flex-direction: row;
+  flex-wrap: wrap;
+}
+.ah-warning {
+  flex: 1 1 340px;
+}
+.ah-notice {
+  display: block;
+  font-size: 14px;
+  margin-top: 3px;
+}
+.ah-dialog .ah-begin,
+.ah-dialog .ah-retry {
+  color: var(--accent);
+  background: var(--soft);
+}
+.ah-dialog .ah-submit {
+  color: var(--bg);
+  background: var(--accent);
+}
+.ah-dialog .ah-submit:hover {
+  background: color-mix(in srgb, var(--accent) 86%, var(--ink));
+}
+@media (max-width: 800px) {
+  dialog.ah-dialog {
+    width: 100vw;
+    height: 100dvh;
+    border: none;
+    border-radius: 0;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right)
+      env(safe-area-inset-bottom) env(safe-area-inset-left);
+  }
+  .ah-header {
+    padding: 6px 8px;
+    gap: 3px;
+  }
+  .ah-dialog button {
+    min-height: 44px;
+  }
+  .ah-dialog .ah-back,
+  .ah-dialog .ah-close {
+    width: 44px;
+  }
+  .ah-workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ah-list {
+    border: none;
+  }
+  .ah-selected .ah-list,
+  .ah-dialog:not(.ah-selected) .ah-detail {
+    display: none;
+  }
+  .ah-name {
+    font-size: 16px;
+  }
+  .ah-context {
+    padding: 8px 16px;
+  }
+  .ah-caption {
+    padding: 9px 0;
+  }
+  .ah-title {
+    font-size: 20px;
+  }
+  .ah-body {
+    font-size: 16px;
+  }
+  .ah-footer {
+    padding: 10px 12px;
+  }
+  .ah-footer button {
+    flex: auto;
+    font-size: 14px;
+  }
+  .ah-warning {
+    flex-basis: 100%;
+  }
+}
+@media (max-width: 600px) {
+  .ah-panels {
+    grid-template-rows: repeat(2, minmax(0, 1fr));
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ah-pane + .ah-pane {
+    border-left: 0;
+    border-top: 1px solid var(--line);
+  }
+}

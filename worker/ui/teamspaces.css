@@ -1,0 +1,382 @@
+/* Teamspaces share the workspace sheet, its keyboard stack and theme tokens. */
+#modal:has(> .ats-hub) {
+  width: min(610px, 95vw);
+  max-height: 89dvh;
+  scroll-padding-top: 56px;
+}
+.ats-hub {
+  --ats-accent: #3276ce;
+  font-size: 14px;
+  min-width: 0;
+}
+.ats-hub .ats-t1 {
+  --ats-accent: #338873;
+}
+.ats-hub .ats-t2 {
+  --ats-accent: #ac6740;
+}
+.ats-hub .ats-t3 {
+  --ats-accent: #8c62c0;
+}
+.ats-hub .ats-t4 {
+  --ats-accent: #ba526c;
+}
+.ats-hub .ats-t5 {
+  --ats-accent: #397f99;
+}
+.ats-hub button {
+  text-align: left;
+  border-radius: 7px;
+  min-height: 34px;
+}
+.ats-hub button:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.ats-hub button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.ats-hub :is(svg, img, .emoji) {
+  flex-shrink: 0;
+}
+.ats-toolbar,
+.ats-action,
+.ats-stats,
+.ats-stats button,
+.ats-tabs > div,
+.ats-intro,
+.ats-access,
+.ats-meta,
+.ats-team,
+.ats-row,
+.ats-row button,
+.ats-member,
+.ats-search,
+.ats-text small {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.ats-toolbar,
+.ats-stats,
+.ats-meta,
+.ats-text small,
+.ats-tabs > div {
+  flex-wrap: wrap;
+}
+.ats-toolbar,
+.ats-intro {
+  justify-content: space-between;
+}
+.ats-toolbar {
+  margin-bottom: 9px;
+}
+.ats-action,
+.ats-tabs button {
+  padding: 6px 9px;
+  font-weight: 500;
+  color: var(--muted);
+  line-height: 1.35;
+}
+.ats-action.ats-back svg {
+  transform: rotate(180deg);
+}
+.ats-hub button.ats-primary {
+  background: var(--accent);
+  color: var(--bg);
+  flex-shrink: 0;
+  padding-inline: 12px;
+}
+.ats-hub button.ats-primary:hover {
+  filter: brightness(0.93);
+}
+.ats-tabs > div {
+  gap: 3px;
+}
+.ats-tabs button[aria-pressed="true"] {
+  color: var(--ink);
+  background: var(--hover);
+}
+.ats-hub .ats-search {
+  margin-bottom: 8px;
+  border: 1px solid var(--line);
+  padding: 0 10px;
+  border-radius: 8px;
+  color: var(--muted);
+  background: var(--surface);
+}
+.ats-search:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
+#modal .ats-search input[data-ts-search] {
+  margin: 0;
+  background: transparent;
+  padding: 8px 0;
+  border: 0;
+  outline: 0;
+  color: var(--ink);
+  height: 38px;
+}
+.ats-list {
+  max-height: min(49dvh, 500px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.ats-hub:has(.ats-intro) .ats-list {
+  max-height: min(37dvh, 395px);
+}
+.ats-hub .ats-team,
+.ats-member {
+  padding: 10px 8px;
+  gap: 12px;
+  width: 100%;
+}
+.ats-hub .ats-team > svg:last-child,
+.ats-hub small,
+.ats-meta,
+.ats-stats,
+.ats-access {
+  color: var(--muted);
+  font-size: 13px;
+}
+.ats-hub .ats-access {
+  gap: 4px;
+}
+.ats-symbol,
+.ats-avatar {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  color: color-mix(in srgb, var(--ats-accent) 70%, var(--ink));
+  background: color-mix(in srgb, var(--ats-accent) 14%, var(--raised));
+  border-radius: 10px;
+}
+.ats-symbol img {
+  object-fit: cover;
+  border-radius: 5px;
+}
+.ats-stack {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+}
+.ats-avatar {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  font-size: 12px;
+  font-weight: 600;
+  color: color-mix(in srgb, var(--ats-accent) 36%, var(--ink));
+}
+.ats-stack .ats-avatar {
+  width: 27px;
+  height: 27px;
+  border: 2px solid var(--raised);
+  font-size: 10px;
+}
+.ats-stack .ats-avatar + .ats-avatar {
+  margin-left: -6px;
+}
+.ats-stats .ats-stack:empty {
+  display: none;
+}
+.ats-hub .ats-text {
+  flex: 1;
+  min-width: 0;
+}
+.ats-text strong,
+.ats-row .ats-text small {
+  display: block;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.ats-text strong {
+  font-weight: 550;
+}
+.ats-text small {
+  font-size: 12px;
+  gap: 4px 11px;
+}
+.ats-hub .ats-team strong {
+  font-size: 15px;
+}
+.ats-banner {
+  position: relative;
+  margin-bottom: 37px;
+  color: color-mix(in srgb, var(--ats-accent) 80%, var(--ink));
+  background: linear-gradient(
+    120deg,
+    color-mix(in srgb, var(--ats-accent) 13%, var(--raised)),
+    color-mix(in srgb, var(--ats-accent) 34%, var(--raised))
+  );
+  border-radius: 9px;
+}
+.ats-banner .ats-art {
+  width: 100%;
+  display: block;
+  height: 78px;
+  border-radius: inherit;
+}
+.ats-banner .ats-symbol {
+  width: 55px;
+  height: 55px;
+  position: absolute;
+  left: 13px;
+  bottom: -27px;
+  border-radius: 13px;
+  background: var(--raised);
+  box-shadow:
+    0 1px 5px #0002,
+    inset 0 0 0 1px var(--line);
+}
+.ats-intro {
+  padding-inline: 5px;
+}
+.ats-intro > div {
+  min-width: 0;
+}
+.ats-hub h2 {
+  margin: 0 0 4px;
+  font-size: 23px;
+  letter-spacing: -0.025em;
+  line-height: 1.24;
+  overflow-wrap: anywhere;
+}
+.ats-meta,
+.ats-stats {
+  gap: 3px 14px;
+}
+.ats-stats {
+  margin: 6px 0 10px;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 10px;
+}
+.ats-stats button {
+  padding: 2px 6px;
+}
+.ats-hub .ats-row {
+  gap: 0;
+  padding-inline-start: var(--ats-indent, 0);
+}
+.ats-level-1 {
+  --ats-indent: 18px;
+}
+.ats-level-2 {
+  --ats-indent: 36px;
+}
+.ats-level-3 {
+  --ats-indent: 54px;
+}
+.ats-level-4 {
+  --ats-indent: 72px;
+}
+.ats-level-5 {
+  --ats-indent: 90px;
+}
+.ats-row > [data-ts-expand],
+.ats-row .ats-spacer {
+  flex: 0 0 29px;
+  justify-content: center;
+  color: var(--muted);
+}
+.ats-row [data-ts-page] {
+  flex: 1;
+  padding: 8px;
+  min-height: 39px;
+}
+.ats-row [data-ts-page] > svg {
+  color: var(--muted);
+}
+.ats-row [data-ts-page] strong {
+  font-weight: 450;
+}
+.ats-row [data-ts-page] > small {
+  flex-shrink: 0;
+}
+.ats-hub .ats-more {
+  color: var(--accent);
+  margin: 6px auto;
+}
+.ats-empty {
+  color: var(--muted);
+  padding: 28px 8px;
+  text-align: center;
+}
+@media (max-width: 640px), (pointer: coarse) {
+  .ats-hub button,
+  .ats-row [data-ts-page] {
+    min-height: 43px;
+  }
+  #modal .ats-search input[data-ts-search] {
+    font-size: 16px;
+    height: 43px;
+  }
+  .ats-row > [data-ts-expand],
+  .ats-row .ats-spacer {
+    flex-basis: 36px;
+  }
+}
+@media (max-width: 580px) {
+  #modal:has(> .ats-hub) {
+    position: fixed;
+    inset: auto 0 0;
+    margin: 0;
+    max-width: 100%;
+    width: 100%;
+    max-height: 93dvh;
+    padding: 13px 12px max(16px, env(safe-area-inset-bottom));
+    border-radius: 18px 18px 0 0;
+  }
+  .ats-hub .ats-list,
+  .ats-hub:has(.ats-intro) .ats-list {
+    max-height: none;
+    overflow: visible;
+  }
+  .ats-team .ats-stack {
+    display: none;
+  }
+  .ats-banner .ats-art {
+    height: 60px;
+  }
+  .ats-hub h2 {
+    font-size: 21px;
+  }
+  .ats-tabs > div {
+    gap: 2px;
+  }
+  .ats-tabs button,
+  .ats-action {
+    padding-inline: 7px;
+  }
+  .ats-stats {
+    gap: 3px 10px;
+  }
+  .ats-hub .ats-row {
+    padding-inline-start: min(44px, var(--ats-indent, 0px));
+  }
+  .ats-hub .ats-toolbar {
+    gap: 5px;
+  }
+  .ats-text small {
+    gap: 3px 8px;
+  }
+}
+@media (max-width: 400px) {
+  .ats-hub .ats-toolbar:not(.ats-tabs) .ats-action {
+    font-size: 13px;
+  }
+  .ats-hub .ats-toolbar:not(.ats-tabs) {
+    gap: 0;
+  }
+  .ats-hub .ats-toolbar:not(.ats-tabs) .ats-action {
+    padding-inline: 4px;
+    gap: 4px;
+  }
+}
