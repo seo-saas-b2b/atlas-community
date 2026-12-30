@@ -1,3 +1,4 @@
+import { memberAuth, memberLogout, memberPrincipal } from "./members.mjs";
 import { legacyProfile, legacyMedia } from "./legacy.mjs";
 import { decodeBase64 } from "../worker/base64.mjs";
 import { brandAsset } from "./brand-assets.mjs";
@@ -130,8 +131,21 @@ async function dispatch(request, env) {
   const apiKey = request.headers.get("Authorization");
   if (agent && !apiKey) return deny();
   const isAgent = agent && !!apiKey;
-  if (path.startsWith("/_atlas/")) return auth(request, db);
-  const signed = !isAgent && (await signedIn(request, db));
+  if (path.startsWith("/_atlas/member-"))
+    return memberAuth(
+      request,
+      db,
+      legacy?.principal ?? ownerProfile(env),
+      legacy?.key ?? env.ATLAS_KEY,
+    );
+  if (path.startsWith("/_atlas/")) {
+    if (path === "/_atlas/logout") await memberLogout(request, db);
+    return auth(request, db, legacy?.key ?? env.ATLAS_KEY);
+  }
+  const owner = !isAgent && (await signedIn(request, db));
+  const collaborator =
+    !owner && !isAgent ? await memberPrincipal(request, db) : null;
+  const signed = owner || !!collaborator;
   if (!signed && !isAgent) {
     if (get && (path === "/" || path === "/index.html")) {
       const state = await loginState(db);
@@ -144,7 +158,7 @@ async function dispatch(request, env) {
   if (!isAgent && post && origin !== u.origin) return deny(403);
   if (signed && get) {
     if (path === "/") return asset("/index.html", u.origin);
-    if (legacy && path.startsWith("/media/atlas-src"))
+    if (owner && legacy && path.startsWith("/media/atlas-src"))
       return (await legacyMedia(db, bucket, path)) || deny(404);
     if (Object.hasOwn(assets, path)) return asset(path, u.origin);
   }
@@ -176,7 +190,7 @@ async function dispatch(request, env) {
     // Carry only a digest across the trusted server boundary. The grant
     // INSERT verifies the session again, inside the same SQL statement.
     ownerSession:
-      signed &&
+      owner &&
       [
         "/api/agent",
         "/api/importStart",
@@ -185,9 +199,10 @@ async function dispatch(request, env) {
       ].includes(path)
         ? await cookieHash(request)
         : null,
-    principal: signed ? (legacy?.principal ?? ownerProfile(env)) : undefined,
+    principal: owner ? (legacy?.principal ?? ownerProfile(env)) : collaborator,
+    isMember: !!collaborator,
     presentation:
-      signed && legacy && env.ATLAS_PRESENTATION
+      owner && legacy && env.ATLAS_PRESENTATION
         ? { workspaceId: legacy.workspaceId, bundle: env.ATLAS_PRESENTATION }
         : null,
     ATLAS_KEY: legacy?.key ?? env.ATLAS_KEY,

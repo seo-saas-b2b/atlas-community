@@ -1,13 +1,19 @@
-// One private owner per D1 installation. No identity bindings from request headers.
+// Installation-owner sessions stay separate from collaborator identities.
+import { provisionTotp, verifyTotp } from "./totp.mjs";
+
+const totpSchema =
+  "CREATE TABLE IF NOT EXISTS atlas_totp (id INTEGER PRIMARY KEY CHECK(id=1), encrypted TEXT NOT NULL, session_hash TEXT, expires INTEGER NOT NULL, last_step INTEGER NOT NULL, claim TEXT)";
 const recoverySchema =
   "CREATE TABLE IF NOT EXISTS atlas_recovery (id INTEGER PRIMARY KEY CHECK(id=1), code_hash TEXT NOT NULL, expires INTEGER NOT NULL)";
 export const authSchema = [
   recoverySchema,
+  totpSchema,
   "CREATE TABLE IF NOT EXISTS atlas_owner (id INTEGER PRIMARY KEY CHECK(id=1), activation TEXT, public_salt TEXT NOT NULL, server_salt TEXT NOT NULL, verifier TEXT, CHECK((activation IS NULL) <> (verifier IS NULL)))",
   "CREATE TABLE IF NOT EXISTS atlas_sessions (hash TEXT PRIMARY KEY NOT NULL, expires INTEGER NOT NULL)",
   "CREATE TABLE IF NOT EXISTS atlas_attempts (id TEXT PRIMARY KEY NOT NULL, attempts INTEGER NOT NULL, expires INTEGER NOT NULL)",
 ];
 const ready = new WeakSet();
+const factorReady = new WeakSet();
 const lifetime = 14 * 86400;
 // Limit the insecure HTTP cookie variant to explicit loopback development.
 const cookieName = (url) =>
@@ -29,6 +35,7 @@ export async function setupAuth(db) {
   if (ready.has(db)) return;
   await db.batch(authSchema.map((sql) => db.prepare(sql)));
   ready.add(db);
+  factorReady.add(db);
 }
 
 // Use once in the same atomic batch as provisioning the workspace.
@@ -85,7 +92,7 @@ function response(status, extra = {}, data = {}) {
   );
 }
 
-function cookie(url, value, seconds) {
+export function cookie(url, value, seconds) {
   return {
     "Set-Cookie":
       cookieName(url) +
@@ -149,7 +156,7 @@ async function throttle(request, db, now) {
 }
 
 // Bound memory for both standard and chunked requests.
-async function parseBody(request) {
+export async function parseBody(request) {
   const max = 8192;
   if (!request.body || Number(request.headers.get("content-length")) > max)
     return null;
@@ -175,7 +182,7 @@ async function parseBody(request) {
   }
 }
 
-export async function auth(request, db) {
+export async function auth(request, db, installationKey) {
   const url = new URL(request.url);
   const path = url.pathname;
   if (
@@ -207,7 +214,8 @@ export async function auth(request, db) {
   )
     return response(415);
   const data = await parseBody(request);
-  if (securityRoutes.has(path)) return securityAction(request, db, url, data);
+  if (securityRoutes.has(path))
+    return securityAction(request, db, url, data, installationKey);
   if (typeof data?.password !== "string" || !digestFormat.test(data.password))
     return response(400);
   const activating = path === "/_atlas/activate";
@@ -245,25 +253,48 @@ export async function auth(request, db) {
         .first();
   if (!success) return response(401);
 
+  // Older owner installations have no factor table yet. Migrate only
+  // following a valid password check, never on a failed sign-in.
+  if (!factorReady.has(db)) {
+    await db.prepare(totpSchema).run();
+    factorReady.add(db);
+  }
+  const factor = await authorizeFactor(
+    db,
+    installationKey,
+    data.otp,
+    verifier,
+    null,
+  );
+  if (factor instanceof Response) return factor;
   const token = random();
   const prior = await cookieHash(request);
-  // A concurrent password rotation may have invalidated this login after
-  // verification. Recheck the verifier in the session-issuing transaction.
-  const [, issued] = await db.batch([
-    db
-      .prepare("DELETE FROM atlas_sessions WHERE expires<=? OR hash=?")
-      .bind(now, prior),
+  // A concurrent password rotation or MFA enrollment may have invalidated
+  // this sign-in. Recheck both factors when the session is issued.
+  const statements = [
+    ...factor.begin,
     db
       .prepare(
-        "INSERT INTO atlas_sessions(hash,expires) SELECT ?,? FROM atlas_owner WHERE id=1 AND activation IS NULL AND verifier=? AND server_salt=? RETURNING expires",
+        "DELETE FROM atlas_sessions WHERE expires<=? OR (hash=? AND " +
+          factor.guard +
+          ")",
+      )
+      .bind(now, prior, ...factor.args),
+    db
+      .prepare(
+        "INSERT INTO atlas_sessions(hash,expires) SELECT ?,? FROM atlas_owner WHERE id=1 AND activation IS NULL AND verifier=? AND server_salt=? AND " +
+          factor.guard +
+          " RETURNING expires",
       )
       .bind(
         await digest(token),
         now + 1000 * lifetime,
         verifier,
         owner.server_salt,
+        ...factor.args,
       ),
-  ]);
+  ];
+  const issued = (await db.batch(statements)).at(-1);
   if (!issued.results?.length) return response(401);
   return response(200, cookie(url, token, lifetime));
 }
@@ -275,6 +306,9 @@ const securityRoutes = new Set([
   "/_atlas/recovery-code",
   "/_atlas/revoke-recovery",
   "/_atlas/recover",
+  "/_atlas/mfa-start",
+  "/_atlas/mfa-enable",
+  "/_atlas/mfa-disable",
 ]);
 const recoveryLifetime = 180 * 86400 * 1000;
 const validDigest = (v) => typeof v === "string" && digestFormat.test(v);
@@ -288,7 +322,7 @@ async function describeSessions(db, hash, now) {
   const [owner, active] = await db.batch([
     db
       .prepare(
-        "SELECT public_salt, (SELECT expires FROM atlas_recovery WHERE id=1 AND expires>?) AS recoveryExpires FROM atlas_owner WHERE id=1 AND activation IS NULL AND " +
+        "SELECT public_salt, EXISTS (SELECT 1 FROM atlas_totp WHERE id=1 AND session_hash IS NULL) AS mfaEnabled, (SELECT expires FROM atlas_recovery WHERE id=1 AND expires>?) AS recoveryExpires FROM atlas_owner WHERE id=1 AND activation IS NULL AND " +
           liveSession,
       )
       .bind(now, hash, now),
@@ -308,6 +342,7 @@ async function describeSessions(db, hash, now) {
     {
       salt: row.public_salt,
       recoveryExpires: row.recoveryExpires,
+      mfaEnabled: !!row.mfaEnabled,
       sessions: active.results.map((s) => ({
         current: !!s.current,
         created: s.expires - 1000 * lifetime,
@@ -352,23 +387,54 @@ async function rotateCredential(
   current,
   recovery,
   now,
+  factor,
 ) {
   const fresh = random();
   const next = await digest(
     "atlas-verifier:v1:" + fresh + ":" + data.newPassword,
   );
-  // Import tables are created lazily. If the first import starts during
-  // discovery, fail closed and let the owner retry with the unconsumed code.
-  const imports =
-    "SELECT 1 FROM sqlite_master WHERE type='table' AND name='atlas_import_jobs'";
-  const hasImports = recovery && (await db.prepare(imports).first());
-  const condition = recovery
-    ? "EXISTS (SELECT 1 FROM atlas_recovery WHERE id=1 AND code_hash=? AND expires>?)" +
-      (hasImports ? "" : " AND NOT EXISTS (" + imports + ")")
-    : "verifier=? AND " + liveSession;
-  const args = recovery
-    ? [await digest(data.code), now]
-    : [current, session, now];
+  let condition, args;
+  const clear = [];
+  if (recovery) {
+    condition =
+      "EXISTS (SELECT 1 FROM atlas_recovery WHERE id=1 AND code_hash=? AND expires>?)";
+    args = [await digest(data.code), now];
+    // Optional tables may appear concurrently with the first ever
+    // enrollment, import or invitation. If so, preserve the recovery
+    // code for retry instead of leaving newly issued credentials alive.
+    const available = await db
+      .prepare(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('atlas_totp','atlas_import_jobs','atlas_member_sessions','atlas_member_invites')",
+      )
+      .all();
+    const tables = new Set(available.results.map((row) => row.name));
+    for (const table of [
+      "atlas_totp",
+      "atlas_import_jobs",
+      "atlas_member_sessions",
+      "atlas_member_invites",
+    ]) {
+      if (!tables.has(table)) {
+        condition +=
+          " AND NOT EXISTS (SELECT 1 FROM sqlite_master WHERE type='table' AND name=?)";
+        args.push(table);
+      } else if (
+        table === "atlas_totp" &&
+        !(await db.prepare("SELECT 1 FROM atlas_totp").first())
+      ) {
+        condition += " AND NOT EXISTS (SELECT 1 FROM atlas_totp)";
+      } else {
+        clear.push(
+          table === "atlas_import_jobs"
+            ? "UPDATE atlas_import_jobs SET secret=NULL,expires=0,tag=NULL,rev=rev+1 WHERE kind='mcp' AND "
+            : "DELETE FROM " + table + " WHERE ",
+        );
+      }
+    }
+  } else {
+    condition = "verifier=? AND " + liveSession + " AND " + factor.guard;
+    args = [current, session, now, ...factor.args];
+  }
   const winner =
     "EXISTS (SELECT 1 FROM atlas_owner WHERE id=1 AND server_salt=?)";
   const changes = [
@@ -390,23 +456,17 @@ async function rotateCredential(
         .prepare("DELETE FROM grants WHERE kind='agent' AND " + winner)
         .bind(fresh),
     );
-    if (hasImports)
-      changes.push(
-        db
-          .prepare(
-            "UPDATE atlas_import_jobs SET secret=NULL,expires=0,tag=NULL,rev=rev+1 WHERE kind='mcp' AND " +
-              winner,
-          )
-          .bind(fresh),
-      );
+    for (const statement of clear)
+      changes.push(db.prepare(statement + winner).bind(fresh));
   }
-  const [changed] = await db.batch(changes);
+  const begin = factor?.begin ?? [];
+  const changed = (await db.batch([...begin, ...changes]))[begin.length];
   return changed.results.length
     ? response(200, cookie(url, "", 0))
     : response(401);
 }
 
-async function securityAction(request, db, url, data) {
+async function securityAction(request, db, url, data, installationKey) {
   const path = url.pathname;
   const recovery = path === "/_atlas/recover";
   if (request.headers.has("authorization")) return response(403);
@@ -451,30 +511,210 @@ async function securityAction(request, db, url, data) {
   const current = await digest(
     "atlas-verifier:v1:" + owner.server_salt + ":" + data.password,
   );
-  if (path === "/_atlas/password")
-    return rotateCredential(db, url, data, session, current, false, Date.now());
-  const proof = "id=1 AND activation IS NULL AND verifier=? AND " + liveSession;
-  if (path === "/_atlas/revoke-recovery") {
-    const deleted = await db
-      .prepare(
-        "DELETE FROM atlas_recovery WHERE id=1 AND EXISTS(SELECT 1 FROM atlas_owner WHERE " +
-          proof +
-          ") RETURNING id",
-      )
-      .bind(current, session, Date.now())
-      .first();
-    return response(deleted ? 200 : 401);
-  }
-  const code = random();
-  const expires = Date.now() + recoveryLifetime;
-  const installed = await db
+  const verified = await db
     .prepare(
-      "INSERT INTO atlas_recovery(id,code_hash,expires) SELECT 1,?,? FROM atlas_owner WHERE " +
-        proof +
-        " ON CONFLICT(id) DO UPDATE SET code_hash=excluded.code_hash,expires=excluded.expires RETURNING id",
+      "SELECT 1 FROM atlas_owner WHERE id=1 AND activation IS NULL AND verifier=?",
     )
-    .bind(await digest(code), expires, current, session, Date.now())
+    .bind(current)
     .first();
-  if (!installed) return response(401);
+  if (!verified) return response(401);
+  if (path === "/_atlas/mfa-start")
+    return startEnrollment(db, installationKey, url, session, current);
+  if (path === "/_atlas/mfa-enable")
+    return confirmEnrollment(db, installationKey, session, current, data.otp);
+  const factor = await authorizeFactor(
+    db,
+    installationKey,
+    data.otp,
+    current,
+    session,
+  );
+  if (factor instanceof Response) return factor;
+  if (path === "/_atlas/mfa-disable") {
+    if (!factor.active) return response(409);
+    const results = await db.batch([
+      ...factor.begin,
+      db
+        .prepare("DELETE FROM atlas_sessions WHERE hash<>? AND " + factor.guard)
+        .bind(session, ...factor.args),
+      db
+        .prepare("DELETE FROM atlas_totp WHERE id=1 AND claim=? RETURNING id")
+        .bind(...factor.args),
+    ]);
+    return response(results.at(-1).results.length ? 200 : 401);
+  }
+  if (path === "/_atlas/password")
+    return rotateCredential(
+      db,
+      url,
+      data,
+      session,
+      current,
+      false,
+      Date.now(),
+      factor,
+    );
+  const proof =
+    "id=1 AND activation IS NULL AND verifier=? AND " +
+    liveSession +
+    " AND " +
+    factor.guard;
+  if (path === "/_atlas/revoke-recovery") {
+    const deleted = await db.batch([
+      ...factor.begin,
+      db
+        .prepare(
+          "DELETE FROM atlas_recovery WHERE id=1 AND EXISTS(SELECT 1 FROM atlas_owner WHERE " +
+            proof +
+            ") RETURNING id",
+        )
+        .bind(current, session, Date.now(), ...factor.args),
+    ]);
+    return response(deleted.at(-1).results.length ? 200 : 401);
+  }
+  return issueRecoveryCode(db, session, current, factor);
+}
+
+async function issueRecoveryCode(
+  db,
+  session,
+  current,
+  factor,
+  signOutOthers = false,
+  now = Date.now(),
+) {
+  const code = random();
+  const expires = now + recoveryLifetime;
+  const proof =
+    "id=1 AND activation IS NULL AND verifier=? AND " +
+    liveSession +
+    " AND " +
+    factor.guard;
+  const installed = await db.batch([
+    ...factor.begin,
+    ...(signOutOthers
+      ? [
+          db
+            .prepare(
+              "DELETE FROM atlas_sessions WHERE hash<>? AND " + factor.guard,
+            )
+            .bind(session, ...factor.args),
+        ]
+      : []),
+    db
+      .prepare(
+        "INSERT INTO atlas_recovery(id,code_hash,expires) SELECT 1,?,? FROM atlas_owner WHERE " +
+          proof +
+          " ON CONFLICT(id) DO UPDATE SET code_hash=excluded.code_hash,expires=excluded.expires RETURNING id",
+      )
+      .bind(await digest(code), expires, current, session, now, ...factor.args),
+  ]);
+  if (!installed.at(-1).results.length) return response(401);
   return response(200, {}, { code, expires });
+}
+
+const activeFactor =
+  "SELECT 1 FROM atlas_totp WHERE id=1 AND session_hash IS NULL";
+const reauthenticated =
+  "EXISTS (SELECT 1 FROM atlas_owner WHERE id=1 AND activation IS NULL AND verifier=?)";
+
+// Every conditional mutation shares an unguessable receipt with the
+// counter update that precedes it in the same transaction. A losing request
+// cannot reuse the winner's counter, even when both submitted the same code.
+function claimed(statement, nonce) {
+  return {
+    active: true,
+    begin: [statement],
+    guard: "EXISTS (" + activeFactor + " AND claim=?)",
+    args: [nonce],
+  };
+}
+
+async function authorizeFactor(db, installationKey, otp, current, session) {
+  const factor = await db
+    .prepare(
+      "SELECT encrypted,last_step FROM atlas_totp WHERE id=1 AND session_hash IS NULL",
+    )
+    .first();
+  if (!factor)
+    return {
+      active: false,
+      begin: [],
+      guard: "NOT EXISTS (" + activeFactor + ")",
+      args: [],
+    };
+  if (otp === undefined || otp === "")
+    return response(401, {}, { mfaRequired: true });
+  const now = Date.now();
+  const step = await verifyTotp(installationKey, factor.encrypted, otp, now);
+  if (step === null || step <= factor.last_step) return response(401);
+  const nonce = random();
+  const statement = db
+    .prepare(
+      "UPDATE atlas_totp SET last_step=?,claim=? WHERE id=1 AND session_hash IS NULL AND encrypted=? AND last_step<? AND " +
+        reauthenticated +
+        (session ? " AND " + liveSession : ""),
+    )
+    .bind(
+      step,
+      nonce,
+      factor.encrypted,
+      step,
+      current,
+      ...(session ? [session, now] : []),
+    );
+  return claimed(statement, nonce);
+}
+
+async function startEnrollment(db, installationKey, url, session, current) {
+  const { encrypted, secret, uri } = await provisionTotp(
+    installationKey,
+    "owner@" + url.host,
+  );
+  const now = Date.now(),
+    expires = now + 600000;
+  // An active authenticator can only be removed with an existing factor
+  // or through emergency account recovery. A new enrollment cannot replace it.
+  const enabled = await db
+    .prepare(
+      "INSERT INTO atlas_totp(id,encrypted,session_hash,expires,last_step) SELECT 1,?,?,?,-1 WHERE " +
+        reauthenticated +
+        " AND " +
+        liveSession +
+        " ON CONFLICT(id) DO UPDATE SET encrypted=excluded.encrypted,session_hash=excluded.session_hash,expires=excluded.expires,last_step=-1,claim=NULL WHERE atlas_totp.session_hash IS NOT NULL RETURNING id",
+    )
+    .bind(encrypted, session, expires, current, session, now)
+    .first();
+  if (!enabled) return response(409);
+  return response(200, {}, { secret, uri, expires });
+}
+
+async function confirmEnrollment(db, installationKey, session, current, otp) {
+  const now = Date.now();
+  const pending = await db
+    .prepare(
+      "SELECT encrypted FROM atlas_totp WHERE id=1 AND session_hash=? AND expires>?",
+    )
+    .bind(session, now)
+    .first();
+  if (!pending) return response(409);
+  const step = await verifyTotp(installationKey, pending.encrypted, otp, now);
+  if (step === null) return response(401);
+  const nonce = random();
+  const statement = db
+    .prepare(
+      "UPDATE atlas_totp SET session_hash=NULL,expires=0,last_step=?,claim=? WHERE id=1 AND session_hash=? AND encrypted=? AND expires>? AND " +
+        reauthenticated +
+        " AND " +
+        liveSession,
+    )
+    .bind(step, nonce, session, pending.encrypted, now, current, session, now);
+  return issueRecoveryCode(
+    db,
+    session,
+    current,
+    claimed(statement, nonce),
+    true,
+    now,
+  );
 }

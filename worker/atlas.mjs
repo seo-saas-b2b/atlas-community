@@ -112,6 +112,25 @@ async function crypt(env, data, encrypt = false) {
     );
   return encode(new Uint8Array([...iv, ...out]));
 }
+// New account types and privileged actions must be opted into explicitly.
+const collaboratorActions = new Set([
+  "me",
+  "load",
+  "version",
+  "language",
+  "settings",
+  "calm",
+  "upload",
+  "save",
+  "inbox",
+  "readerPrivacy",
+  "seen",
+  "readers",
+  "teamJoin",
+  "newRestricted",
+  "accessInfo",
+]);
+
 // Only the surrounding Worker can provide the authenticated principal.
 // Treat client-supplied headers as untrusted, even on the first request.
 export async function atlas(req, env) {
@@ -128,6 +147,16 @@ export async function atlas(req, env) {
       run = (...args) => stmt(...args).run();
     const { uid, email, name = email } = env.principal ?? {};
     const signed = Boolean(uid && email);
+    if (
+      env.isMember &&
+      (!signed ||
+        !(
+          path.startsWith("/media/") ||
+          (path.startsWith("/api/") &&
+            (collaboratorActions.has(a) || a.startsWith("discussion")))
+        ))
+    )
+      error("Accès refusé", 403);
     if (h.get("origin") && h.get("origin") !== u.origin && req.method !== "GET")
       error("Origine refusée", 403);
     if (
@@ -392,7 +421,7 @@ export async function atlas(req, env) {
     }
     if (!b || typeof b !== "object" || Array.isArray(b))
       error("Objet JSON requis");
-    // A single-owner installation has no external identity provider.
+    // Unauthenticated links and legacy invitation routes stay disabled.
     if (
       [
         "publicStatus",
@@ -410,12 +439,13 @@ export async function atlas(req, env) {
       error("Connexion requise", 401);
     }
     if (a === "me") {
-      await run(
-        "INSERT INTO people(id,name,email) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,email=excluded.email",
-        uid,
-        name,
-        email,
-      );
+      if (!env.isMember)
+        await run(
+          "INSERT INTO people(id,name,email) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,email=excluded.email",
+          uid,
+          name,
+          email,
+        );
       const workspaces = await all(
         "SELECT s.id,s.name,s.icon,m.role FROM spaces s JOIN members m ON m.wid=s.id WHERE uid=? ORDER BY m.rowid",
         uid,
@@ -425,7 +455,12 @@ export async function atlas(req, env) {
         uid,
       );
       return json({
-        user: { id: uid, name, email },
+        user: {
+          id: uid,
+          name,
+          email,
+          ...(env.isMember ? { isMember: true } : {}),
+        },
         workspaces,
         language: profile?.language || "en",
         gemini: !!profile?.gemini,
@@ -434,13 +469,16 @@ export async function atlas(req, env) {
     if (a === "language") {
       if (!["en", "fr", "es"].includes(b.language))
         error("Langue non prise en charge");
-      await run(
-        "INSERT INTO people(id,name,email,language) VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET language=excluded.language",
-        uid,
-        name,
-        email,
-        b.language,
-      );
+      if (env.isMember)
+        await run("UPDATE people SET language=? WHERE id=?", b.language, uid);
+      else
+        await run(
+          "INSERT INTO people(id,name,email,language) VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET language=excluded.language",
+          uid,
+          name,
+          email,
+          b.language,
+        );
       return json({ language: b.language });
     }
     if (a.startsWith("import"))

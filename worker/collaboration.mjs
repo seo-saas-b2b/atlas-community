@@ -391,6 +391,12 @@ export async function manage(ctx) {
     if (!admin || !who(b.userId) || b.userId === uid) miss();
     const other = who(b.userId);
     adminTarget(ctx, other.role);
+    const managed = other.id.startsWith("collab-");
+    if (
+      managed &&
+      (!owner || !["viewer", "commenter", "editor", "remove"].includes(b.role))
+    )
+      miss();
     if (!allowedMember(b.role, owner) && !["remove", "guest"].includes(b.role))
       invalid("Rôle invalide");
     if (b.role === "remove" || b.role === "guest") {
@@ -429,6 +435,38 @@ export async function manage(ctx) {
         s.id,
         other.id,
       );
+    if (managed) {
+      // Remove all outstanding sessions on a change of access. Never attach a
+      // new login to the old identity if this was the last workspace.
+      tx.add("DELETE FROM atlas_member_sessions WHERE uid=? AND", other.id);
+      tx.add(
+        "DELETE FROM atlas_member_invites WHERE wid=? AND email=? AND",
+        s.id,
+        normalizeEmail(other.email),
+      );
+      if (b.role === "remove") {
+        tx.add(
+          "DELETE FROM atlas_member_invites WHERE prior_uid=? AND NOT EXISTS(SELECT 1 FROM members WHERE uid=?) AND",
+          other.id,
+          other.id,
+        );
+        tx.add(
+          "DELETE FROM atlas_member_totp WHERE uid=? AND NOT EXISTS(SELECT 1 FROM members WHERE uid=?) AND",
+          other.id,
+          other.id,
+        );
+        tx.add(
+          "DELETE FROM atlas_member_accounts WHERE uid=? AND NOT EXISTS(SELECT 1 FROM members WHERE uid=?) AND",
+          other.id,
+          other.id,
+        );
+        tx.add(
+          "UPDATE people SET gemini=NULL WHERE id=? AND NOT EXISTS(SELECT 1 FROM members WHERE uid=?) AND",
+          other.id,
+          other.id,
+        );
+      }
+    }
     return tx.apply("member", (other.email || other.name) + " · " + b.role);
   }
   if (a === "teamSave") {
