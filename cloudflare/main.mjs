@@ -3,7 +3,13 @@ import { decodeBase64 } from "../worker/base64.mjs";
 import { brandAsset } from "./brand-assets.mjs";
 import { atlas } from "../worker/atlas.mjs";
 import { openAPI, release } from "../worker/agent_contract.mjs";
-import { auth, loginState, secureOrigin, signedIn } from "./auth.mjs";
+import {
+  auth,
+  cookieHash,
+  loginState,
+  secureOrigin,
+  signedIn,
+} from "./auth.mjs";
 import { d1Bucket } from "./d1-bucket.mjs";
 import { bootstrap, ownerProfile } from "./bootstrap.mjs";
 import { publicBrand, assets, login } from "atlas:release";
@@ -167,6 +173,18 @@ async function dispatch(request, env) {
   const bindings = {
     DB: db,
     BUCKET: bucket,
+    // Carry only a digest across the trusted server boundary. The grant
+    // INSERT verifies the session again, inside the same SQL statement.
+    ownerSession:
+      signed &&
+      [
+        "/api/agent",
+        "/api/importStart",
+        "/api/importRotate",
+        "/api/importApprove",
+      ].includes(path)
+        ? await cookieHash(request)
+        : null,
     principal: signed ? (legacy?.principal ?? ownerProfile(env)) : undefined,
     presentation:
       signed && legacy && env.ATLAS_PRESENTATION

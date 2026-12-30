@@ -82,6 +82,7 @@ export async function migration({
   b = null,
   action = null,
   auth = null,
+  ownerSession = null,
   valid,
 }) {
   const sql = (s, ...args) => db.prepare(s).bind(...args);
@@ -452,11 +453,13 @@ export async function migration({
     const token = "amt_" + key() + key(),
       expires = Date.now() + 86400000;
     const r = await sql(
-      "UPDATE atlas_import_jobs SET secret=?,expires=?,rev=rev+1 WHERE wid=? AND owner=? AND manifest IS NULL",
+      "UPDATE atlas_import_jobs SET secret=?,expires=?,rev=rev+1,tag=NULL WHERE wid=? AND owner=? AND manifest IS NULL AND EXISTS (SELECT 1 FROM atlas_sessions WHERE hash=? AND expires>?)",
       await hash(token),
       expires,
       job.wid,
       uid,
+      ownerSession,
+      Date.now(),
     ).run();
     check(r.meta.changes === 1, "Could not issue the import token.", 409);
     return { workspaceId: job.wid, token, expires };
@@ -477,7 +480,7 @@ export async function migration({
     const wid = key(),
       source = isMcp ? wid : b.source;
     await sql(
-      "INSERT OR IGNORE INTO atlas_import_jobs(wid,owner,kind,name,source,total,created) VALUES(?,?,?,?,?,?,?)",
+      "INSERT OR IGNORE INTO atlas_import_jobs(wid,owner,kind,name,source,total,created) SELECT ?,?,?,?,?,?,? WHERE EXISTS (SELECT 1 FROM atlas_sessions WHERE hash=? AND expires>?)",
       wid,
       uid,
       b.mode,
@@ -485,12 +488,15 @@ export async function migration({
       source,
       isMcp ? 0 : b.total,
       Date.now(),
+      ownerSession,
+      Date.now(),
     ).run();
     const job = await one(
       "SELECT * FROM atlas_import_jobs WHERE source=? AND owner=?",
       source,
       uid,
     );
+    check(job, "Please sign in again.", 401);
     if (isMcp) return issue(job);
     check(
       job.name === name && job.total === b.total,
@@ -592,11 +598,13 @@ export async function migration({
       409,
     );
     const approved = await sql(
-      "UPDATE atlas_import_jobs SET tag=? WHERE wid=? AND owner=? AND rev=? AND manifest IS NULL AND expires>?",
+      "UPDATE atlas_import_jobs SET tag=? WHERE wid=? AND owner=? AND rev=? AND manifest IS NULL AND expires>? AND EXISTS (SELECT 1 FROM atlas_sessions WHERE hash=? AND expires>?)",
       "approved:" + result.receipt,
       job.wid,
       uid,
       job.rev,
+      Date.now(),
+      ownerSession,
       Date.now(),
     ).run();
     check(

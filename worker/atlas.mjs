@@ -445,7 +445,16 @@ export async function atlas(req, env) {
     }
     if (a.startsWith("import"))
       return json(
-        await migration({ req, db, bucket, valid, uid, b, action: a }),
+        await migration({
+          req,
+          db,
+          bucket,
+          valid,
+          uid,
+          b,
+          action: a,
+          ownerSession: env.ownerSession,
+        }),
       );
     if (a === "create") return json({ id: await create(b) });
     const common = {
@@ -781,8 +790,8 @@ export async function atlas(req, env) {
       const granted = pid == null ? role(b.role) : "viewer";
       const expires = Date.now() + 86400000 * days;
       const t = token();
-      await run(
-        "INSERT INTO grants(hash,wid,kind,role,pid,expires,label,issuedBy) VALUES(?,?,?,?,?,?,?,?)",
+      const inserted = await run(
+        "INSERT INTO grants(hash,wid,kind,role,pid,expires,label,issuedBy) SELECT ?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM atlas_sessions WHERE hash=? AND expires>?)",
         await digest(t),
         s.id,
         a,
@@ -791,7 +800,10 @@ export async function atlas(req, env) {
         expires,
         String(b.label || "Agent").slice(0, 90),
         uid,
+        env.ownerSession ?? null,
+        Date.now(),
       );
+      if (inserted.meta.changes !== 1) error("Please sign in again.", 401);
       return json({ token: t, pid, role: granted, expires });
     }
     error("Introuvable", 404);

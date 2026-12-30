@@ -21,6 +21,9 @@ const owner = "owner";
 
 async function setup(t) {
   const db = new DatabaseSync(":memory:");
+  db.exec(
+    "CREATE TABLE atlas_sessions(hash TEXT PRIMARY KEY,expires INTEGER); INSERT INTO atlas_sessions VALUES('session-fixture',4102444800000)",
+  );
   t.after(() => db.close());
   const migrations = new URL("../scripts/fixtures/", import.meta.url);
   for (const name of readdirSync(migrations)
@@ -77,6 +80,7 @@ async function setup(t) {
     });
     const result = await atlas(request, {
       ...env,
+      ownerSession: actor ? "session-fixture" : null,
       principal: actor
         ? { uid: actor, name: actor, email: email(actor) }
         : undefined,

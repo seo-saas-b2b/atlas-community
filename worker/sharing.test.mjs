@@ -24,6 +24,9 @@ const owner = "owner";
 
 async function setup(t) {
   const db = new DatabaseSync(":memory:");
+  db.exec(
+    "CREATE TABLE atlas_sessions(hash TEXT PRIMARY KEY,expires INTEGER); INSERT INTO atlas_sessions VALUES('session-fixture',4102444800000)",
+  );
   t.after(() => db.close());
   const migrations = new URL("../scripts/fixtures/", import.meta.url);
   for (const name of readdirSync(migrations)
@@ -35,6 +38,7 @@ async function setup(t) {
     DB: {
       prepare(sql) {
         return {
+          run: () => ({ meta: db.prepare(sql).run() }),
           bind(...args) {
             const stmt = db.prepare(sql);
             return {
@@ -86,6 +90,7 @@ async function setup(t) {
     });
     const result = await atlas(request, {
       ...env,
+      ownerSession: actor ? "session-fixture" : null,
       principal: actor
         ? { uid: actor, name: actor, email: email(actor) }
         : undefined,
@@ -160,7 +165,7 @@ async function setup(t) {
       ],
     },
   }));
-  return { api, send, load, restrict, mcp, id, bucket: env.BUCKET };
+  return { db, api, send, load, restrict, mcp, id, bucket: env.BUCKET };
 }
 
 test("A database key reads its cards but no parent, child, other page, or unrelated search result", async (t) => {
@@ -331,5 +336,31 @@ test("A workspace read retries against the latest access policy after an in-flig
   assert.deepEqual(
     (await send(null, "/v1/list_pages", {}, 200, token)).map((p) => p.id),
     ["home"],
+  );
+});
+
+test("An in-flight owner request cannot issue credentials after session revocation", async (t) => {
+  const { db, api } = await setup(t);
+  const start = { name: "Studio", mode: "mcp" };
+  const { workspaceId } = await api(owner, "importStart", start);
+  const readJob = () =>
+    db
+      .prepare("SELECT secret,rev FROM atlas_import_jobs WHERE wid=?")
+      .get(workspaceId);
+  const job = readJob();
+  assert.ok(job.secret);
+  // Simulate the session being revoked between dispatch and the grant write.
+  db.exec("DELETE FROM atlas_sessions");
+  await api(owner, "agent", { role: "viewer" }, 401);
+  await api(owner, "importRotate", { workspaceId }, 409);
+  await api(owner, "importStart", start, 401);
+  assert.deepEqual(readJob(), job);
+  assert.equal(
+    db.prepare("SELECT COUNT(*) AS n FROM atlas_import_jobs").get().n,
+    1,
+  );
+  assert.equal(
+    db.prepare("SELECT COUNT(*) AS n FROM grants WHERE kind='agent'").get().n,
+    0,
   );
 });

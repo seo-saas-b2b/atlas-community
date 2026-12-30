@@ -61,6 +61,7 @@
     small { display: block; color: var(--dim); font-size: .875rem; margin-bottom: 14px }
     #password[aria-describedby] { margin-bottom: 6px }
     #status { color: var(--warning); font-size: .9375rem; margin: 0 0 10px }
+    #status[data-success] {color:var(--text); background: color-mix(in srgb,var(--accent) 10%, transparent); padding: 10px 12px; border-radius: 8px}
     #status:empty { margin: 0 }
     [hidden] { display: none !important }
   </style>
@@ -114,7 +115,7 @@
       // Credentials are accepted only in the form. Discard misplaced activation parameters.
       const here = new URL(location.href);
       const fragment = new URLSearchParams(here.hash.slice(1));
-      const secretNames = ["code", "activation", "activate", "secret", "activation_code"];
+      const secretNames = ["code", "activation", "activate", "secret", "activation_code","recovery","recovery_code","password","token"];
       let changed = false;
       for (const params of [here.searchParams, fragment]) {
         for (const key of secretNames) {
@@ -138,6 +139,26 @@
           "Saisissez votre mot de passe pour accéder à votre espace privé.",
           "Introduce tu contraseña para abrir tu espacio privado."
         ],
+        recover: ["Recover your account","Récupérer votre compte","Recupera tu cuenta"],
+        useCode: ["Use a recovery code","Utiliser un code de récupération","Usar un código de recuperación"],
+        recoverIntro: [
+          "Use the code you saved in Security. Resetting your password signs out all devices and revokes agent and import tokens.",
+          "Utilisez le code enregistré dans Sécurité. La réinitialisation déconnectera tous les appareils et révoquera les jetons des agents et des imports.",
+          "Usa el código guardado en Seguridad. El cambio cerrará todas las sesiones y revocará los tokens de agentes e importación."
+        ],
+        recoverLabel: ["Recovery code","Code de récupération","Código de recuperación"],
+        badCodeFile: ["Choose a text file containing only your recovery code.","Choisissez un fichier texte contenant uniquement votre code de récupération.","Elige un archivo de texto que solo contenga el código de recuperación."],
+        reset: ["Reset password","Réinitialiser le mot de passe","Restablecer contraseña"],
+        resetDone: [
+          "Password reset. Sign in with your new password and save a new recovery code in Security.",
+          "Mot de passe réinitialisé. Connectez-vous et enregistrez un nouveau code de récupération dans Sécurité.",
+          "Contraseña restablecida. Inicia sesión y guarda un nuevo código de recuperación en Seguridad."
+        ],
+        resetFailed: [
+          "Check the recovery code and choose a new password. Codes expire and can only be used once.",
+          "Vérifiez le code de récupération et choisissez un nouveau mot de passe. Les codes expirent et sont à usage unique.",
+          "Comprueba el código de recuperación y elige una nueva contraseña. Los códigos caducan y son de un solo uso."
+        ],
         activate: ["Activate account", "Activer mon compte", "Activar cuenta"],
         setup: [
           "Paste your one-time code or choose your activation file, then create a password.",
@@ -160,6 +181,8 @@
         limit: ["Too many attempts. Try again later.", "Trop de tentatives. Réessayez plus tard.", "Demasiados intentos. Inténtalo más tarde."],
         unavailable: ["Unable to connect. Try again later.", "Connexion impossible. Réessayez plus tard.", "No se pudo conectar. Inténtalo más tarde."]
       };
+      const setup = document.querySelector('meta[name="atlas-setup"]').content;
+      const installed = setup === "no";
       let activating = false, busy = false, message = "";
       try {
         const locale = localStorage.getItem("atlas.language");
@@ -173,18 +196,20 @@
       function notify(key, field) {
         message = key;
         $("status").textContent = key ? t(key) : "";
+        $("status").toggleAttribute("data-success",key==="resetDone");
         if (field) field.focus();
       }
       function render() {
         document.documentElement.lang = lang.value;
         lang.setAttribute("aria-label", t("language"));
-        $("title").textContent = t(activating ? "activate" : "title");
-        document.title = activating ? t("activate") + " · Atlas" : t("title");
-        $("intro").textContent = t(activating ? "setup" : "intro");
+        $("title").textContent = t(activating ? (installed ? "recover" : "activate") : "title");
+        document.title = $("title").textContent + (activating ? " · Atlas" : "");
+        $("intro").textContent = t(activating ? (installed ? "recoverIntro" : "setup") : "intro");
         for (const id of ["codeLabel","pick","confirmLabel","hint"]) $(id).textContent = t(id);
+        if(installed)$("codeLabel").textContent=t("recoverLabel");
         $("passLabel").textContent = t(activating ? "newPass" : "passLabel");
-        $("toggle").textContent = t(activating ? "back" : "activate");
-        $("submit").textContent = t(busy ? "wait" : activating ? "activate" : "enter");
+        $("toggle").textContent = t(activating ? "back" : (installed ? "useCode" : "activate"));
+        $("submit").textContent = t(busy ? "wait" : activating ? (installed ? "reset" : "activate") : "enter");
         for (const id of ["toggle","submit","pick"]) $(id).disabled = busy;
         form.setAttribute("aria-busy", String(busy));
         for (const field of [password, confirm, code]) field.readOnly = busy;
@@ -224,7 +249,7 @@
           if (!value || /[\s\x00-\x1f]/.test(value)) throw Error();
           code.value = value;
           message = "";
-        } catch { message = "badFile"; }
+        } catch { message = installed ? "badCodeFile" : "badFile"; }
         busy = false;
         render();
         (code.value ? password : code).focus();
@@ -243,7 +268,7 @@
         e.preventDefault();
         if (busy) return;
         if (activating) {
-          if (!code.value.trim()) return notify("expired", code);
+          if (!code.value.trim()) return notify(installed ? "resetFailed":"expired", code);
           if (Array.from(password.value).length < 12) return notify("hint", password);
           if (password.value !== confirm.value) return notify("mismatch", confirm);
         }
@@ -251,9 +276,12 @@
         message = "";
         render();
         try {
-          const payload = {password: await derivePassword(password.value)};
+          const recovering=activating&&installed;
+          const derived=await derivePassword(password.value);
+          const payload=recovering?{newPassword:derived}:{password:derived};
           if (activating) payload.code = code.value.trim();
-          const response = await fetch(activating ? "/_atlas/activate" : "/_atlas/login", {
+          const endpoint=recovering?"/_atlas/recover":activating?"/_atlas/activate":"/_atlas/login";
+          const response = await fetch(endpoint, {
             method: "POST",
             mode: "same-origin",
             referrerPolicy: "origin",
@@ -265,21 +293,26 @@
           });
           if (response.status === 200) {
             form.reset();
+            if(recovering){
+              busy=false;
+              render();
+              $("toggle").click();
+              notify("resetDone",password);
+              return;
+            }
             location.reload();
             return;
           }
-          message = response.status === 429 ? "limit" : response.status >= 500 ? "unavailable" : activating ? "expired" : "invalid";
+          message = response.status === 429 ? "limit" : response.status >= 500 ? "unavailable" : recovering ? "resetFailed" : activating ? "expired" : "invalid";
         } catch { message = "unavailable"; }
         busy = false;
         render();
         if (message === "invalid") password.select();
-        if (message === "expired") code.select();
+        if (message === "expired" || message==="resetFailed") code.select();
       };
       window.addEventListener("pagehide", () => form.reset());
       render();
-      const setup = document.querySelector('meta[name="atlas-setup"]').content;
       if (setup === "yes") $("toggle").click();
-      if (setup === "no") $("toggle").hidden = true;
     })();
   </script>
 </body>

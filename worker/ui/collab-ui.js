@@ -332,7 +332,7 @@ async function pollUpdates() {
     openPage(k);
     $("main").scrollTop = top;
   } catch (e) {
-    if (w !== current) return;
+    if (w !== current || sessionEnded) return;
     if ([401, 403, 404].includes(e.status)) {
       if (shared) {
         root.textContent = i18n.error(e.message);

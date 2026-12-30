@@ -24,6 +24,7 @@ export function frontend() {
       "readers.css",
       "teamspaces.css",
       "import-wizard.css",
+      "security.css",
     ]),
     "/db.css": concatenate([
       "db.css",
@@ -97,6 +98,7 @@ export function frontend() {
       "notion-archive.js",
       "import-coordinator.js",
       "import-wizard.js",
+      "security.js",
       "editor.js",
       "picker.js",
       "record.js",

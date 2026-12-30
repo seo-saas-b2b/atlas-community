@@ -18,7 +18,7 @@ const $ = (s) => document.querySelector(s),
     ),
   id = () => crypto.randomUUID();
 const params = new URLSearchParams(location.hash.slice(1));
-const communityVersion = document.documentElement.dataset.version || "0.1.1";
+const communityVersion = document.documentElement.dataset.version || "0.2.0";
 const shared = false; // Public views are disabled in this single-owner build.
 let me,
   w,
@@ -444,6 +444,15 @@ function settings(from = "") {
       (shared
         ? ""
         : "<hr>" +
+          (w.role === "owner"
+            ? btn(
+                "security",
+                "li:shield-check",
+                window.AtlasSecurity?.label || "Security",
+                "",
+                "nest",
+              )
+            : "") +
           btn("members", "team", tr("Membres"), "", "nest") +
           btn("team-hub", "layers", tr("Espaces d’équipe"), "", "nest") +
           btn("prefs", "bolt", tr("Réglages de Calm"), "", "nest") +
@@ -571,6 +580,16 @@ function adoptData() {
   baselineMeta = { name: w.name, icon: w.icon };
   awaitingMergedView = false;
 }
+let sessionEnded = false;
+function exitWorkspace() {
+  if (sessionEnded) return;
+  sessionEnded = true;
+  clearTimeout(timer);
+  window.AtlasClipboard?.clear();
+  document.title = "Atlas";
+  document.body.replaceChildren();
+  location.replace("/");
+}
 async function api(a, data = {}) {
   let r = await fetch("/api/" + a, {
       method: "POST",
@@ -580,6 +599,10 @@ async function api(a, data = {}) {
       body: JSON.stringify(data),
     }),
     x = await r.json();
+  // Only an explicit owner-session rejection ends the workspace. A network
+  // failure or a denied agent operation must leave the owner's draft intact.
+  if (!shared && r.status === 401 && x.error === "Sign in required")
+    exitWorkspace();
   if (!r.ok)
     throw Object.assign(Error(i18n.error(x.error)), { status: r.status });
   if (a === "load" && x.formatting) {
@@ -756,7 +779,7 @@ async function flush() {
   return !dirty;
 }
 addEventListener("beforeunload", (e) => {
-  if (dirty || saving) {
+  if (!sessionEnded && (dirty || saving)) {
     e.preventDefault();
     e.returnValue = "";
   }
@@ -1955,6 +1978,14 @@ async function action(a, v, anchor = document.activeElement) {
       return;
     case "unsplash-settings":
       return photoSettings();
+    case "security":
+      if (shared || w.role !== "owner" || !(await flush())) return;
+      return window.AtlasSecurity.open({
+        icon: ico,
+        esc,
+        onClose: () => modal.close(),
+        onSignOut: exitWorkspace,
+      });
     case "notion-import":
       if (shared || w.role !== "owner" || !(await flush())) return;
       if (modal.open) modal.close();
@@ -2050,8 +2081,7 @@ async function action(a, v, anchor = document.activeElement) {
         });
         if (!response.ok && response.status !== 401)
           throw Error(tr("Déconnexion impossible. Réessayez."));
-        window.AtlasClipboard?.clear();
-        return location.replace("/");
+        return exitWorkspace();
       }
       break;
     case "go":
@@ -2517,7 +2547,10 @@ modal.addEventListener("keydown", (e) => {
   ].focus();
 });
 document.addEventListener("keydown", (e) => {
-  if (e.defaultPrevented || e.target.closest?.(".ah-dialog, #atlas-import"))
+  if (
+    e.defaultPrevented ||
+    e.target.closest?.(".ah-dialog, #atlas-import, #atlas-security")
+  )
     return;
   if (
     e.key === "Escape" &&

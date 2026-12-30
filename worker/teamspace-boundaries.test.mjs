@@ -47,6 +47,9 @@ const label = "Synthetic confidential team";
 async function fixture(t, visibility = "private") {
   const sqlite = new DatabaseSync(":memory:");
   sqlite.exec("PRAGMA foreign_keys=ON");
+  sqlite.exec(
+    "CREATE TABLE atlas_sessions(hash TEXT PRIMARY KEY,expires INTEGER); INSERT INTO atlas_sessions VALUES('session-fixture',4102444800000)",
+  );
   t.after(() => sqlite.close());
   await setupD1(localBinding(sqlite));
 
@@ -73,6 +76,7 @@ async function fixture(t, visibility = "private") {
     const res = await atlas(request, {
       DB,
       BUCKET: d1Bucket(DB),
+      ownerSession: actor ? "session-fixture" : null,
       principal: actor
         ? { uid: actor, name: actor, email: actor + "@test.invalid" }
         : undefined,

@@ -1,0 +1,191 @@
+#atlas-security {
+  width: min(96vw, 468px);
+  max-width: 100vw;
+  max-height: min(90dvh, 770px);
+  padding: 0;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+  line-height: 1.45;
+}
+#atlas-security[open] {
+  display: flex;
+  flex-direction: column;
+}
+#atlas-security .as-bar,
+#atlas-security .as-heading,
+#atlas-security li,
+#atlas-security button,
+#atlas-security .as-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+#atlas-security .as-bar,
+#atlas-security .as-heading {
+  justify-content: space-between;
+}
+#atlas-security .as-bar {
+  flex-shrink: 0;
+  border-bottom: 1px solid var(--line);
+  padding: 8px;
+}
+#atlas-security .as-body {
+  padding: 12px 20px 20px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  min-height: 100px;
+}
+#atlas-security h2,
+#atlas-security h3,
+#atlas-security strong {
+  margin: 0;
+  font-size: inherit;
+  font-weight: 600;
+}
+#atlas-security h2 {
+  font-size: 16px;
+  outline: 0;
+}
+#atlas-security p {
+  margin: 6px 0 12px;
+}
+#atlas-security button {
+  min-height: 36px;
+  border-radius: 7px;
+  padding: 7px 10px;
+  justify-content: center;
+  border: 1px solid var(--line);
+  font-weight: 500;
+  text-align: center;
+  line-height: 1.35;
+}
+#atlas-security button.as-icon,
+#atlas-security button.as-row,
+#atlas-security button.as-plain {
+  border-color: transparent;
+}
+#atlas-security button:enabled:hover {
+  background: var(--hover);
+}
+#atlas-security button:disabled {
+  opacity: 0.6;
+}
+#atlas-security button.as-icon {
+  padding: 0;
+  width: 36px;
+  color: var(--muted);
+  flex-shrink: 0;
+}
+#atlas-security .as-icon[data-security="back"] svg {
+  transform: rotate(180deg);
+}
+#atlas-security button.as-primary {
+  background: var(--accent);
+  border-color: transparent;
+  color: var(--bg);
+}
+#atlas-security button.as-primary:enabled:hover {
+  background: color-mix(in srgb, var(--accent) 87%, var(--ink));
+}
+#atlas-security button.as-danger,
+#atlas-security .as-error {
+  color: var(--danger);
+}
+#atlas-security button.as-row {
+  margin: 0 -8px;
+  width: calc(100% + 16px);
+  padding: 12px 8px;
+  text-align: left;
+  justify-content: start;
+  gap: 12px;
+}
+#atlas-security button.as-row svg,
+#atlas-security li svg {
+  color: var(--muted);
+}
+#atlas-security button.as-row span,
+#atlas-security li div {
+  flex: 1;
+  min-width: 0;
+}
+#atlas-security h3 span,
+#atlas-security small {
+  color: var(--muted);
+  font-weight: 400;
+  font-size: 13px;
+}
+#atlas-security small {
+  display: block;
+  line-height: 1.5;
+}
+#atlas-security section {
+  border-top: 1px solid var(--line);
+  margin-top: 6px;
+  padding-top: 10px;
+}
+#atlas-security ul {
+  margin: 4px 0 10px;
+  padding: 0;
+  list-style: none;
+  background: var(--surface);
+  border-radius: 9px;
+}
+#atlas-security li {
+  padding: 12px;
+  gap: 12px;
+}
+#atlas-security li + li {
+  border-top: 1px solid var(--line);
+}
+#atlas-security li > svg:last-child,
+#atlas-security .as-message:not(.as-error) {
+  color: var(--accent);
+}
+#atlas-security label {
+  display: block;
+  margin: 16px 0 4px;
+  font-weight: 500;
+}
+#atlas-security input {
+  display: block;
+  width: 100%;
+  min-height: 40px;
+  font-size: 16px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+}
+#atlas-security #security-code {
+  font-family: ui-monospace, monospace;
+}
+#atlas-security .as-actions {
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  margin-top: 16px;
+}
+#atlas-security .as-actions + small {
+  margin-top: 10px;
+}
+#atlas-security .as-message:not(:empty) {
+  border-top: 1px solid var(--line);
+  padding: 12px 20px;
+  flex-shrink: 0;
+}
+@media (max-width: 560px) {
+  #atlas-security {
+    position: fixed;
+    inset: auto 0 0;
+    width: 100vw;
+    margin: 0;
+    padding-bottom: env(safe-area-inset-bottom);
+    border-radius: 18px 18px 0 0;
+    border-bottom: 0;
+  }
+  #atlas-security button {
+    min-height: 44px;
+  }
+  #atlas-security .as-actions button {
+    flex-grow: 1;
+  }
+}
