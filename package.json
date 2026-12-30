@@ -5,8 +5,11 @@
   "description": "A self-hosted workspace for people and agents, built for Cloudflare Workers and D1.",
   "license": "MIT",
   "type": "module",
-  "engines": { "node": ">=22.19.0" },
+  "engines": {
+    "node": ">=24.15.0"
+  },
   "scripts": {
+    "example": "node scripts/notion-fixture.mjs",
     "dev": "node scripts/atlas.mjs dev",
     "setup": "node scripts/atlas.mjs setup",
     "build": "node cloudflare/build.mjs",
@@ -15,11 +18,16 @@
     "deploy": "node scripts/atlas.mjs deploy",
     "test": "node --test --test-concurrency=4 worker/*.test.mjs cloudflare/*.test.mjs scripts/*.test.mjs",
     "smoke": "node scripts/smoke.mjs",
-    "check": "npm run build && npm test && npm run smoke && node scripts/release-check.mjs"
+    "check": "npm run build && npm test && npm run smoke && node scripts/release-check.mjs",
+    "serve": "node scripts/serve.mjs",
+    "vercel:prepare": "npm run build && node scripts/vercel.mjs",
+    "release:prepare": "node scripts/release.mjs",
+    "start": "npm run build && npm run serve"
   },
   "devDependencies": {
+    "@libsql/client": "0.18.0",
     "esbuild": "0.28.2",
-    "jsdom": "26.1.0",
+    "jsdom": "31.3.0",
     "miniflare": "5.20261217.1",
     "sharp": "0.35.5",
     "wrangler": "4.177.0"

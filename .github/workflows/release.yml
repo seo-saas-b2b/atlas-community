@@ -1,0 +1,123 @@
+name: Release Atlas Community
+
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions: {}
+concurrency:
+  group: atlas-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    if: github.event.created && !github.event.deleted && !github.event.forced
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    env:
+      WRANGLER_SEND_METRICS: 'false'
+      TZ: Europe/Paris
+    outputs:
+      tag_object: ${{ steps.source.outputs.tag_object }}
+      artifact_id: ${{ steps.upload.outputs.artifact-id }}
+      review_hash: ${{ steps.package.outputs.review_hash }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Require a new stable tag from main
+        id: source
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF_NAME" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          object=$(git rev-parse --verify "refs/tags/$GITHUB_REF_NAME")
+          commit=$(git rev-parse --verify "refs/tags/$GITHUB_REF_NAME^{commit}")
+          [[ "$GITHUB_SHA" == "$commit" || "$GITHUB_SHA" == "$object" ]]
+          test "$commit" = "$(git rev-parse HEAD)"
+          git merge-base --is-ancestor "$commit" refs/remotes/origin/main
+          echo "tag_object=$object" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - run: npm ci
+      - run: npm audit --audit-level=high
+      - run: npm run check
+      - name: Package the reviewed source and tested Worker
+        id: package
+        run: |
+          set -euo pipefail
+          node scripts/release.mjs "$GITHUB_REF_NAME"
+          cd "dist/releases/$GITHUB_REF_NAME"
+          unzip -tq "atlas-community-$GITHUB_REF_NAME.zip"
+          sha256sum --strict --check SHA256SUMS
+          hash=$(sha256sum SHA256SUMS release-notes.md | sha256sum | cut -d' ' -f1)
+          echo "review_hash=$hash" >> "$GITHUB_OUTPUT"
+      - name: Upload the review bundle
+        id: upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: atlas-review-${{ github.run_id }}-${{ github.run_attempt }}
+          path: dist/releases/${{ github.ref_name }}/
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
+      - name: Record the artifact and checksums for reviewers
+        env:
+          ARTIFACT_URL: ${{ steps.upload.outputs.artifact-url }}
+          ARTIFACT_DIGEST: ${{ steps.upload.outputs.artifact-digest }}
+        run: |
+          {
+            echo "### [Download the review bundle]($ARTIFACT_URL)"
+            printf 'Artifact SHA-256: `%s`\n' "$ARTIFACT_DIGEST"
+            echo
+            echo '```'
+            cat "dist/releases/$GITHUB_REF_NAME/SHA256SUMS"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  publish:
+    needs: verify
+    environment: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: write
+    steps:
+      # No source checkout and no execution of code from the release artifact.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.verify.outputs.artifact_id }}
+          path: review
+          merge-multiple: true
+          digest-mismatch: error
+      - name: Check both published files and release notes
+        working-directory: review
+        env:
+          REVIEW_HASH: ${{ needs.verify.outputs.review_hash }}
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          test -z "$(find . -type l -print -quit)"
+          test "$REVIEW_HASH" = "$(sha256sum SHA256SUMS release-notes.md | sha256sum | cut -d' ' -f1)"
+          sha256sum "atlas-community-$GITHUB_REF_NAME.zip" atlas-worker.mjs | cmp - SHA256SUMS
+      - name: Create a new GitHub release
+        working-directory: review
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG_OBJECT: ${{ needs.verify.outputs.tag_object }}
+        run: |
+          set -euo pipefail
+          tag="$GITHUB_REF_NAME"
+          test "$TAG_OBJECT" = "$(gh api "repos/$GH_REPO/git/ref/tags/$tag" --jq .object.sha)"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "::error::Release already exists. Refusing to overwrite."
+            exit 1
+          fi
+          gh release create "$tag" --verify-tag \
+            --title "Atlas Community $tag" --notes-file release-notes.md \
+            "atlas-community-$tag.zip" atlas-worker.mjs SHA256SUMS

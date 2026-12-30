@@ -160,7 +160,7 @@ async function setup(t) {
       ],
     },
   }));
-  return { api, send, load, restrict, mcp, id };
+  return { api, send, load, restrict, mcp, id, bucket: env.BUCKET };
 }
 
 test("A database key reads its cards but no parent, child, other page, or unrelated search result", async (t) => {
@@ -258,7 +258,7 @@ test("Scoped access expires, can be revoked, and cannot be granted to a deleted 
   await api(owner, "unkey", { hash: secondEntry.hash });
   await pages(second, 401);
   const third = await create();
-  assert.equal(third.expires, Date.now() + 90 * day);
+  assert.equal(third.expires, Date.now() + 7 * day);
   const live = await load(owner);
   const home = page(live, "home");
   home.deleted = "home";
@@ -267,4 +267,69 @@ test("Scoped access expires, can be revoked, and cannot be granted to a deleted 
   await create({}, 403);
   await restrict("tasks");
   await create({ pageId: "tasks" }, 403);
+});
+
+test("MCP and REST require a separate grant and advertise only its permitted tools", async (t) => {
+  const { api, send } = await setup(t);
+  const discovery = { jsonrpc: "2.0", method: "tools/list", id: 12 };
+  await send(owner, "/v1/list_pages", {}, 401);
+  for (const path of ["/mcp", "/v1/mcp"])
+    await send(owner, path, discovery, 401);
+  await api(owner, "agent", { role: "owner" }, 400);
+
+  for (const spec of [
+    { role: "viewer" },
+    { role: "editor", pageId: "tasks" },
+    { role: "editor" },
+  ]) {
+    const { token, role } = await api(owner, "agent", spec);
+    const editable = role === "editor";
+    for (const path of ["/mcp", "/v1/mcp"]) {
+      const { result } = await send(owner, path, discovery, 200, token);
+      const names = result.tools.map((tool) => tool.name);
+      assert(names.includes("list_pages"));
+      assert.equal(names.includes("update_page"), editable);
+      if (!editable)
+        assert(result.tools.every((tool) => tool.annotations.readOnlyHint));
+    }
+    await send(
+      null,
+      "/v1/update_page",
+      { id: "home", title: "New title" },
+      editable ? 200 : 403,
+      token,
+    );
+  }
+  assert.equal(page(await api(owner, "load"), "home").title, "New title");
+});
+
+test("Workspace grant reads verify current access after loading a snapshot", async (t) => {
+  const { api, send, bucket } = await setup(t);
+  const { token } = await api(owner, "agent", { role: "viewer" });
+  const [entry] = await api(owner, "keys");
+  const read = bucket.get;
+  bucket.get = async (name) => {
+    const file = read(name);
+    bucket.get = read;
+    await api(owner, "unkey", { hash: entry.hash });
+    return file;
+  };
+  await send(null, "/v1/list_pages", {}, 401, token);
+});
+
+test("A workspace read retries against the latest access policy after an in-flight change", async (t) => {
+  const { api, send, bucket, restrict } = await setup(t);
+  const { token } = await api(owner, "agent", { role: "viewer" });
+  const read = bucket.get;
+  bucket.get = async (name) => {
+    const file = read(name);
+    bucket.get = read;
+    await restrict("vault");
+    return file;
+  };
+  await send(null, "/v1/list_pages", {}, 409, token);
+  assert.deepEqual(
+    (await send(null, "/v1/list_pages", {}, 200, token)).map((p) => p.id),
+    ["home"],
+  );
 });

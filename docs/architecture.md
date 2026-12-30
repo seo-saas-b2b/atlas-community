@@ -12,9 +12,9 @@
 
 ## Boundaries and limitations
 
-The initial install binds one owner to a dedicated D1 database. The setup transaction stores a fingerprint of the installation key. A mismatched key stops the app. A new activation code cannot replace an existing password.
+The initial install binds one owner to a dedicated database. The default Worker uses Cloudflare D1. The Node service uses local SQLite, and the optional Vercel function uses libSQL over HTTPS. Both adapters run batches as transactions. The same application bundle serves all three. The setup transaction stores a fingerprint of the installation key. A mismatched key stops the app. A new activation code cannot replace an existing password.
 
-The server enforces a 25,000,000-byte file limit. Some request and storage limits also depend on the Cloudflare plan. Large trees require more memory and longer reads. Measure representative datasets before using a large workspace. History is bounded to at most 30 retained workspace revisions and can retain fewer under its size budget. It is not a backup.
+The core limits workspace snapshots to 12,000,000 bytes and individual attachments to 25,000,000 bytes. Function platforms can impose smaller limits. Some request and storage limits also depend on the Cloudflare plan. Large trees require more memory and longer reads. Measure representative datasets before using a large workspace. History is bounded to at most 30 retained workspace revisions and can retain fewer under its size budget. It is not a backup.
 
 There is no background synchronization with other workspaces or document providers. The bundled import parsers handle supported markup. They are not a full-fidelity migration service.
 
@@ -22,7 +22,9 @@ There is no background synchronization with other workspaces or document provide
 
 | Feature | What leaves the installation |
 | --- | --- |
-| Ordinary page editing | The browser exchanges workspace content with the Worker and its D1 database. |
+| Ordinary page editing | The browser exchanges content with the selected application and database hosts. |
+| Notion ZIP | The browser previews the archive locally. The selected pages and referenced attachments go to the server once the import starts. |
+| Notion MCP | The user’s MCP client connects to both services. The agent sends selected items to an isolated staging job. The owner approves the exact preview in Atlas. |
 | Remote image or cover | The viewer’s browser requests the selected URL. Remote previews and Unsplash thumbnails can contact the image host. Upload local images to avoid third-party image requests. |
 | Unsplash search | When configured, the Worker sends the query to Unsplash. Photo attribution and usage terms still apply. |
 | Calm with Gemini | On an assistant request, the Worker sends the prompt, selected reference content and response language to Google. Check what is in the document before using it. |
@@ -38,5 +40,7 @@ The installation key protects saved provider keys. Workspace contents and backup
 | Editor and checklists | `worker/ui/editor.js`, `worker/ui/inline-marks.js` |
 | Database and records | `worker/ui/db.js`, `worker/ui/record.js` |
 | API contract | `worker/agent_contract.mjs`, `worker/agent_fields.mjs` |
+| Import | `worker/ui/notion-archive.js`, `worker/migration.mjs`, `worker/notion-mcp.mjs` |
+| Alternate hosting | `scripts/serve.mjs`, `scripts/sqlite.mjs`, `scripts/libsql.mjs`, `scripts/vercel-entry.mjs` |
 | Permissions and history | `worker/access.mjs`, `worker/history.mjs` |
 | Release tests | `scripts/smoke.mjs`, `scripts/release-check.mjs` |

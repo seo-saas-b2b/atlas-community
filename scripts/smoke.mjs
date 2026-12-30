@@ -1,3 +1,7 @@
+import { testLegacy } from "./legacy-smoke.mjs";
+import { testVercel } from "./libsql-smoke.mjs";
+import { checkArchiveImport } from "./archive-smoke.mjs";
+import { checkMcpImport } from "./mcp-import-smoke.mjs";
 import { readPages } from "./read-pages.mjs";
 // Run the actual compiled Worker against disposable D1 storage, with no external requests.
 import assert from "node:assert/strict";
@@ -85,7 +89,17 @@ async function browser() {
   });
   const writes = [];
   try {
-    w.structuredClone = structuredClone;
+    Object.assign(w, {
+      structuredClone,
+      TextEncoder,
+      TextDecoder,
+      File,
+      Blob,
+      Response,
+      DecompressionStream,
+      ReadableStream,
+    });
+    Object.defineProperty(w.crypto, "subtle", { value: crypto.subtle });
     w.HTMLDialogElement.prototype.showModal = function () {
       this.open = true;
     };
@@ -108,7 +122,7 @@ async function browser() {
     w.eval(assets["/atlas-ui.js"] + "\n" + assets["/app.js"]);
     for (
       let i = 0;
-      i < 100 && !w.document.querySelector("#body.notion-editor");
+      i < 300 && !w.document.querySelector("#body.notion-editor");
       i++
     )
       await new Promise((r) => setTimeout(r, 15));
@@ -128,6 +142,7 @@ async function browser() {
     );
     assert.ok(w.document.querySelector('.home-tips [data-a="agents"]'));
     assert.deepEqual(writes, []);
+    await checkArchiveImport({ w, api, request, auth });
   } finally {
     w.close();
   }
@@ -141,6 +156,10 @@ try {
   assert.match(landing, /name="atlas-setup" content="yes"/);
   assert.ok(
     !landing.includes(code) && !landing.includes(credentials.ATLAS_KEY),
+  );
+  assert.ok(
+    landing.includes(origin + "/atlas-card.png") &&
+      !landing.includes("atlas-origin.invalid"),
   );
   const salt = /name="atlas-salt" content="([^"]+)"/.exec(landing)[1];
   const password = pbkdf2Sync(
@@ -239,6 +258,7 @@ try {
     headers,
     403,
   );
+  await checkMcpImport({ api, request, json, mcp, auth, reader: headers });
   const [entry] = await api("keys");
   await api("unkey", { hash: entry.hash });
   await request("/v1/list_pages", {}, headers, 401);
@@ -266,3 +286,6 @@ try {
   await mf.dispose();
   rmSync(sandbox, { recursive: true, force: true });
 }
+
+await testVercel((await import("../dist/worker.mjs")).default);
+await testLegacy((await import("../dist/worker.mjs")).default);

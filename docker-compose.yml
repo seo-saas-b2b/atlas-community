@@ -1,0 +1,19 @@
+services:
+  atlas:
+    build: .
+    environment:
+      ATLAS_ORIGIN: "${ATLAS_ORIGIN:?Set ATLAS_ORIGIN to your public HTTPS origin}"
+    ports:
+      - "127.0.0.1:8787:8787"
+    volumes:
+      - atlas_data:/var/lib/atlas
+    restart: unless-stopped
+    stop_grace_period: 130s
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  atlas_data:

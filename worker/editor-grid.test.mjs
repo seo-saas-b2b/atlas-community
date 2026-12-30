@@ -38,6 +38,9 @@ function setup(t, markup = html, readonly = false, lang = "en") {
       },
     });
   w.HTMLElement.prototype.scrollIntoView = () => {};
+  // A synthetic MouseEvent has no OS pointer registered in jsdom.
+  w.HTMLElement.prototype.setPointerCapture = () => {};
+  w.HTMLElement.prototype.releasePointerCapture = () => {};
   w.Range.prototype.getBoundingClientRect = () => ({
     top: 200,
     left: 50,

@@ -556,7 +556,7 @@ assert.equal(
       failContext,
     )
   ).result.content[0].text,
-  "Erreur interne.",
+  "Internal error.",
 );
 console.log("Atlas typed fields, MCP and REST contracts passed");
 const locked = state.data.pages.find((p) => p.id === "db").db;
@@ -575,6 +575,12 @@ const active = await (
   await call("list_rows", { id: "db", compact: true })
 ).json();
 assert(!active.some((row) => row.id === "old"));
+for (const name of ["fetch", "get_page"]) {
+  assert.equal((await call(name, { id: "old" })).status, 404);
+  const result = await rpc("tools/call", { name, arguments: { id: "old" } });
+  assert.equal(result.result.isError, true);
+}
+assert.equal(locked.rows.at(-1).id, "old");
 assert.equal(
   (await getSchema()).rows,
   locked.rows.filter((row) => !row.deleted && !row.atlasArchived).length,

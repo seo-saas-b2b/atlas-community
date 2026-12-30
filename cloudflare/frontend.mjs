@@ -23,6 +23,7 @@ export function frontend() {
       "library.css",
       "readers.css",
       "teamspaces.css",
+      "import-wizard.css",
     ]),
     "/db.css": concatenate([
       "db.css",
@@ -93,6 +94,9 @@ export function frontend() {
       "window.activateAtlasWidgets = function () {",
       "clean.js",
       "row-content.js",
+      "notion-archive.js",
+      "import-coordinator.js",
+      "import-wizard.js",
       "editor.js",
       "picker.js",
       "record.js",

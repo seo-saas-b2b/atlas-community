@@ -1,0 +1,416 @@
+#atlas-import {
+  --iw-space: 24px;
+  width: min(568px, 96vw);
+  max-width: 100vw;
+  max-height: min(860px, 92dvh);
+  padding: 0;
+  overflow: hidden;
+  font-size: 14px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+#atlas-import[open] {
+  display: flex;
+  flex-direction: column;
+}
+#atlas-import .iw-bar,
+#atlas-import .iw-footer,
+#atlas-import .iw-copy,
+#atlas-import .iw-select,
+#atlas-import .iw-actions,
+#atlas-import .iw-state,
+#atlas-import .iw-check,
+#atlas-import .iw-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+#atlas-import .iw-bar {
+  padding: 10px var(--iw-space);
+  border-bottom: 1px solid var(--line);
+  font-weight: 600;
+  flex: none;
+}
+#atlas-import svg,
+#atlas-import input[type="checkbox"] {
+  flex: none;
+}
+#atlas-import .iw-bar > svg,
+#atlas-import .iw-step,
+#atlas-import .iw-method > svg:first-child {
+  color: var(--accent);
+}
+#atlas-import button {
+  min-height: 36px;
+  border-radius: 7px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 6px 12px;
+  font-weight: 550;
+  border: 1px solid var(--line);
+}
+#atlas-import button:enabled:hover,
+#atlas-import summary:hover,
+#atlas-import .iw-list .iw-check:hover {
+  background: var(--hover);
+}
+#atlas-import button:disabled {
+  opacity: 0.48;
+}
+#atlas-import button.iw-primary {
+  background: var(--accent);
+  border-color: transparent;
+  color: var(--bg);
+}
+#atlas-import button.iw-primary:enabled:hover {
+  background: color-mix(in srgb, var(--accent) 80%, var(--ink));
+}
+#atlas-import button.iw-plain,
+#atlas-import button.iw-danger,
+#atlas-import button.iw-more,
+#atlas-import .iw-bar button {
+  border-color: transparent;
+  color: var(--muted);
+}
+#atlas-import button.iw-danger,
+#atlas-import .iw-error {
+  color: var(--danger);
+}
+#atlas-import .iw-bar button {
+  padding: 7px;
+  margin-left: auto;
+  margin-right: -7px;
+}
+#atlas-import .iw-footer {
+  flex: none;
+  border-top: 1px solid var(--line);
+  padding: 12px var(--iw-space) max(12px, env(safe-area-inset-bottom));
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+#atlas-import .iw-footer:empty {
+  display: none;
+}
+#atlas-import .iw-footer button.iw-plain:not(:only-child) {
+  margin-right: auto;
+}
+#atlas-import .iw-body {
+  padding: 20px var(--iw-space) 24px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  min-height: 0;
+}
+#atlas-import h2 {
+  margin: 3px 0 7px;
+  font-size: 23px;
+  line-height: 1.25;
+  letter-spacing: -0.025em;
+  outline: none;
+}
+#atlas-import h3 {
+  margin: 18px 0 0;
+  font-size: 15px;
+}
+#atlas-import .iw-step {
+  font-size: 12px;
+  font-weight: 600;
+}
+#atlas-import p,
+#atlas-import small,
+#atlas-import .iw-path,
+#atlas-import .iw-list,
+#atlas-import .iw-select,
+#atlas-import .iw-message {
+  color: var(--muted);
+}
+#atlas-import p {
+  margin: 4px 0 12px;
+}
+#atlas-import p:last-child {
+  margin-bottom: 0;
+}
+#atlas-import strong,
+#atlas-import small {
+  display: block;
+}
+#atlas-import small {
+  font-weight: 400;
+  font-size: 13px;
+}
+#atlas-import p strong {
+  display: inline;
+}
+#atlas-import .iw-drop {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 4px;
+  border-radius: 12px;
+  border: 1px dashed color-mix(in srgb, var(--accent) 60%, transparent);
+  color: var(--accent);
+  background: var(--soft);
+  padding: 26px 12px;
+  margin-top: 18px;
+}
+#atlas-import .iw-folder {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 8px;
+  border-radius: 7px;
+  gap: 8px;
+  color: var(--accent);
+  font-weight: 550;
+  margin-top: 6px;
+}
+#atlas-import .iw-folder:hover {
+  background: var(--hover);
+}
+#atlas-import .iw-folder input,
+#atlas-import .iw-drop input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+#atlas-import .iw-drop strong {
+  font-size: 16px;
+  margin-top: 4px;
+}
+#atlas-import .iw-drop span {
+  font-size: 13px;
+  color: var(--ink);
+}
+#atlas-import .iw-folder:focus-within,
+#atlas-import .iw-drop:focus-within,
+#atlas-import .iw-drop:hover,
+#atlas-import .iw-over {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+#atlas-import .iw-help {
+  margin: 8px 0 14px;
+}
+#atlas-import summary {
+  cursor: pointer;
+  padding: 8px 6px;
+  border-radius: 6px;
+  font-weight: 550;
+}
+#atlas-import ol {
+  margin: 8px 0 12px;
+  padding-left: 22px;
+}
+#atlas-import li + li {
+  margin-top: 5px;
+}
+#atlas-import li strong {
+  display: inline;
+}
+#atlas-import button.iw-method {
+  width: 100%;
+  justify-content: flex-start;
+  text-align: left;
+  padding: 13px;
+  gap: 13px;
+  border-radius: 10px;
+}
+#atlas-import .iw-method span {
+  flex: 1;
+}
+#atlas-import .iw-field {
+  display: block;
+  margin: 15px 0 5px;
+  font-weight: 600;
+}
+#atlas-import .iw-body input:not([type="checkbox"], [type="file"]),
+#atlas-import textarea {
+  width: 100%;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--bg);
+  color: var(--ink);
+}
+#atlas-import textarea {
+  resize: vertical;
+  min-height: 72px;
+}
+#atlas-import .iw-select,
+#atlas-import .iw-actions,
+#atlas-import .iw-state {
+  margin-top: 9px;
+  flex-wrap: wrap;
+}
+#atlas-import .iw-select {
+  gap: 4px;
+  font-size: 13px;
+}
+#atlas-import .iw-select span {
+  margin-right: auto;
+}
+#atlas-import .iw-select button {
+  padding: 3px 6px;
+  color: var(--accent);
+}
+#atlas-import .iw-list {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  margin-top: 6px;
+  max-height: clamp(130px, 26dvh, 270px);
+  overflow-y: auto;
+  padding: 4px;
+}
+#atlas-import .iw-check {
+  cursor: pointer;
+  padding: 8px;
+  color: var(--ink);
+  border-radius: 6px;
+}
+#atlas-import .iw-check > input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+}
+#atlas-import .iw-body > .iw-check {
+  align-items: flex-start;
+  margin-top: 12px;
+}
+#atlas-import .iw-body > .iw-check input {
+  margin-top: 3px;
+}
+#atlas-import .iw-counts {
+  margin: 15px 0;
+  padding: 12px;
+  background: var(--surface);
+  border-radius: 9px;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 6px;
+}
+#atlas-import .iw-counts div {
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: center;
+}
+#atlas-import .iw-counts .iw-teams-metric {
+  grid-column: 1 / -1;
+  flex-direction: row;
+  justify-content: center;
+  padding-top: 5px;
+  margin-top: 5px;
+  gap: 10px;
+  border-top: 1px solid var(--line);
+}
+#atlas-import dt {
+  color: var(--muted);
+  font-size: 12px;
+}
+#atlas-import dd {
+  font-size: 18px;
+  font-weight: 600;
+  margin: 0;
+}
+#atlas-import .iw-row {
+  padding: 8px;
+  align-items: flex-start;
+}
+#atlas-import .iw-row strong {
+  color: var(--ink);
+  font-weight: 550;
+}
+#atlas-import .iw-row + .iw-row {
+  border-top: 1px solid var(--line);
+}
+#atlas-import .iw-badge {
+  font-size: 12px;
+  color: var(--accent);
+  background: var(--soft);
+  border-radius: 5px;
+  padding: 2px 6px;
+  text-transform: capitalize;
+  flex-shrink: 0;
+  max-width: 30%;
+}
+#atlas-import .iw-issues {
+  margin-top: 12px;
+}
+#atlas-import .iw-issues summary {
+  color: var(--h-orange);
+}
+#atlas-import .iw-message:not(:empty) {
+  padding: 9px var(--iw-space);
+  background: var(--surface);
+  max-height: 20dvh;
+  overflow: auto;
+  flex: none;
+}
+#atlas-import .iw-message.iw-error {
+  color: var(--danger);
+}
+#atlas-import progress {
+  display: block;
+  accent-color: var(--accent);
+  width: 100%;
+  margin: 20px 0 8px;
+}
+#atlas-import .iw-copy button {
+  flex: none;
+}
+#atlas-import .iw-state {
+  padding: 10px 12px;
+  border-radius: 8px;
+  color: var(--accent);
+  background: var(--soft);
+  margin-bottom: 12px;
+  justify-content: space-between;
+}
+#atlas-import .iw-actions {
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+  justify-content: flex-end;
+}
+#atlas-import .iw-actions:empty {
+  display: none;
+}
+@media (max-width: 560px) {
+  #atlas-import {
+    --iw-space: 16px;
+    max-height: 96dvh;
+  }
+  #atlas-import .iw-counts {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    row-gap: 12px;
+  }
+  #atlas-import button,
+  #atlas-import .iw-check,
+  #atlas-import summary {
+    min-height: 44px;
+  }
+  #atlas-import button {
+    padding: 6px 8px;
+  }
+  #atlas-import input,
+  #atlas-import textarea {
+    font-size: 16px;
+  }
+  #atlas-import .iw-footer {
+    gap: 4px;
+  }
+  #atlas-import .iw-copy {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+  #atlas-import .iw-copy input {
+    flex: 1 1 120px;
+  }
+}

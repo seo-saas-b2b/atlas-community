@@ -1,0 +1,26 @@
+# Allow only the application build inputs and the two server modules.
+**
+!package.json
+!package-lock.json
+!cloudflare/
+cloudflare/**
+!cloudflare/*.mjs
+!cloudflare/login.html
+!worker/
+worker/**
+!worker/*.mjs
+!worker/ui/
+worker/ui/**
+!worker/ui/*.html
+!worker/ui/*.js
+!worker/ui/*.css
+!scripts/
+scripts/**
+!scripts/serve.mjs
+!scripts/sqlite.mjs
+**/*.test.mjs
+**/.atlas
+**/.git
+**/.env*
+**/*.key
+**/*.sqlite*

@@ -4,9 +4,9 @@
 
 **Keep project notes, tasks and an AI agent’s source material in one workspace. Choose exactly which page or database the agent can read.**
 
-[Français](docs/fr.md) · [Cloudflare deployment](docs/deploy.md) · [Agent quickstart](docs/agents.md) · [Architecture](docs/architecture.md) · [Security](SECURITY.md)
+[Notion import](docs/notion.md) · [Install](#choose-an-installation) · [Releases](docs/releases.md) · [Agent quickstart](docs/agents.md) · [Architecture](docs/architecture.md) · [Security](SECURITY.md)
 
-**0.1.0 · MIT · Single owner · English, French and Spanish**
+**0.1.0 · MIT · Single owner · English by default**
 
 A client brief sits next to internal pricing. An assistant needs the brief to produce a summary. In Atlas, issue a seven-day read token for that one page, check the response and revoke it after delivery. A database token also includes its records. Other pages stay outside that token’s scope.
 
@@ -14,29 +14,65 @@ I built Atlas to use this workflow in agency work. This edition starts with a bl
 
 **Stefan Delaunay** · Creator of Atlas Community
 
-## Run locally
+## Choose an installation
 
-Install **Node.js 24 LTS** and npm. From the project root, run
+| I want to… | Path | Where my data lives |
+| --- | --- | --- |
+| Try Atlas on my computer | [Quick start](#quick-start) | Local SQLite file |
+| Run a private instance on Cloudflare | [Workers setup](docs/deploy.md) | One dedicated D1 database |
+| Deploy on Vercel | [Vercel setup](docs/vercel.md) | Remote Turso libSQL database |
+| Use my own server | [Node.js or Docker Compose](docs/self-host.md) | SQLite on a persistent volume |
+
+A single codebase serves each installation. Choose one path and keep its database and key together. No account with an AI provider is required. The Vercel path is experimental. Validate it with sample data first.
+
+## Quick start
+
+Download a tagged source archive, extract it and open its directory. Install **Node.js 24.15 or a newer 24.x** with npm. Then run
 
 ```sh
 npm ci
-npm run dev
+npm start
 ```
 
 1. Open [http://127.0.0.1:8787](http://127.0.0.1:8787). Use this exact address.
-2. On the first visit, choose `.atlas/local/activation.txt` in the setup form or paste its contents. Set a unique password of at least 12 characters. In a macOS file picker, press **Command + Shift + .** to show hidden files.
-3. On **Home**, start typing, create a database or connect an agent. The tips are separate from the page content.
+2. On the first visit, choose `.atlas/server/activation.txt` in the setup form or paste its contents. Set a unique password of at least 12 characters. In a macOS file picker, press **Command + Shift + .** to show hidden files.
+3. On **Home**, start typing, create a database, choose **Import from Notion** or connect an agent.
 
-Stop with Ctrl+C. Run `npm run dev` again to resume. The local Worker and database run in Miniflare. No Cloudflare account or AI key is required. Local data lives in `.atlas/local/`. Deleting it deletes the local installation. Never share your `.atlas` directory.
+Stop with Ctrl+C. Run `npm run serve` again to reopen the same installation. Back up `.atlas/server/` securely with the server stopped. Keep the entire `.atlas/` directory private. Developers can run `npm run dev` for a separate Cloudflare simulator using `.atlas/local/`. Stop one server before switching to the other.
 
-## Deploy your own instance
+## Try a migration without sharing real data
 
-Use a fresh Cloudflare Worker name and a dedicated empty D1 database. The [deployment guide](docs/deploy.md) covers setup, dry run, deployment, backup and recovery. The supplied path targets a `workers.dev` hostname. D1 stores documents and attachments. No R2 bucket is required.
+Run `npm run example` in another terminal. In Atlas, choose **Import from Notion**, select `.atlas/example.zip`, keep **Studio** selected, clear **Internal notes** and enable teamspaces. The preview should show four pages including a database, three records, one attachment and one teamspace. Start the import and open **Campaign brief** in the new workspace.
+
+For your own data, [follow the migration guide](docs/notion.md). Use a Markdown & CSV export for files or connect a trusted MCP client to Notion and Atlas. Both methods create a separate private workspace. Check the preview and verify the result before retiring your source.
+
+## Deploy on Cloudflare
+
+After `npm ci`, choose an unused Worker name and create an empty D1 database. Replace the sample names, subdomain and UUID in these commands.
+
+```sh
+npx wrangler login
+npx wrangler whoami
+npx wrangler d1 create my-atlas-data
+npm run configure -- --name my-atlas --database my-atlas-data --database-id YOUR_DATABASE_UUID --origin https://my-atlas.your-subdomain.workers.dev
+npm run plan
+```
+
+Check the target. Run `npm run deploy -- --confirm my-atlas` only when ready to publish to that Worker. Use `.atlas/production/activation.txt` at first login. The [deployment guide](docs/deploy.md) covers backups and upgrades. D1 stores documents and attachments. No R2 bucket is required.
+
+## Deploy on Vercel
+
+After `npm ci`, run `npm run vercel:prepare`. Create a separate Turso database and connect a Vercel project to **only** `.atlas/vercel-app`. Set the five [Production variables](docs/vercel.md), then run `vercel --cwd .atlas/vercel-app --prod`. Keep the sibling folder `.atlas/vercel-private` offline. This build uses Vercel Functions and persistent remote storage. It runs independently of Cloudflare.
+
+## Deploy with Docker Compose
+
+Set a dedicated HTTPS origin and run `ATLAS_ORIGIN=https://atlas.example.com docker compose up -d --build`. Configure a reverse proxy to local port 8787. Retrieve the one-time activation code from the private volume using the [self-hosting guide](docs/self-host.md). The same guide covers a plain Linux service.
 
 ## What you can do
 
 | Workflow | Included |
 | --- | --- |
+| Move from Notion | Local ZIP preview, private teamspaces, checkpoints, verification and an optional agent-assisted import |
 | Write a brief | Rich text, slash commands, nested checklists, columns, images, files, block copy and paste |
 | Track delivery | Tables, boards, lists, calendars, galleries, templates, formulas, grouping, CSV and bulk changes |
 | Find and recover work | Search, favorites, recent items, teamspace organization, page and record history |
@@ -60,8 +96,12 @@ This builds the Worker, tests the editor and API, starts a disposable D1 install
 - One owner per installation. Teamspaces organize content. Member invitations, public links and public sign-up are disabled.
 - A token for one page or database is read-only. Write access applies to an entire eligible workspace and requires an explicit choice.
 - This is an early self-hosted release. It has no password reset by email, live multiplayer editing, automatic Notion synchronization or built-in scheduled backup.
-- The deployment scripts support Cloudflare Workers and D1. A Docker or PostgreSQL distribution would require a separate adapter.
-- Start with non-sensitive data. Review [security and limitations](SECURITY.md) before introducing client work.
+- The Cloudflare and Node paths have local integration tests. Hosted Vercel and Turso, live Cloudflare deployment and a Docker image start still need operator validation.
+- Start with non-sensitive data. Read the [security review](docs/security-review.md) and [operating policy](SECURITY.md) before introducing client work.
+
+## Maintain one release line
+
+Contribute changes to `main`. Publish tagged releases through the [release workflow](docs/releases.md). A release packages source, a portable Worker and SHA-256 checksums. Existing installations update their code separately while keeping their own database and secrets. Never build a release from an installation directory.
 
 ## Contribute
 

@@ -185,6 +185,15 @@ function coverMarkup(page) {
   return window.AtlasDecoration.cover(page, ro);
 }
 function pageIcon(page) {
+  if (
+    page &&
+    !page.iconOverride &&
+    ["page", "table", "home"].includes(page.icon) &&
+    Object.hasOwn(w?.iconHints || {}, page.id)
+  ) {
+    const hint = w.iconHints[page.id];
+    if (typeof hint === "string" && hint) return hint;
+  }
   return page?.icon ?? "page";
 }
 function workspaceIcon(space) {
@@ -332,6 +341,13 @@ function iconMenu(workspace, anchor) {
       )
         return;
       target.icon = icon;
+      if (
+        !workspace &&
+        (target.source || Object.hasOwn(w.iconHints || {}, target.id))
+      ) {
+        target.iconOverride = true;
+        if (w.iconHints) delete w.iconHints[target.id];
+      }
       if (workspace) {
         const meta = me.workspaces.find((x) => x.id === space.id);
         if (meta) meta.icon = icon;
@@ -400,6 +416,7 @@ function agentSettings() {
   if (w.role !== "owner") return "";
   const build = "Atlas Community " + esc(communityVersion);
   return (
+    btn("notion-import", "li:upload", "Import from Notion", "", "nest") +
     btn("agents", "layers", tr("Agents et applications"), "", "nest") +
     '<p class="lang-note">' +
     build +
@@ -519,9 +536,15 @@ function themes() {
 function imported(x) {
   return Boolean(x?.source && !x.atlasBlocks);
 }
+// Presentation hints are scoped to a loaded page object. Merely viewing an
+// import never mutates its saved content or the change tracking baseline.
+const notionFormatting = new WeakMap();
 function rich(x) {
   if (x.sourceText != null && !x.atlasBlocks)
     return rowContentHTML({ ...x, notes: x.sourceText }, pages);
+  const hint = notionFormatting.get(x);
+  if (hint && !x.atlasBlocks && hint.original === x.html)
+    return cleanAtlasHTML(hint.styled, pages);
   const html = x.html || "";
   return imported(x) ? cleanAtlasHTML(html, pages) : html;
 }
@@ -559,6 +582,15 @@ async function api(a, data = {}) {
     x = await r.json();
   if (!r.ok)
     throw Object.assign(Error(i18n.error(x.error)), { status: r.status });
+  if (a === "load" && x.formatting) {
+    for (const page of x.data.pages) {
+      if (page.atlasBlocks || !Object.hasOwn(x.formatting, page.id)) continue;
+      const styled = x.formatting[page.id];
+      if (typeof styled === "string" && styled)
+        notionFormatting.set(page, { original: page.html, styled });
+    }
+    delete x.formatting;
+  }
   return x;
 }
 function save() {
@@ -1485,6 +1517,7 @@ function homeTips(page) {
     <div class="tips-actions">
       ${btn("meeting", "pen", tr("Compte rendu"), page.id)}
       ${btn("database", "table", tr("Créer une base de données"), page.id)}
+      ${btn("notion-import", "li:upload", "Import from Notion")}
       ${btn("agents", "bolt", tr("Connecter un agent"))}
     </div>
   </section>`;
@@ -1710,6 +1743,7 @@ function content() {
       upload: ro ? null : uploadFor(page),
       change: (h) => {
         if (!page.atlasBlocks) $(".home-tips")?.remove();
+        notionFormatting.delete(page);
         page.html = h;
         page.atlasBlocks = true;
         delete page.sourceText;
@@ -1860,7 +1894,7 @@ function taskCenter() {
         bases
           .filter(canChangeRecords)
           .map((x) =>
-            btn("quick-task", x.icon, x.title || tr("Sans titre"), x.id),
+            btn("quick-task", pageIcon(x), x.title || tr("Sans titre"), x.id),
           )
           .join("") ||
           btn("database", "board", tr("Créer une base de données")),
@@ -1921,6 +1955,21 @@ async function action(a, v, anchor = document.activeElement) {
       return;
     case "unsplash-settings":
       return photoSettings();
+    case "notion-import":
+      if (shared || w.role !== "owner" || !(await flush())) return;
+      if (modal.open) modal.close();
+      return window.AtlasImportWizard.open({
+        api,
+        onOpen: load,
+        onRefresh: () =>
+          api("me")
+            .then((next) => {
+              me.workspaces = next.workspaces;
+            })
+            .catch((e) => toast(e.message)),
+        icon: ico,
+        esc,
+      });
     case "agents":
       return integrations();
     case "key":
@@ -2468,7 +2517,8 @@ modal.addEventListener("keydown", (e) => {
   ].focus();
 });
 document.addEventListener("keydown", (e) => {
-  if (e.defaultPrevented || e.target.closest?.(".ah-dialog")) return;
+  if (e.defaultPrevented || e.target.closest?.(".ah-dialog, #atlas-import"))
+    return;
   if (
     e.key === "Escape" &&
     !modal.open &&

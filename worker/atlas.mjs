@@ -1,3 +1,5 @@
+import { addDisplayHints } from "./display-hints.mjs";
+import { migration } from "./migration.mjs";
 import { photos } from "./photos.mjs";
 import {
   capture,
@@ -24,6 +26,7 @@ import {
 import { discussion } from "./discussion.mjs";
 import { pageReaders } from "./readers.mjs";
 import { agents } from "./agents.mjs";
+import { boundedText } from "./request-body.mjs";
 const utf = new TextEncoder(),
   decode = (x) => new TextDecoder().decode(x);
 const bytes = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0)),
@@ -127,6 +130,19 @@ export async function atlas(req, env) {
     const signed = Boolean(uid && email);
     if (h.get("origin") && h.get("origin") !== u.origin && req.method !== "GET")
       error("Origine refusée", 403);
+    if (
+      path === "/v1/mcp" &&
+      /^Bearer amt_[a-f0-9-]{72}$/i.test(h.get("authorization") || "")
+    ) {
+      const secret = h.get("authorization").slice(7);
+      const auth = Array.from(
+        new Uint8Array(
+          await crypto.subtle.digest("SHA-256", utf.encode(secret)),
+        ),
+        (b) => b.toString(16).padStart(2, "0"),
+      ).join("");
+      return await migration({ req, db, bucket, valid, auth });
+    }
     const access = async (wid) =>
       signed &&
       (await one(
@@ -199,7 +215,7 @@ export async function atlas(req, env) {
       const updated = await run(
         "UPDATE spaces SET ref=?,version=version+1,name=?,icon=?,acl=coalesce(?,acl),accessVersion=accessVersion+? WHERE id=? AND version=? AND accessVersion=?" +
           (s.agentHash
-            ? " AND EXISTS(SELECT 1 FROM grants WHERE hash=? AND kind='agent' AND wid=? AND expires>?)"
+            ? " AND EXISTS(SELECT 1 FROM grants WHERE hash=? AND kind='agent' AND role='editor' AND pid IS NULL AND wid=? AND expires>?)"
             : ""),
         ref,
         String(title).slice(0, 150),
@@ -233,70 +249,48 @@ export async function atlas(req, env) {
       await bucket.delete(s.ref).catch(() => {});
       return version + 1;
     }
-    const grant = async (key, kind) =>
-      one(
-        "SELECT * FROM grants WHERE hash=? AND kind=? AND expires>?",
-        await digest(String(key)),
-        kind,
+    if (path === "/openapi.json") return agents(req, {});
+    if (path === "/mcp" || path.startsWith("/v1/")) {
+      // Both aliases and REST require an explicit credential. A browser
+      // session never supplies a fallback identity or team memberships.
+      const bearer = h.get("authorization");
+      if (!/^Bearer [^\s]{24,256}$/i.test(bearer || ""))
+        error("Jeton requis", 401);
+      const s = await one(
+        "SELECT s.*,g.role AS agentRole,g.hash AS agentHash,g.pid AS agentPage FROM grants g JOIN spaces s ON s.id=g.wid WHERE g.hash=? AND g.kind='agent' AND g.role IN ('editor','viewer') AND g.expires>?",
+        await digest(bearer.slice(7)),
         Date.now(),
       );
-    if (
-      path === "/mcp" ||
-      path === "/openapi.json" ||
-      path.startsWith("/v1/")
-    ) {
-      let s, source, scope;
-      if (h.has("authorization") && path !== "/openapi.json") {
-        if (!/^Bearer [^\s]{24,256}$/i.test(h.get("authorization")))
-          error("Jeton invalide", 401);
-        const g = await grant(
-          h.get("authorization").replace(/^Bearer /i, ""),
-          "agent",
-        );
-        if (!g) error("Jeton invalide", 401);
-        s = {
-          ...(await one("SELECT * FROM spaces WHERE id=?", g.wid)),
-          role: g.pid == null ? g.role : "viewer",
-          agentHash: g.hash,
-          agentPage: g.pid,
-        };
-      } else if (path === "/mcp" && signed) {
-        // Browser sessions default to the first workspace in the sidebar.
-        // External clients always select a workspace via their bearer token.
-        const k = await one(
-          "SELECT wid FROM members WHERE uid=? ORDER BY rowid LIMIT 1",
-          uid,
-        );
-        if (k) s = await access(k.wid);
-      } else if (path !== "/openapi.json") error("Jeton requis", 401);
+      if (!s) error("Jeton invalide", 401);
+      s.role =
+        s.agentPage == null && s.agentRole === "editor" ? "editor" : "viewer";
+      let source, scope;
       return agents(req, {
-        id: s?.id,
-        // A workspace guest may edit a single page. The per-page merge below
-        // authorises each write, even if initiated through the MCP server.
-        role: s?.agentHash && s.role === "viewer" ? "viewer" : "editor",
+        id: s.id,
+        role: s.role,
         load: async (writing = false) => {
-          if (!s) error("Accès requis", 401);
-          if (writing && s.agentPage != null) error("Accès refusé", 403);
+          if (writing && s.role !== "editor") error("Accès refusé", 403);
           source = await read(s);
+          // Recheck the grant and snapshot after the asynchronous read,
+          // including for workspace credentials (where pid IS NULL).
+          const active = await one(
+            "SELECT s.version,s.accessVersion FROM grants g JOIN spaces s ON s.id=g.wid WHERE g.hash=? AND g.kind='agent' AND g.wid=? AND g.pid IS ? AND g.role=? AND g.expires>?",
+            s.agentHash,
+            s.id,
+            s.agentPage,
+            s.agentRole,
+            Date.now(),
+          );
+          if (!active) error("Jeton invalide", 401);
+          if (
+            active.version !== s.version ||
+            active.accessVersion !== s.accessVersion
+          )
+            error("Conflit de versions", 409);
           if (s.agentPage != null) {
             const pid = s.agentPage;
             checkAgentPage(s, source, pid);
-            // Re-check the grant and snapshot after the asynchronous read.
-            // A revoked key cannot finish a read against an obsolete ACL.
-            const active = await one(
-              "SELECT 1 FROM grants g JOIN spaces s ON s.id=g.wid WHERE g.hash=? AND g.kind='agent' AND g.wid=? AND g.pid=? AND g.expires>? AND s.version=? AND s.accessVersion=?",
-              s.agentHash,
-              s.id,
-              pid,
-              Date.now(),
-              s.version,
-              s.accessVersion,
-            );
-            if (!active) error("Jeton invalide", 401);
             const projected = projectData(source, { [pid]: "viewer" });
-            // Omit deleted rows even from the mention resolver's index.
-            const db = projected.pages[0].db;
-            if (db) db.rows = db.rows.filter((row) => !row.deleted);
             return {
               name: s.name,
               version: s.version,
@@ -304,7 +298,7 @@ export async function atlas(req, env) {
             };
           }
           if (writing) before = capture(source);
-          scope = limitedData(s, s.agentHash ? null : uid, source);
+          scope = limitedData(s, null, source);
           return { name: s.name, version: s.version, data: scope.scoped };
         },
         save: (v, d) => save(s, v, mergeScoped(source, d, scope.roles, s.role)),
@@ -340,6 +334,18 @@ export async function atlas(req, env) {
       });
     }
     if (req.method !== "POST") error("POST requis", 405);
+    if (a === "importFile" && signed)
+      return json(
+        await migration({
+          req,
+          db,
+          bucket,
+          valid,
+          uid,
+          b: Object.fromEntries(u.searchParams),
+          action: a,
+        }),
+      );
     if (a === "upload") {
       const wid = u.searchParams.get("id"),
         pid = u.searchParams.get("pid"),
@@ -377,9 +383,15 @@ export async function atlas(req, env) {
     }
     if (!h.get("content-type")?.startsWith("application/json"))
       error("JSON requis", 415);
-    if (Number(h.get("content-length")) > 13000000)
-      error("Taille dépassée", 413);
-    const b = await req.json();
+    const raw = await boundedText(req, 13000000);
+    let b;
+    try {
+      b = JSON.parse(raw);
+    } catch {
+      error("JSON invalide");
+    }
+    if (!b || typeof b !== "object" || Array.isArray(b))
+      error("Objet JSON requis");
     // A single-owner installation has no external identity provider.
     if (
       [
@@ -431,6 +443,10 @@ export async function atlas(req, env) {
       );
       return json({ language: b.language });
     }
+    if (a.startsWith("import"))
+      return json(
+        await migration({ req, db, bucket, valid, uid, b, action: a }),
+      );
     if (a === "create") return json({ id: await create(b) });
     const common = {
       a,
@@ -483,7 +499,12 @@ export async function atlas(req, env) {
         version: s.version,
         accessVersion: s.accessVersion,
       });
-    if (a === "load") return json(await grantsView(ctx, await read(s)));
+    if (a === "load") {
+      const result = await grantsView(ctx, await read(s));
+      if (env.presentation && s.id === env.presentation.workspaceId)
+        await addDisplayHints(result, env.presentation.bundle);
+      return json(result);
+    }
     if (a === "history" || a === "historyRestore") {
       if (!isAdmin(s.role)) error("Accès refusé", 403);
       const restoring = a === "historyRestore";
@@ -750,7 +771,7 @@ export async function atlas(req, env) {
       return json({ ok: true });
     }
     if (a === "agent") {
-      const { days = 90, pageId: pid = null } = b;
+      const { days = 7, pageId: pid = null } = b;
       if (![1, 7, 30, 90].includes(days)) error("Durée invalide");
       if (pid != null) {
         if (typeof pid !== "string" || !pid || pid.length >= 280)

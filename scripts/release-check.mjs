@@ -15,11 +15,11 @@ const ignored = new Set([
 const forbidden =
   /(?:^|\/)(?:\.env(?:\..*)?|\.dev\.vars.*|(?:activation|secrets?|seed|records|patch|layout-assets|record-assets)\.(?:json|txt)|wrangler\.(?:toml|jsonc?)|.*\.(?:sqlite3?|db|bak|pem|key|log|zip|tgz))$/i;
 const unsafe =
-  /(?:-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----|github_pat_[A-Za-z0-9_]{40,}|gh[pousr]_[a-zA-Z0-9]{30,}|AIza[A-Za-z0-9_-]{35}|sk-[A-Za-z0-9_-]{35,}|(?:ATLAS_KEY|ATLAS_ACTIVATION_CODE)["']?\s*[:=]\s*["']?[A-Za-z0-9/+=]{42,}|Bearer [a-zA-Z0-9_-]{40,})/;
+  /(?:-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----|github_pat_[A-Za-z0-9_]{40,}|gh[pousr]_[a-zA-Z0-9]{30,}|AIza[A-Za-z0-9_-]{35}|sk-[A-Za-z0-9_-]{35,}|(?:ATLAS_KEY|ATLAS_ACTIVATION_CODE)["']?\s*[:=]\s*["']?[A-Za-z0-9/+=]{42,}|amt_[a-f0-9-]{72}|Bearer [a-zA-Z0-9_-]{40,})/;
 const files = [];
 function collect(dir = "") {
   for (const name of readdirSync(dir || ".")) {
-    if (!dir && ignored.has(name)) continue;
+    if (name === ".DS_Store" || (!dir && ignored.has(name))) continue;
     const file = dir ? dir + "/" + name : name;
     const st = lstatSync(file);
     assert.ok(!st.isSymbolicLink(), "Symlink: " + file);
@@ -39,7 +39,7 @@ for (const file of files) {
   assert.ok(!forbidden.test(file), "Private or generated path: " + file);
   assert.match(
     file,
-    /^(?:\.github\/.*(?:md|yml)|\.gitignore|\.nvmrc|LICENSE|[A-Z_]+\.md|package(?:-lock)?\.json|(?:cloudflare|scripts|worker)\/[a-z0-9_./-]+\.(?:js|mjs|css|html)|scripts\/fixtures\/\d{4}\.sql|docs\/[a-z0-9_-]+\.(?:svg|md))$/,
+    /^(?:Dockerfile|\.dockerignore|docker-compose\.yml|\.github\/.*(?:md|yml)|\.gitignore|\.nvmrc|LICENSE|[A-Z_]+\.md|package(?:-lock)?\.json|(?:cloudflare|scripts|worker)\/[a-z0-9_./-]+\.(?:js|mjs|css|html)|scripts\/fixtures\/\d{4}\.sql|docs\/[a-z0-9_-]+\.(?:svg|md))$/,
   );
   const value = readFileSync(file, "utf8");
   assert.ok(

@@ -1,3 +1,4 @@
+import { legacyProfile, legacyMedia } from "./legacy.mjs";
 import { decodeBase64 } from "../worker/base64.mjs";
 import { brandAsset } from "./brand-assets.mjs";
 import { atlas } from "../worker/atlas.mjs";
@@ -27,8 +28,13 @@ const denyActions = new Set([
   "requestAccess",
   "reviewRequest",
 ]);
-function secure(res) {
+function secure(res, https) {
   const h = new Headers(res.headers);
+  if (https) h.set("Strict-Transport-Security", "max-age=31536000");
+  h.set(
+    "Permissions-Policy",
+    "camera=(), microphone=(), geolocation=(), payment=()",
+  );
   h.set("X-Content-Type-Options", "nosniff");
   if (!h.get("Cache-Control")?.startsWith("public,max-age=3600"))
     h.set("Cache-Control", "private, no-store");
@@ -43,13 +49,14 @@ function secure(res) {
     );
   return new Response(res.body, { status: res.status, headers: h });
 }
-const signIn = ({ public_salt, activating }) => {
+const signIn = ({ public_salt, activating }, origin) => {
   if (!/^[A-Za-z0-9_+/=-]{16,128}$/.test(public_salt)) return deny(503);
   const nonce = btoa(
     String.fromCharCode(...crypto.getRandomValues(new Uint8Array(20))),
   );
   return new Response(
     login
+      .replaceAll("https://atlas-origin.invalid", origin)
       .replace("%%SALT%%", public_salt)
       .replace("%%ACTIVATING%%", activating ? "yes" : "no")
       .replace("<script>", '<script nonce="' + nonce + '">'),
@@ -65,7 +72,7 @@ const signIn = ({ public_salt, activating }) => {
   );
 };
 const cache = new Map();
-async function asset(path) {
+async function asset(path, origin = "") {
   if (!cache.has(path)) {
     const compressed = decodeBase64(assets[path]);
     const text = await new Response(
@@ -75,7 +82,11 @@ async function asset(path) {
     ).text();
     cache.set(path, text);
   }
-  return new Response(cache.get(path), {
+  const value =
+    path === "/index.html"
+      ? cache.get(path).replaceAll("https://atlas-origin.invalid", origin)
+      : cache.get(path);
+  return new Response(value, {
     headers: { "Content-Type": type(path) + "; charset=utf-8" },
   });
 }
@@ -95,7 +106,7 @@ async function dispatch(request, env) {
     return Response.json({
       name: "Atlas Community",
       version: release,
-      runtime: "Cloudflare Workers",
+      runtime: env.ATLAS_RUNTIME ?? "Cloudflare Workers",
     });
   if (!db) return deny(503);
   const post = request.method === "POST",
@@ -104,17 +115,21 @@ async function dispatch(request, env) {
   if (!get && !post) return deny(405);
   if (post && origin && origin !== u.origin) return deny(403);
   if (path === "/openapi.json" && get) return Response.json(openAPI(u.origin));
-  await bootstrap(db, env);
+  if (env.ATLAS_PROFILE && env.ATLAS_PROFILE !== "legacy-v18") return deny(503);
+  const legacy =
+    env.ATLAS_PROFILE === "legacy-v18" ? await legacyProfile(db, env) : null;
+  if (!legacy) await bootstrap(db, env);
   const bucket = d1Bucket(db);
   const agent = path.startsWith("/v1/") || path === "/mcp";
   const apiKey = request.headers.get("Authorization");
+  if (agent && !apiKey) return deny();
   const isAgent = agent && !!apiKey;
   if (path.startsWith("/_atlas/")) return auth(request, db);
   const signed = !isAgent && (await signedIn(request, db));
   if (!signed && !isAgent) {
     if (get && (path === "/" || path === "/index.html")) {
       const state = await loginState(db);
-      return state ? signIn(state) : deny(503);
+      return state ? signIn(state, u.origin) : deny(503);
     }
     return deny();
   }
@@ -122,8 +137,10 @@ async function dispatch(request, env) {
     return deny();
   if (!isAgent && post && origin !== u.origin) return deny(403);
   if (signed && get) {
-    if (path === "/") return asset("/index.html");
-    if (Object.hasOwn(assets, path)) return asset(path);
+    if (path === "/") return asset("/index.html", u.origin);
+    if (legacy && path.startsWith("/media/atlas-src"))
+      return (await legacyMedia(db, bucket, path)) || deny(404);
+    if (Object.hasOwn(assets, path)) return asset(path, u.origin);
   }
   if (
     !agent &&
@@ -138,15 +155,24 @@ async function dispatch(request, env) {
   // Never infer identity from user-supplied headers. Pass only the headers
   // used by the API, plus an authenticated principal separate from the body.
   const h = new Headers();
-  for (const name of ["content-type", "content-length", "origin", "x-atlas-upload"]) {
+  for (const name of [
+    "content-type",
+    "content-length",
+    "origin",
+    "x-atlas-upload",
+  ]) {
     if (request.headers.has(name)) h.set(name, request.headers.get(name));
   }
   if (isAgent) h.set("Authorization", apiKey);
   const bindings = {
     DB: db,
     BUCKET: bucket,
-    principal: signed ? ownerProfile(env) : undefined,
-    ATLAS_KEY: env.ATLAS_KEY,
+    principal: signed ? (legacy?.principal ?? ownerProfile(env)) : undefined,
+    presentation:
+      signed && legacy && env.ATLAS_PRESENTATION
+        ? { workspaceId: legacy.workspaceId, bundle: env.ATLAS_PRESENTATION }
+        : null,
+    ATLAS_KEY: legacy?.key ?? env.ATLAS_KEY,
     UNSPLASH_ACCESS_KEY: env.UNSPLASH_ACCESS_KEY,
   };
   return atlas(new Request(request, { headers: h }), bindings);
@@ -154,10 +180,13 @@ async function dispatch(request, env) {
 export default {
   async fetch(request, env) {
     try {
-      return secure(await dispatch(request, env));
+      return secure(
+        await dispatch(request, env),
+        request.url.startsWith("https://"),
+      );
     } catch (error) {
       console.error("Atlas runtime issue", error.name);
-      return secure(deny(503));
+      return secure(deny(503), request.url.startsWith("https://"));
     }
   },
 };

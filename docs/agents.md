@@ -31,6 +31,8 @@ node scripts/read-pages.mjs
 
 The script checks tool discovery and lists up to ten visible pages through MCP. With the database token above, you should see just that database. Titles may be confidential. Do not copy output into public issues.
 
+For a migration, use the [dedicated import connection](notion.md). Its four tools have a separate credential and cannot be called using an ordinary workspace grant.
+
 ## REST
 
 Read the same projection using the same token. Keep the token out of command history. The example sends the authorization header through standard input to curl.

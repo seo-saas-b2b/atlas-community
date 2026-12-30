@@ -16,7 +16,9 @@ export async function compile(
   const url = new URL(origin);
   if (url.origin !== origin || !["http:", "https:"].includes(url.protocol))
     throw new Error("Expected an origin without a path");
-  const brand = await makeBrand(origin);
+  // The release is portable. Resolve the canonical origin only after the
+  // request origin matches the deployment binding.
+  const brand = await makeBrand("https://atlas-origin.invalid");
   const assets = {};
   for (const [name, raw] of Object.entries(frontend())) {
     const text =
