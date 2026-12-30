@@ -126,12 +126,16 @@ Forwarded client IP headers are ignored. Users behind the same proxy share a log
 
 ## Back up, upgrade and restore
 
+For a standard Node installation, use the [verified backup and restore commands](backup.md). The backup excludes browser sessions, recovery codes and agent credentials. Keep a protected copy of the corresponding `atlas.key` in a separate location. After restoring, sign in with the password in use at backup time and [set up recovery again](account.md).
+
+### Full volume copy for Compose or a manual rollback
+
 Keep the entire data directory, including `atlas.sqlite`, any SQLite sidecar files and `atlas.key`. Protect the directory and backups as sensitive data. The installation key does not encrypt the entire SQLite database. Use encrypted storage and keep backups outside the checkout. Backups can contain active sessions and agent grants.
 
 1. Stop the service and confirm that it has exited. Use `sudo systemctl stop atlas` for the unit above or `docker compose stop atlas` for Compose.
 2. Copy the full directory into a fresh private backup destination. Preserve ownership and permissions. On Unix, Atlas expects a directory readable only by the service account with mode `0700`, and files with mode `0600`.
 3. Build the new release, run `npm run check` in the source checkout and install the matching three files together. For Compose, run `docker compose up --build --detach`. Keep the previous release until you verify sign-in, a page, a representative attachment and agent access.
-4. For recovery, stop Atlas and restore the complete backup into a **new empty directory**. Point the original release at that directory. Verify it privately before routing users to it. Revoke obsolete agent grants. An activated backup expects its existing password.
+4. For recovery, stop Atlas and restore the complete backup into a **new empty directory**. Point the original release at that directory. Verify it privately before routing users to it. Sign out other sessions, replace the recovery code and revoke obsolete agent grants. An activated backup expects its existing password.
 
 For example, with the Compose service stopped, use the following command on a POSIX host. Choose an encrypted backup location with enough free space. The helper container reads the existing volume and writes the archive to the host through standard output.
 

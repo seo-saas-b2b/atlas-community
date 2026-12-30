@@ -17,3 +17,6 @@ coverage/
 *.zip
 wrangler.json*
 wrangler.toml
+atlas.snapshot
+atlas-recovery*.txt
+activation.txt
