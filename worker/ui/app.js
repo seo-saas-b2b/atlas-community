@@ -18,7 +18,7 @@ const $ = (s) => document.querySelector(s),
     ),
   id = () => crypto.randomUUID();
 const params = new URLSearchParams(location.hash.slice(1));
-const communityVersion = document.documentElement.dataset.version || "0.3.0";
+const communityVersion = document.documentElement.dataset.version || "0.3.1";
 const shared = false; // Public views are disabled on private installations.
 let me,
   w,
@@ -468,11 +468,81 @@ function settings(from = "") {
                   "nest",
                 )
               : "") +
+          imagePrivacyEntry() +
           btn("members", "team", tr("Membres"), "", "nest") +
           btn("team-hub", "layers", tr("Espaces d’équipe"), "", "nest") +
           btn("prefs", "bolt", tr("Réglages de Calm"), "", "nest") +
           agentSettings()),
   );
+}
+// The server sends the same choice in the document policy and this flag.
+// Keep it out of workspace snapshots, saved page markup and localStorage.
+const imagePolicy = document.head.querySelector(
+  'meta[name="atlas-remote-images"]',
+);
+const imagesEnabled = () => imagePolicy?.content === "on";
+let privacyChannel;
+function restrictImages() {
+  if (!imagesEnabled()) return;
+  imagePolicy.content = "off";
+  const rule = document.createElement("meta");
+  rule.httpEquiv = "Content-Security-Policy";
+  rule.content = "img-src 'self' blob: data:";
+  document.head.append(rule);
+  window.AtlasDecoration?.close?.();
+  for (const state of modal.querySelectorAll("[data-image-state]"))
+    state.textContent = tr("Bloquées");
+  if (modal.querySelector("[data-change-images]")) imagePrivacySettings();
+}
+try {
+  privacyChannel = new BroadcastChannel("atlas-image-privacy");
+  privacyChannel.onmessage = (e) => {
+    if (e.data === "block") restrictImages();
+  };
+} catch {}
+function imagePrivacyEntry() {
+  return `<button type="button" class="act settings-entry" data-a="image-privacy">${ico("li:image")}<span>${tr("Images externes")}</span><small data-image-state>${imagesEnabled() ? tr("Autorisées") : tr("Bloquées")}</small>${ico("right", 14)}</button>`;
+}
+function imagePrivacySettings() {
+  if (!imagePolicy || imagePolicy.content === "locked")
+    return box(
+      tr("Images externes"),
+      `<p>${tr("L’administrateur a désactivé les images externes. Vous pouvez importer un fichier.")}</p>`,
+    );
+  const allowed = imagesEnabled();
+  box(
+    tr("Images externes"),
+    `<p>${tr("Les sites qui hébergent ces images peuvent voir votre adresse IP et l’heure de consultation. Les recherches Unsplash transmettent les termes saisis.")}</p>
+    <p class="lang-note">${tr("Ce choix vaut pour cette session dans ce navigateur. Les fichiers importés restent disponibles. La page se rechargera.")}</p>
+    <button class="act blue" data-change-images type="button">${ico(allowed ? "lock" : "li:image")}${allowed ? tr("Bloquer les images externes") : tr("Autoriser pour cette session")}</button>`,
+  );
+  const button = modal.querySelector("[data-change-images]");
+  button.onclick = async () => {
+    button.disabled = true;
+    try {
+      if (!(await flush()) || !button.isConnected || !modal.open) return;
+      const response = await fetch("/api/imagePrivacy", {
+        method: "POST",
+        headers: { "X-Atlas-Remote-Images": allowed ? "block" : "allow" },
+        credentials: "same-origin",
+        mode: "same-origin",
+        cache: "no-store",
+        redirect: "error",
+        referrerPolicy: "origin",
+      });
+      if (response.status === 401) return exitWorkspace();
+      if (response.status !== 204) throw Error();
+      if (allowed) {
+        privacyChannel?.postMessage("block");
+        restrictImages();
+      }
+      if (await flush()) location.reload();
+    } catch {
+      toast(tr("Impossible de modifier l’autorisation. Réessayez."));
+    } finally {
+      button.disabled = false;
+    }
+  };
 }
 function setupLanguage(code) {
   i18n.use(code);
@@ -595,7 +665,16 @@ function adoptData() {
   baselineMeta = { name: w.name, icon: w.icon };
   awaitingMergedView = false;
 }
-let sessionEnded = false;
+let sessionEnded = false,
+  lastInput = -Infinity;
+for (const event of ["pointerdown", "keydown", "wheel", "touchmove"])
+  document.addEventListener(
+    event,
+    (e) => {
+      if (e.isTrusted && !document.hidden) lastInput = performance.now();
+    },
+    { capture: true, passive: true },
+  );
 function exitWorkspace() {
   if (sessionEnded) return;
   sessionEnded = true;
@@ -608,8 +687,15 @@ function exitWorkspace() {
 async function api(a, data = {}) {
   let r = await fetch("/api/" + a, {
       method: "POST",
+      mode: "same-origin",
+      redirect: "error",
       headers: {
         "Content-Type": "application/json",
+        ...(a === "version" &&
+        !document.hidden &&
+        performance.now() - lastInput < 12000
+          ? { "X-Atlas-Activity": "1" }
+          : {}),
       },
       body: JSON.stringify(data),
     }),
@@ -806,6 +892,11 @@ async function start() {
   me = await api("me");
   setupLanguage(me.user ? me.language : i18n.lang);
   if (!me.user) return location.replace("/");
+  window.AtlasScreenPrivacy({
+    identity: me.user.id,
+    validate: async () => (await api("session")).userId,
+    exit: exitWorkspace,
+  });
   if (me.user.isMember && !me.workspaces.length) {
     history.replaceState(null, "", location.pathname);
     document.title = window.AtlasMembers.t("noAccess") + " · Atlas";
@@ -1715,6 +1806,7 @@ function content() {
                     id: w.id,
                     text,
                     prompt,
+                    reviewed: true,
                     language: i18n.lang,
                   })
                 ).text
@@ -2000,6 +2092,9 @@ async function action(a, v, anchor = document.activeElement) {
       return;
     case "unsplash-settings":
       return photoSettings();
+    case "image-privacy":
+      if (!shared) imagePrivacySettings();
+      return;
     case "invite-member":
     case "member-mfa":
     case "member-password": {
@@ -2643,13 +2738,14 @@ function uploadFor(page) {
       throw Error(tr("Choisissez un fichier de 1 octet à 25 Mo."));
     if (!baseline.has(page.id) && !(await flush()))
       throw Error(tr("Non enregistré"));
-    const url =
-      "/api/upload?" +
-      new URLSearchParams({ id: wid, pid: page.id, name: file.name });
+    const url = "/api/upload?" + new URLSearchParams({ id: wid, pid: page.id });
     const r = await fetch(url, {
       method: "POST",
       headers: {
         "X-Atlas-Upload": "1",
+        "X-Atlas-File-Name": encodeURIComponent(
+          file.name.slice(0, 240).toWellFormed(),
+        ),
         "Content-Type": file.type || "application/octet-stream",
       },
       body: file,
@@ -2661,6 +2757,27 @@ function uploadFor(page) {
 }
 function preferences() {
   const account = tr("Compte Atlas");
+  if (me.localOnly) {
+    box(
+      tr("Réglages de Calm"),
+      "<p>" +
+        esc(window.AtlasSendReview.message("locked")) +
+        "</p>" +
+        (me.storedGemini
+          ? '<button class="act" id="forget">' +
+            tr("Supprimer ma clé") +
+            "</button>"
+          : "") +
+        btn("calm", "bolt", tr("Ouvrir Calm")),
+    );
+    if ($("#forget"))
+      $("#forget").onclick = async () => {
+        await api("settings", { key: "" });
+        me.storedGemini = false;
+        preferences();
+      };
+    return;
+  }
   box(
     tr("Réglages de Calm"),
     `<p>${account}<br><b>${esc(me.user.email || me.user.name)}</b></p><p>Gemini · ${me.gemini ? tr("Clé enregistrée") : tr("À configurer")}</p><form id="keys"><input type="password" autocomplete="off" placeholder="${tr("Clé API Gemini")}" required minlength="20"><button class="act blue">${tr("Enregistrer la clé")}</button></form>${me.gemini ? `<button class="act" id="forget">${tr("Supprimer ma clé")}</button>` : ""}<p>${tr("Clé personnelle chiffrée côté serveur. Les demandes à Gemini envoient le texte de la page active à Google et peuvent consommer votre quota.")}</p>${btn("calm", "bolt", tr("Ouvrir Calm"))}`,
@@ -2684,7 +2801,7 @@ function calm(record = null) {
  <div class="line">${btn("ai", "chat", tr("Demander"), "ask", "blue")}${btn("ai", "page", tr("Résumer"), "summary")}</div>
  <div class="line"><select id="lang"><option value="en">${tr("Anglais")}</option><option value="fr">${tr("Français")}</option><option value="es">${tr("Espagnol")}</option><option value="de">${tr("Allemand")}</option><option value="it">${tr("Italien")}</option><option value="pt">${tr("Portugais")}</option></select>${btn("ai", "book", tr("Traduire"), "translate")}</div>
  <div id="answer" role="status"></div>
- ${btn("prefs", "bolt", tr("Réglages de Calm"))}<small>${me.gemini ? tr("Le contenu de la page sera envoyé à Gemini.") : tr("Recherche et extraits locaux. Pour traduire, utilisez Gemini ou un navigateur avec traduction intégrée compatible.")}</small>`,
+ ${btn("prefs", "bolt", tr("Réglages de Calm"))}<small>${me.gemini ? window.AtlasSendReview.message("reminder") : tr("Recherche et extraits locaux. Pour traduire, utilisez Gemini ou un navigateur avec traduction intégrée compatible.")}</small>`,
   );
 }
 async function askCalm(mode) {
@@ -2742,11 +2859,16 @@ async function askCalm(mode) {
                 "Résume cette page en français. Liste les actions à mener si elles sont explicites.",
               )
             : tr("Traduis tout le document en ") + lang + tr(" sans ajout.");
+      const current = w.id;
+      const reviewed = await window.AtlasSendReview.review(prompt, plain);
+      if (!reviewed || !out.isConnected || current !== w.id || sessionEnded) {
+        out.textContent = "";
+        return;
+      }
       value = (
         await api("calm", {
-          id: w.id,
-          text: plain,
-          prompt,
+          id: current,
+          ...reviewed,
           language: i18n.lang,
         })
       ).text;
@@ -2928,29 +3050,35 @@ async function photoSettings() {
   if (shared || w.role !== "owner") return;
   const status = await api("photos", { id: w.id, status: true });
   if (w !== target) return;
+  const locked = imagePolicy?.content === "locked";
   box(
     "Unsplash",
-    `<div class="connection">
+    `<div class="connection" id="photo-settings">
   <p>${status.configured ? tr("Clé enregistrée") : tr("À configurer")}</p>
-  <p>${tr("La recherche en ligne utilise votre clé Unsplash. Seuls les termes saisis sont envoyés pour la recherche. Les photos choisies sont chargées depuis Unsplash.")}</p>
+  ${
+    locked
+      ? `<p>${tr("L’administrateur a désactivé les images externes. Vous pouvez importer un fichier.")}</p>`
+      : `<p>${tr("La recherche en ligne utilise votre clé Unsplash. Seuls les termes saisis sont envoyés pour la recherche. Les photos choisies sont chargées depuis Unsplash.")}</p>
   <a class="act" href="https://unsplash.com/developers" rel="noopener noreferrer" target="_blank">${ico("globe")}Unsplash Developers</a>
   <form id="photo-key"><label>Unsplash Access Key<input type="password" minlength="20" maxlength="128" required pattern="[a-zA-Z0-9_\\-]{20,128}" autocomplete="off"></label>
-  <button class="act blue">${tr("Enregistrer la clé")}</button></form>
+  <button class="act blue">${tr("Enregistrer la clé")}</button></form>`
+  }
   ${status.personal ? `<button type="button" class="act" id="remove-key">${ico("trash")}${tr("Supprimer ma clé")}</button>` : ""}</div>`,
   );
   const saveKey = async (key) => {
     if (w !== target) return;
     try {
       await api("photos", { id: target.id, key });
-      if (w === target && $("#photo-key")) await photoSettings();
+      if (w === target && $("#photo-settings")) await photoSettings();
     } catch (err) {
       toast(err.message);
     }
   };
-  $("#photo-key").onsubmit = (e) => {
-    e.preventDefault();
-    saveKey(e.target.querySelector("input").value.trim());
-  };
+  if (!locked)
+    $("#photo-key").onsubmit = (e) => {
+      e.preventDefault();
+      saveKey(e.target.querySelector("input").value.trim());
+    };
   if ($("#remove-key")) $("#remove-key").onclick = () => saveKey("");
 }
 async function integrations() {

@@ -1,4 +1,10 @@
 // Installation-owner sessions stay separate from collaborator identities.
+import {
+  idleMilliseconds,
+  prepareSessions,
+  sessionSeconds as lifetime,
+  validateSession,
+} from "./session.mjs";
 import { provisionTotp, verifyTotp } from "./totp.mjs";
 
 const totpSchema =
@@ -9,12 +15,11 @@ export const authSchema = [
   recoverySchema,
   totpSchema,
   "CREATE TABLE IF NOT EXISTS atlas_owner (id INTEGER PRIMARY KEY CHECK(id=1), activation TEXT, public_salt TEXT NOT NULL, server_salt TEXT NOT NULL, verifier TEXT, CHECK((activation IS NULL) <> (verifier IS NULL)))",
-  "CREATE TABLE IF NOT EXISTS atlas_sessions (hash TEXT PRIMARY KEY NOT NULL, expires INTEGER NOT NULL)",
+  "CREATE TABLE IF NOT EXISTS atlas_sessions (hash TEXT PRIMARY KEY NOT NULL, expires INTEGER NOT NULL, created INTEGER, touched INTEGER)",
   "CREATE TABLE IF NOT EXISTS atlas_attempts (id TEXT PRIMARY KEY NOT NULL, attempts INTEGER NOT NULL, expires INTEGER NOT NULL)",
 ];
 const ready = new WeakSet();
 const factorReady = new WeakSet();
-const lifetime = 14 * 86400;
 // Limit the insecure HTTP cookie variant to explicit loopback development.
 const cookieName = (url) =>
   url.protocol === "https:"
@@ -116,16 +121,15 @@ export async function cookieHash(request) {
   return digestFormat.test(token) ? digest(token) : null;
 }
 
-export async function signedIn(request, db) {
+export async function signedIn(request, db, idleMinutes) {
   if (!secureOrigin(new URL(request.url))) return false;
   const hash = await cookieHash(request);
-  return !!(
-    hash &&
-    (await db
-      .prepare("SELECT 1 FROM atlas_sessions WHERE hash=? AND expires>?")
-      .bind(hash, Date.now())
-      .first())
-  );
+  if (!hash) return false;
+  const row = await db
+    .prepare("SELECT * FROM atlas_sessions WHERE hash=? AND expires>?")
+    .bind(hash, Date.now())
+    .first();
+  return validateSession(db, "atlas_sessions", row, request, idleMinutes);
 }
 
 // Fixed windows, enforced atomically in D1 across Worker isolates.
@@ -182,7 +186,7 @@ export async function parseBody(request) {
   }
 }
 
-export async function auth(request, db, installationKey) {
+export async function auth(request, db, installationKey, idleMinutes) {
   const url = new URL(request.url);
   const path = url.pathname;
   if (
@@ -215,7 +219,7 @@ export async function auth(request, db, installationKey) {
     return response(415);
   const data = await parseBody(request);
   if (securityRoutes.has(path))
-    return securityAction(request, db, url, data, installationKey);
+    return securityAction(request, db, url, data, installationKey, idleMinutes);
   if (typeof data?.password !== "string" || !digestFormat.test(data.password))
     return response(400);
   const activating = path === "/_atlas/activate";
@@ -267,6 +271,7 @@ export async function auth(request, db, installationKey) {
     null,
   );
   if (factor instanceof Response) return factor;
+  await prepareSessions(db, "atlas_sessions", idleMinutes);
   const token = random();
   const prior = await cookieHash(request);
   // A concurrent password rotation or MFA enrollment may have invalidated
@@ -282,13 +287,15 @@ export async function auth(request, db, installationKey) {
       .bind(now, prior, ...factor.args),
     db
       .prepare(
-        "INSERT INTO atlas_sessions(hash,expires) SELECT ?,? FROM atlas_owner WHERE id=1 AND activation IS NULL AND verifier=? AND server_salt=? AND " +
+        "INSERT INTO atlas_sessions(hash,expires,created,touched) SELECT ?,?,?,? FROM atlas_owner WHERE id=1 AND activation IS NULL AND verifier=? AND server_salt=? AND " +
           factor.guard +
           " RETURNING expires",
       )
       .bind(
         await digest(token),
-        now + 1000 * lifetime,
+        now + idleMilliseconds(idleMinutes),
+        now,
+        now,
         verifier,
         owner.server_salt,
         ...factor.args,
@@ -316,9 +323,8 @@ const liveSession =
   "EXISTS (SELECT 1 FROM atlas_sessions WHERE hash=? AND expires>?)";
 
 // No user agent, raw IP, session token or credential digest reaches the client.
-// Existing installations use fixed 14-day sessions, so their issuance times
-// can be inferred without rebuilding the session table.
-async function describeSessions(db, hash, now) {
+// Report the effective deadline, which moves with activity until the absolute cap.
+async function describeSessions(db, hash, now, idleMinutes) {
   const [owner, active] = await db.batch([
     db
       .prepare(
@@ -328,11 +334,18 @@ async function describeSessions(db, hash, now) {
       .bind(now, hash, now),
     db
       .prepare(
-        "SELECT hash=? AS current,expires FROM atlas_sessions WHERE expires>? AND " +
+        "SELECT hash=? AS current,created,min(expires,touched+?) AS expires FROM atlas_sessions WHERE expires>? AND touched>? AND " +
           liveSession +
           " ORDER BY current DESC, expires DESC",
       )
-      .bind(hash, now, hash, now),
+      .bind(
+        hash,
+        idleMilliseconds(idleMinutes),
+        now,
+        now - idleMilliseconds(idleMinutes),
+        hash,
+        now,
+      ),
   ]);
   const row = owner.results[0];
   if (!row) return response(401);
@@ -345,7 +358,7 @@ async function describeSessions(db, hash, now) {
       mfaEnabled: !!row.mfaEnabled,
       sessions: active.results.map((s) => ({
         current: !!s.current,
-        created: s.expires - 1000 * lifetime,
+        created: s.created,
         expires: s.expires,
       })),
     },
@@ -466,7 +479,14 @@ async function rotateCredential(
     : response(401);
 }
 
-async function securityAction(request, db, url, data, installationKey) {
+async function securityAction(
+  request,
+  db,
+  url,
+  data,
+  installationKey,
+  idleMinutes,
+) {
   const path = url.pathname;
   const recovery = path === "/_atlas/recover";
   if (request.headers.has("authorization")) return response(403);
@@ -474,13 +494,14 @@ async function securityAction(request, db, url, data, installationKey) {
     return response(400);
   const session = recovery ? null : await cookieHash(request);
   if (!recovery) {
-    if (!session || !(await signedIn(request, db))) return response(401);
+    if (!session || !(await signedIn(request, db, idleMinutes)))
+      return response(401);
     // New installs already contain these tables. This also handles older
     // installations without changing their owner or workspace records.
     await setupAuth(db);
   }
   if (path === "/_atlas/sessions")
-    return describeSessions(db, session, Date.now());
+    return describeSessions(db, session, Date.now(), idleMinutes);
   if (path === "/_atlas/revoke-sessions")
     return clearSessions(db, session, url, data.scope, Date.now());
   if (recovery ? !validDigest(data.code) : !validDigest(data.password))

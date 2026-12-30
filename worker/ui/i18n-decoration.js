@@ -1,4 +1,9 @@
 window.AtlasI18n.register({
+  "Image externe bloquée": ["External image blocked", "Imagen externa bloqueada"],
+  "Les images externes sont bloquées. Pour utiliser Unsplash ou un lien, ouvrez Paramètres → Images externes.": [
+    "External images are blocked. To use Unsplash or an image link, open Settings → External images.",
+    "Las imágenes externas están bloqueadas. Para usar Unsplash o un enlace, abre Ajustes → Imágenes externas.",
+  ],
   Description: ["Description", "Descripción"],
   "Ajouter une couverture": ["Add cover", "Añadir portada"],
   "Ajouter une icône": ["Add icon", "Añadir icono"],

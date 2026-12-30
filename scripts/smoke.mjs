@@ -182,6 +182,56 @@ try {
   await request("/_atlas/logout", {}, auth);
   await request("/api/me", {}, auth, 401);
   auth = session(await request("/_atlas/login", { password }));
+  const privatePage = await request("/", undefined, auth);
+  const policy = privatePage.headers.get("content-security-policy");
+  assert.match(policy, /img-src 'self' blob: data:$/);
+  assert.match(policy, /frame-src 'none'/);
+  assert.match(policy, /connect-src 'self'/);
+  for (const [k, v] of Object.entries({
+    "cache-control": "private, no-store",
+    "cross-origin-resource-policy": "same-origin",
+    "cross-origin-opener-policy": "same-origin",
+    "referrer-policy": "no-referrer",
+    "x-dns-prefetch-control": "off",
+  }))
+    assert.equal(privatePage.headers.get(k), v);
+  assert.equal((await api("session")).userId, (await api("me")).user.id);
+  await request("/api/imagePrivacy", {}, {}, 401);
+  await request("/api/imagePrivacy", {}, auth, 403);
+  await request(
+    "/api/version",
+    { id },
+    { ...auth, "sec-fetch-site": "cross-site" },
+    403,
+  );
+  await api("photos", { query: "Fictional example" }, 403);
+  await api("calm", { prompt: "summarise", text: "fictional" }, 403);
+  await api("calm", { prompt: "", text: "fictional", reviewed: true }, 400);
+  const consent = await request(
+    "/api/imagePrivacy",
+    {},
+    {
+      ...auth,
+      "x-atlas-remote-images": "allow",
+    },
+    204,
+  );
+  const scoped = {
+    cookie:
+      auth.cookie + "; " + consent.headers.get("set-cookie").split(";")[0],
+  };
+  const opted = await request("/index.html", undefined, scoped);
+  assert.match(opted.headers.get("content-security-policy"), /data: https:$/);
+  assert.match(await opted.text(), /name="atlas-remote-images" content="on"/);
+  const isolated = await request("/", undefined, auth);
+  assert.equal(isolated.headers.get("content-security-policy"), policy);
+  assert.match(
+    await isolated.text(),
+    /name="atlas-remote-images" content="off"/,
+  );
+  console.log(
+    "OK · private response policy, session isolation and outbound consent",
+  );
   const state = await api("load");
   assert.equal(state.role, "owner");
   assert.deepEqual(
@@ -220,11 +270,23 @@ try {
   await api("save", body);
   await api("save", body, 409);
   const media = await json(
-    "/api/upload?id=workspace&pid=home&name=example.txt",
+    "/api/upload?id=workspace&pid=home",
     "Synthetic file",
-    { ...auth, "content-type": "text/plain", "X-Atlas-Upload": "1" },
+    {
+      ...auth,
+      "content-type": "text/plain",
+      "X-Atlas-Upload": "1",
+      "X-Atlas-File-Name": "R%C3%A9sum%C3%A9.txt",
+    },
   );
+  assert.equal(media.name, "Résumé.txt");
   await request(media.url, undefined, {}, 401);
+  await request(
+    media.url,
+    undefined,
+    { ...auth, "sec-fetch-site": "cross-site" },
+    403,
+  );
   assert.equal(
     await (await request(media.url, undefined, auth)).text(),
     "Synthetic file",

@@ -45,6 +45,28 @@ export async function testVercel(worker) {
       code: env.ATLAS_ACTIVATION_CODE,
     });
     cookie = login.headers.get("set-cookie").split(";")[0];
+    env.ATLAS_LOCAL_ONLY = "1";
+    assert.match(
+      await (await call("")).text(),
+      /name="atlas-remote-images" content="locked"/,
+    );
+    await call(
+      "api/settings",
+      { key: "fictional-test-key-for-this-case" },
+      403,
+    );
+    await call("api/settings", { key: "" });
+    await call("api/imagePrivacy", {}, 403);
+    await call(
+      "api/calm",
+      { id: "workspace", reviewed: true, prompt: "ask", text: "test" },
+      403,
+    );
+    await call("api/photos", { id: "workspace", query: "example" }, 403);
+    const profile = await (await call("api/me", {})).json();
+    assert.equal(profile.localOnly, true);
+    assert.equal(profile.gemini, false);
+    delete env.ATLAS_LOCAL_ONLY;
     const state = await (await call("api/load", { id: "workspace" })).json();
     state.data.pages[0].title = "Persisted";
     await call("api/save", {

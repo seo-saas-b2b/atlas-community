@@ -363,6 +363,24 @@ export async function atlas(req, env) {
       });
     }
     if (req.method !== "POST") error("POST requis", 405);
+    if ((a === "importFile" || a === "upload") && h.has("x-atlas-file-name")) {
+      // Older clients supplied a name in the query. New clients keep it out of
+      // access logs. Reject ambiguous input instead of choosing one of two names.
+      if (u.searchParams.has("name")) error("Invalid file name.");
+      let filename;
+      try {
+        filename = decodeURIComponent(h.get("x-atlas-file-name"));
+      } catch {
+        error("Invalid file name.");
+      }
+      if (
+        !filename ||
+        filename.length > 256 ||
+        /[\u0000-\u001f\u007f]/.test(filename)
+      )
+        error("Invalid file name.");
+      u.searchParams.set("name", filename);
+    }
     if (a === "importFile" && signed)
       return json(
         await migration({
@@ -386,9 +404,9 @@ export async function atlas(req, env) {
         rank(resolveAccess(data, getACL(s), uid, s.role)[pid]) < rank("content")
       )
         error("Accès refusé", 403);
-      if (!h.has("X-Atlas-Upload")) error("Envoi invalide");
+      if (h.get("X-Atlas-Upload") !== "1") error("Envoi invalide");
       const size = Number(h.get("content-length"));
-      if (!size || size > 25000000)
+      if (!Number.isSafeInteger(size) || size <= 0 || size > 25000000)
         error("Fichier vide ou supérieur à 25 Mo", 413);
       const key = id(),
         type = h.get("content-type") || "application/octet-stream",
@@ -410,9 +428,16 @@ export async function atlas(req, env) {
         url: "/media/" + key,
       });
     }
-    if (!h.get("content-type")?.startsWith("application/json"))
+    if (!/^application\/json(?:\s*;|$)/i.test(h.get("content-type") || ""))
       error("JSON requis", 415);
-    const raw = await boundedText(req, 13000000);
+    const raw = await boundedText(
+      req,
+      a === "calm"
+        ? 640000
+        : ["settings", "photos"].includes(a)
+          ? 8192
+          : 13000000,
+    );
     let b;
     try {
       b = JSON.parse(raw);
@@ -463,7 +488,10 @@ export async function atlas(req, env) {
         },
         workspaces,
         language: profile?.language || "en",
-        gemini: !!profile?.gemini,
+        gemini: !!profile?.gemini && !env.localOnly,
+        ...(env.localOnly
+          ? { localOnly: true, storedGemini: !!profile?.gemini }
+          : {}),
       });
     }
     if (a === "language") {
@@ -513,7 +541,9 @@ export async function atlas(req, env) {
       token,
     };
     if (a === "settings") {
-      const key = b.key?.trim();
+      if (typeof b.key !== "string") error("Invalid settings.");
+      const key = b.key.trim();
+      if (env.localOnly && key) error("External services disabled.", 403);
       if (key && (key.length < 20 || key.length > 250))
         error("Clé Gemini invalide");
       await run(
@@ -535,6 +565,11 @@ export async function atlas(req, env) {
     const ctx = { ...common, s };
     if (a === "photos") {
       if (s.role !== "owner") error("Propriétaire uniquement", 403);
+      if (Object.hasOwn(b, "key")) {
+        if (env.localOnly && b.key !== "")
+          error("External services disabled.", 403);
+      } else if (b.status !== true && (env.localOnly || !env.imagesAllowed))
+        error("External images disabled.", 403);
       return json(await photos({ env, uid, b, crypt, error }));
     }
     if (readerAction) return json(await pageReaders(ctx));
@@ -735,6 +770,16 @@ export async function atlas(req, env) {
       });
     }
     if (a === "calm") {
+      if (env.localOnly || b.reviewed !== true)
+        error("Review the request before sending to Gemini.", 403);
+      if (
+        typeof b.prompt !== "string" ||
+        !b.prompt.trim() ||
+        b.prompt.length > 3000 ||
+        typeof b.text !== "string" ||
+        b.text.length > 100000
+      )
+        error("Invalid request.");
       const encrypted = (await one("SELECT gemini FROM people WHERE id=?", uid))
         ?.gemini;
       if (!encrypted)
@@ -745,7 +790,11 @@ export async function atlas(req, env) {
         "Content-Type": "application/json",
       };
       const base = "https://generativelanguage.googleapis.com/v1beta/models";
-      const list = await fetch(base, { headers });
+      const list = await fetch(base, {
+        headers,
+        redirect: "error",
+        signal: AbortSignal.timeout(10000),
+      });
       if (!list.ok)
         error("Accès Gemini refusé. Vérifiez la clé et le quota.", 422);
       const models = (await list.json()).models || [];
@@ -764,6 +813,8 @@ export async function atlas(req, env) {
         {
           method: "POST",
           headers,
+          redirect: "error",
+          signal: AbortSignal.timeout(45000),
           body: JSON.stringify({
             systemInstruction: {
               parts: [
@@ -782,10 +833,9 @@ export async function atlas(req, env) {
             contents: [
               {
                 parts: [
-                  { text: String(b.prompt).slice(0, 3000) },
+                  { text: b.prompt },
                   {
-                    text:
-                      "Reference document\n" + String(b.text).slice(0, 100000),
+                    text: "Reference document\n" + b.text,
                   },
                 ],
               },

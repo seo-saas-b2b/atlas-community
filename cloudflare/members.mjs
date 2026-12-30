@@ -1,6 +1,12 @@
 // Collaborators are independent credentials, never identities recovered by
 // matching imported names, addresses or workspace metadata.
 import {
+  idleMilliseconds,
+  prepareSessions,
+  sessionSeconds as lifetime,
+  validateSession,
+} from "./session.mjs";
+import {
   cookie,
   cookieHash,
   digest,
@@ -18,7 +24,6 @@ import {
 } from "./member-factor.mjs";
 
 const day = 86400;
-const lifetime = 14 * day;
 const roles = new Set(["viewer", "commenter", "editor"]);
 const routes = new Set([
   "invite",
@@ -39,7 +44,7 @@ const schema = [
     uid TEXT PRIMARY KEY NOT NULL, email TEXT UNIQUE NOT NULL,
     server_salt TEXT NOT NULL, verifier TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS atlas_member_sessions (
-    hash TEXT PRIMARY KEY NOT NULL, uid TEXT NOT NULL, expires INTEGER NOT NULL)`,
+    hash TEXT PRIMARY KEY NOT NULL, uid TEXT NOT NULL, expires INTEGER NOT NULL, created INTEGER, touched INTEGER)`,
   "CREATE INDEX IF NOT EXISTS atlas_member_sessions_uid ON atlas_member_sessions(uid)",
   `CREATE TABLE IF NOT EXISTS atlas_member_invites (
     invite_id TEXT PRIMARY KEY NOT NULL, hash TEXT UNIQUE NOT NULL,
@@ -140,11 +145,11 @@ async function throttle(request, db, email) {
 const eligible = `EXISTS (SELECT 1 FROM members m WHERE m.uid=a.uid)
   AND NOT EXISTS (SELECT 1 FROM members m WHERE m.uid=a.uid AND m.role NOT IN ('viewer','commenter','editor'))`;
 const active =
-  `SELECT a.uid, p.name, a.email
+  `SELECT s.*, p.name, a.email
     FROM atlas_member_sessions s JOIN atlas_member_accounts a ON a.uid=s.uid
     JOIN people p ON p.id=a.uid
     WHERE s.hash=? AND s.expires>? AND ` + eligible;
-export async function memberPrincipal(request, db) {
+export async function memberPrincipal(request, db, idleMinutes) {
   if (
     !secureOrigin(new URL(request.url)) ||
     request.headers.has("authorization")
@@ -153,7 +158,17 @@ export async function memberPrincipal(request, db) {
   const hash = await cookieHash(request);
   if (!hash || !(await installed(db))) return null;
   const row = await db.prepare(active).bind(hash, Date.now()).first();
-  return row ? { uid: row.uid, name: row.name, email: row.email } : null;
+  if (
+    !(await validateSession(
+      db,
+      "atlas_member_sessions",
+      row,
+      request,
+      idleMinutes,
+    ))
+  )
+    return null;
+  return { uid: row.uid, name: row.name, email: row.email };
 }
 export async function memberLogout(request, db) {
   if (request.method !== "POST" || !sameOrigin(request)) return;
@@ -169,8 +184,9 @@ const ownerGuard = `EXISTS (
     SELECT 1 FROM atlas_sessions s, members m
     WHERE s.hash=? AND s.expires>? AND m.wid=? AND m.uid=? AND m.role='owner'
   )`;
-async function manage(request, db, owner, action, data) {
-  if (!owner?.uid || !(await signedIn(request, db))) return reply(401);
+async function manage(request, db, owner, action, data, idleMinutes) {
+  if (!owner?.uid || !(await signedIn(request, db, idleMinutes)))
+    return reply(401);
   const wid = data.id;
   if (!validId(wid)) return reply(400);
   const hash = await cookieHash(request),
@@ -273,12 +289,21 @@ async function manage(request, db, owner, action, data) {
 function signed(url, token) {
   return reply(200, {}, cookie(url, token, lifetime));
 }
-async function authenticate(request, db, owner, action, data, installationKey) {
+async function authenticate(
+  request,
+  db,
+  owner,
+  action,
+  data,
+  installationKey,
+  idleMinutes,
+) {
   const url = new URL(request.url);
   const changing = action === "password",
     claiming = action === "claim";
   const mfa = action.startsWith("mfa-");
-  const member = changing || mfa ? await memberPrincipal(request, db) : null;
+  const member =
+    changing || mfa ? await memberPrincipal(request, db, idleMinutes) : null;
   if ((changing || mfa) && !member) return reply(401);
   const email = member?.email ?? address(data.email);
   if (
@@ -362,7 +387,8 @@ async function authenticate(request, db, owner, action, data, installationKey) {
     if (!changed.results.length) return reply(401);
     return reply(200, {}, cookie(url, "", 0));
   }
-  if (await signedIn(request, db)) return reply(403);
+  if (await signedIn(request, db, idleMinutes)) return reply(403);
+  await prepareSessions(db, "atlas_member_sessions", idleMinutes);
   const token = random(),
     hash = await digest(token),
     now = Date.now();
@@ -376,8 +402,8 @@ async function authenticate(request, db, owner, action, data, installationKey) {
     const result = await apply([
       db
         .prepare(
-          `INSERT INTO atlas_member_sessions(hash,uid,expires)
-         SELECT ?,a.uid,? FROM atlas_member_accounts a JOIN people p ON p.id=a.uid
+          `INSERT INTO atlas_member_sessions(hash,uid,expires,created,touched)
+         SELECT ?,a.uid,?,?,? FROM atlas_member_accounts a JOIN people p ON p.id=a.uid
          WHERE a.email=? AND a.server_salt=? AND a.verifier=? AND ` +
             eligible +
             guard +
@@ -385,7 +411,9 @@ async function authenticate(request, db, owner, action, data, installationKey) {
         )
         .bind(
           hash,
-          now + lifetime * 1000,
+          now + idleMilliseconds(idleMinutes),
+          now,
+          now,
           email,
           account?.server_salt ?? "",
           pass,
@@ -485,10 +513,10 @@ async function authenticate(request, db, owner, action, data, installationKey) {
       .bind(crypto.randomUUID(), now, marker),
     db
       .prepare(
-        `INSERT INTO atlas_member_sessions(hash,uid,expires)
-       SELECT ?,?,? FROM atlas_member_invites WHERE claim=?`,
+        `INSERT INTO atlas_member_sessions(hash,uid,expires,created,touched)
+       SELECT ?,?,?,?,? FROM atlas_member_invites WHERE claim=?`,
       )
-      .bind(hash, uid, now + lifetime * 1000, marker),
+      .bind(hash, uid, now + idleMilliseconds(idleMinutes), now, now, marker),
     db.prepare("DELETE FROM atlas_member_invites WHERE claim=?").bind(marker),
     cleanup,
   );
@@ -496,7 +524,13 @@ async function authenticate(request, db, owner, action, data, installationKey) {
   return claimed.results.length ? signed(url, token) : reply(401);
 }
 
-export async function memberAuth(request, db, owner, installationKey) {
+export async function memberAuth(
+  request,
+  db,
+  owner,
+  installationKey,
+  idleMinutes,
+) {
   const path = new URL(request.url).pathname;
   const action = path.startsWith("/_atlas/member-")
     ? path.slice("/_atlas/member-".length)
@@ -514,9 +548,9 @@ export async function memberAuth(request, db, owner, installationKey) {
   if (!data || typeof data !== "object" || Array.isArray(data))
     return reply(400);
   if (["invite", "list", "revoke"].includes(action))
-    return manage(request, db, owner, action, data);
+    return manage(request, db, owner, action, data, idleMinutes);
   if (action === "profile") {
-    const principal = await memberPrincipal(request, db);
+    const principal = await memberPrincipal(request, db, idleMinutes);
     return principal
       ? reply(200, {
           ...principal,
@@ -525,5 +559,13 @@ export async function memberAuth(request, db, owner, installationKey) {
         })
       : reply(401);
   }
-  return authenticate(request, db, owner, action, data, installationKey);
+  return authenticate(
+    request,
+    db,
+    owner,
+    action,
+    data,
+    installationKey,
+    idleMinutes,
+  );
 }

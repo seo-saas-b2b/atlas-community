@@ -1,7 +1,7 @@
 // Expose identifiers and layout names, never the serialized UI, predicates,
 // template bodies or per-user tab selection. Saved views do not grant rights.
 import "./ui/query-rules.js";
-import { fail } from "./agent_fields.mjs";
+import { cellValue, customValues, fail } from "./agent_fields.mjs";
 
 const layouts = new Set([
   "board",
@@ -62,20 +62,26 @@ export function applyView(page, info, rows, viewId, pages) {
       f,
     ]),
   );
+  const computed = new WeakMap();
+  function value(row, key) {
+    const field = fields.get(key);
+    if (field?.type === "formula") {
+      if (!computed.has(row))
+        computed.set(row, customValues(page.db, row, pages));
+      return computed.get(row)[key];
+    }
+    const v = cellValue(row[key], pages, field?.type === "person");
+    if (key === "status") return v || "À faire";
+    if (key === "priority") return v || "Moyenne";
+    return v ?? "";
+  }
   const operations = globalThis.AtlasQueryRules.create({
     db: { query: view.config.query },
     schemaLocked: true,
     columns: () => [...fields.keys()].filter((k) => k !== "title"),
     field: (k) => fields.get(k),
     fieldType: (k) => fields.get(k)?.type,
-    value: (r, k) =>
-      fields.get(k)?.type === "formula"
-        ? globalThis.AtlasFormulas.value(page.db, r, k)
-        : k === "status"
-          ? r[k] || "À faire"
-          : k === "priority"
-            ? r[k] || "Moyenne"
-            : (r[k] ?? ""),
+    value,
     display: (v) =>
       page.source && typeof v === "string"
         ? globalThis.cleanAtlasText(v, pages)

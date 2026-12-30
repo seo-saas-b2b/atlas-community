@@ -50,6 +50,8 @@ export function serverConfig(env = process.env) {
     host: url.host,
     proxy: url.protocol === "https:",
     origin,
+    idleMinutes: env.ATLAS_SESSION_IDLE_MINUTES,
+    localOnly: env.ATLAS_LOCAL_ONLY,
     dataDir: resolve(env.ATLAS_DATA_DIR || ".atlas/server"),
     ownerName: env.ATLAS_OWNER_NAME,
     ownerEmail: env.ATLAS_OWNER_EMAIL,
@@ -116,6 +118,9 @@ function requestTarget(req, config) {
     "x-forwarded-proto",
     "sec-fetch-site",
     "x-atlas-upload",
+    "x-atlas-file-name",
+    "x-atlas-activity",
+    "x-atlas-remote-images",
   ])
     if (head[name]?.length > 1) reject(400);
   if (req.headers.host?.toLowerCase() !== config.host) reject(421);
@@ -178,6 +183,9 @@ function handler(config, worker, bindings, forgetCode) {
         "origin",
         "sec-fetch-site",
         "x-atlas-upload",
+        "x-atlas-file-name",
+        "x-atlas-activity",
+        "x-atlas-remote-images",
       ]) {
         if (req.headers[name] !== undefined)
           headers.set(name, req.headers[name]);
@@ -245,6 +253,8 @@ export async function atlasServer(config, worker) {
   const bindings = {
     DB,
     ATLAS_ORIGIN: config.origin,
+    ATLAS_SESSION_IDLE_MINUTES: config.idleMinutes,
+    ATLAS_LOCAL_ONLY: config.localOnly,
     ATLAS_RUNTIME: "Node.js + SQLite",
     ATLAS_KEY: secret,
     ATLAS_ACTIVATION_CODE: code,

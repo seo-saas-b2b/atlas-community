@@ -127,6 +127,8 @@ export function frontend() {
       "import-wizard.js",
       localQRCode(),
       "security.js",
+      "send-review.js",
+      "screen-privacy.js",
       "members.js",
       "editor.js",
       "picker.js",

@@ -217,3 +217,94 @@
     monospace;
   letter-spacing: 0.25em;
 }
+
+#calm-review {
+  width: min(94vw, 520px);
+  max-height: 92dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  color: var(--ink);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  padding: 18px;
+  border-radius: 14px;
+  font-size: 14px;
+  line-height: 1.4;
+}
+#calm-review::backdrop {
+  background: rgb(0 0 0 / 48%);
+}
+#calm-review h2 {
+  font-size: 17px;
+  margin: 0;
+  outline: 0;
+}
+#calm-review label,
+#calm-review small {
+  display: block;
+  margin-top: 12px;
+}
+#calm-review p,
+#calm-review small {
+  color: var(--muted);
+}
+#calm-review textarea {
+  display: block;
+  width: 100%;
+  border-radius: 7px;
+  border: 1px solid var(--line);
+  padding: 9px;
+  color: var(--ink);
+  background: var(--surface);
+  resize: vertical;
+  max-height: 30dvh;
+  margin-top: 5px;
+}
+#calm-review .review-tools,
+#calm-review .review-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+#calm-review .review-controls {
+  justify-content: flex-end;
+}
+#calm-review .act {
+  min-height: 36px;
+  width: auto;
+  font-size: 14px;
+  white-space: normal;
+}
+#calm-review .act:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+@media (max-width: 640px) {
+  #calm-review textarea {
+    font-size: 16px;
+  }
+  #calm-review .act {
+    min-height: 42px;
+  }
+}
+html[data-atlas-covered] body > :not(#atlas-privacy-cover),
+html[data-atlas-covered] body > :not(#atlas-privacy-cover) * {
+  visibility: hidden !important;
+}
+#atlas-privacy-cover[open] {
+  background: var(--bg);
+  color: var(--ink);
+  text-align: center;
+  border: none;
+  box-shadow: none;
+}
+#atlas-privacy-cover .act {
+  margin: 12px auto;
+}
+#atlas-privacy-cover button[hidden] {
+  display: none;
+}
+#atlas-privacy-cover::backdrop {
+  background: var(--bg);
+}

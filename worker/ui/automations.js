@@ -436,12 +436,13 @@
             goBack,
           );
         let prompt = tr("Résume en une phrase.");
+        let excerpt = source;
         function draft(error = "") {
           paintMenu(
             back(aiHeading) +
               note(destination) +
               `<label class="au-label">${esc(tr("Consigne"))}<textarea rows="3" maxlength="500" data-ai-prompt>${esc(prompt)}</textarea></label>
-            <details class="au-preview"><summary>${esc(tr("Texte envoyé à Gemini"))}</summary><p>${esc(source)}</p></details>` +
+            <label class="au-label">${esc(tr("Texte envoyé à Gemini"))}<textarea rows="4" data-ai-excerpt maxlength="4000" autocomplete="off" spellcheck="false">${esc(excerpt)}</textarea></label>` +
               note(
                 tr(
                   "Générer envoie la consigne et cet extrait à Google Gemini. Vérifiez le résultat avant de l’appliquer.",
@@ -455,6 +456,7 @@
               if (!("aiGenerate" in d)) return;
               const input = pop.querySelector("[data-ai-prompt]");
               prompt = input.value.trim().slice(0, 500);
+              excerpt = pop.querySelector("[data-ai-excerpt]").value.slice(0, 4000);
               if (!prompt) return input.focus();
               if (!valid()) return stale();
               paintMenu(
@@ -465,7 +467,7 @@
               const marker = pop.querySelector("[data-ai-wait]");
               let result;
               try {
-                result = await opts.autofill(source, prompt);
+                result = await opts.autofill(excerpt, prompt);
               } catch {
                 result = "";
               }

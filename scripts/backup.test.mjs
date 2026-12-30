@@ -119,7 +119,10 @@ test("SQLite backup verifies history, team policy, attachments and staged import
   await update(
     "INSERT INTO uploads VALUES('abc','workspace','home','file.bin','application/octet-stream')",
   );
-  await update("INSERT INTO atlas_sessions VALUES(?,9)", hash("session"));
+  await update(
+    "INSERT INTO atlas_sessions(hash,expires) VALUES(?,9)",
+    hash("session"),
+  );
   await update("INSERT INTO atlas_recovery VALUES(1,?,99)", hash("recovery"));
   await update(
     "INSERT INTO grants(hash,wid,kind,role,expires) VALUES(?,'workspace','agent','viewer',9)",
@@ -316,7 +319,7 @@ test("An activated team keeps accounts, roles and enabled authenticators while p
   );
   await update("INSERT INTO members VALUES(?,?,?)", "workspace", uid, "viewer");
   await update(
-    "INSERT INTO atlas_member_sessions VALUES(?,?,?)",
+    "INSERT INTO atlas_member_sessions(hash,uid,expires) VALUES(?,?,?)",
     hash("session"),
     uid,
     Date.now() + 10000,

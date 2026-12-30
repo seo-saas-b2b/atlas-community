@@ -1,4 +1,5 @@
 import { memberAuth, memberLogout, memberPrincipal } from "./members.mjs";
+import { imagePrivacy, imagesAllowed } from "./image-privacy.mjs";
 import { legacyProfile, legacyMedia } from "./legacy.mjs";
 import { decodeBase64 } from "../worker/base64.mjs";
 import { brandAsset } from "./brand-assets.mjs";
@@ -35,25 +36,28 @@ const denyActions = new Set([
   "requestAccess",
   "reviewRequest",
 ]);
+const editorPolicy = (allowImages) =>
+  "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; frame-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'; connect-src 'self'; img-src 'self' blob: data:" +
+  (allowImages ? " https:" : "");
 function secure(res, https) {
   const h = new Headers(res.headers);
   if (https) h.set("Strict-Transport-Security", "max-age=31536000");
   h.set(
     "Permissions-Policy",
-    "camera=(), microphone=(), geolocation=(), payment=()",
+    "camera=(), microphone=(), geolocation=(), payment=(), usb=(), display-capture=(), browsing-topics=()",
   );
   h.set("X-Content-Type-Options", "nosniff");
   if (!h.get("Cache-Control")?.startsWith("public,max-age=3600"))
     h.set("Cache-Control", "private, no-store");
-  h.set("Referrer-Policy", "same-origin");
+  h.set("Referrer-Policy", "no-referrer");
+  h.set("X-DNS-Prefetch-Control", "off");
+  h.set("Cross-Origin-Opener-Policy", "same-origin");
+  h.set("Cross-Origin-Resource-Policy", "same-origin");
   h.set("X-Frame-Options", "DENY");
   h.set("X-Robots-Tag", "noindex, nofollow");
   h.set("X-Atlas-Release", release);
   if (!h.has("content-security-policy"))
-    h.set(
-      "Content-Security-Policy",
-      "default-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'; img-src 'self' blob: data: https:; connect-src 'self'",
-    );
+    h.set("Content-Security-Policy", editorPolicy(false));
   return new Response(res.body, { status: res.status, headers: h });
 }
 const signIn = ({ public_salt, activating }, origin) => {
@@ -79,7 +83,7 @@ const signIn = ({ public_salt, activating }, origin) => {
   );
 };
 const cache = new Map();
-async function asset(path, origin = "") {
+async function asset(path, origin = "", imageMode = "off") {
   if (!cache.has(path)) {
     const compressed = decodeBase64(assets[path]);
     const text = await new Response(
@@ -91,10 +95,19 @@ async function asset(path, origin = "") {
   }
   const value =
     path === "/index.html"
-      ? cache.get(path).replaceAll("https://atlas-origin.invalid", origin)
+      ? cache
+          .get(path)
+          .replaceAll("https://atlas-origin.invalid", origin)
+          .replace(
+            'name="atlas-remote-images" content="off"',
+            'name="atlas-remote-images" content="' + imageMode + '"',
+          )
       : cache.get(path);
   return new Response(value, {
-    headers: { "Content-Type": type(path) + "; charset=utf-8" },
+    headers: {
+      "Content-Type": type(path) + "; charset=utf-8",
+      "Content-Security-Policy": editorPolicy(imageMode === "on"),
+    },
   });
 }
 async function dispatch(request, env) {
@@ -122,12 +135,29 @@ async function dispatch(request, env) {
   if (!get && !post) return deny(405);
   if (post && origin && origin !== u.origin) return deny(403);
   if (path === "/openapi.json" && get) return Response.json(openAPI(u.origin));
+  const agent = path.startsWith("/v1/") || path === "/mcp";
+  const site = request.headers.get("sec-fetch-site");
+  if (
+    post &&
+    !agent &&
+    (origin !== u.origin || (site !== null && site !== "same-origin"))
+  )
+    return deny(403);
+  if (
+    get &&
+    path.startsWith("/media/") &&
+    site &&
+    !["none", "same-origin"].includes(site)
+  )
+    return deny(403);
+  const idle = env.ATLAS_SESSION_IDLE_MINUTES;
+  const localOnly = String(env.ATLAS_LOCAL_ONLY ?? "0") !== "0";
+  if (localOnly && path === "/api/calm") return deny(403);
   if (env.ATLAS_PROFILE && env.ATLAS_PROFILE !== "legacy-v18") return deny(503);
   const legacy =
     env.ATLAS_PROFILE === "legacy-v18" ? await legacyProfile(db, env) : null;
   if (!legacy) await bootstrap(db, env);
   const bucket = d1Bucket(db);
-  const agent = path.startsWith("/v1/") || path === "/mcp";
   const apiKey = request.headers.get("Authorization");
   if (agent && !apiKey) return deny();
   const isAgent = agent && !!apiKey;
@@ -137,14 +167,15 @@ async function dispatch(request, env) {
       db,
       legacy?.principal ?? ownerProfile(env),
       legacy?.key ?? env.ATLAS_KEY,
+      idle,
     );
   if (path.startsWith("/_atlas/")) {
     if (path === "/_atlas/logout") await memberLogout(request, db);
-    return auth(request, db, legacy?.key ?? env.ATLAS_KEY);
+    return auth(request, db, legacy?.key ?? env.ATLAS_KEY, idle);
   }
-  const owner = !isAgent && (await signedIn(request, db));
+  const owner = !isAgent && (await signedIn(request, db, idle));
   const collaborator =
-    !owner && !isAgent ? await memberPrincipal(request, db) : null;
+    !owner && !isAgent ? await memberPrincipal(request, db, idle) : null;
   const signed = owner || !!collaborator;
   if (!signed && !isAgent) {
     if (get && (path === "/" || path === "/index.html")) {
@@ -153,11 +184,22 @@ async function dispatch(request, env) {
     }
     return deny();
   }
+  const principal = owner
+    ? (legacy?.principal ?? ownerProfile(env))
+    : collaborator;
+  if (signed && post && path === "/api/session")
+    return Response.json({ userId: principal.uid });
   if (isAgent && (!/^Bearer [^\s]{24,256}$/i.test(apiKey) || !post))
     return deny();
-  if (!isAgent && post && origin !== u.origin) return deny(403);
+  if (signed && post && path === "/api/imagePrivacy")
+    return localOnly ? deny(403) : imagePrivacy(request);
   if (signed && get) {
-    if (path === "/") return asset("/index.html", u.origin);
+    if (path === "/" || path === "/index.html")
+      return asset(
+        "/index.html",
+        u.origin,
+        localOnly ? "locked" : (await imagesAllowed(request)) ? "on" : "off",
+      );
     if (owner && legacy && path.startsWith("/media/atlas-src"))
       return (await legacyMedia(db, bucket, path)) || deny(404);
     if (Object.hasOwn(assets, path)) return asset(path, u.origin);
@@ -180,6 +222,7 @@ async function dispatch(request, env) {
     "content-length",
     "origin",
     "x-atlas-upload",
+    "x-atlas-file-name",
   ]) {
     if (request.headers.has(name)) h.set(name, request.headers.get(name));
   }
@@ -199,8 +242,14 @@ async function dispatch(request, env) {
       ].includes(path)
         ? await cookieHash(request)
         : null,
-    principal: owner ? (legacy?.principal ?? ownerProfile(env)) : collaborator,
+    principal,
     isMember: !!collaborator,
+    localOnly,
+    imagesAllowed:
+      !localOnly &&
+      signed &&
+      path === "/api/photos" &&
+      (await imagesAllowed(request)),
     presentation:
       owner && legacy && env.ATLAS_PRESENTATION
         ? { workspaceId: legacy.workspaceId, bundle: env.ATLAS_PRESENTATION }

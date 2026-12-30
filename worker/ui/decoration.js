@@ -20,6 +20,12 @@
     String(s).normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
   const media = (s) =>
     typeof s === "string" && /^\/media\/[a-zA-Z0-9_-]+$/.test(s);
+  // The host sends a matching CSP. A standalone picker without Atlas settings
+  // keeps the host's own policy, including when used outside the application.
+  const imagePreference = () =>
+    document.head.querySelector('meta[name="atlas-remote-images"]')?.content;
+  const blocked = () => ["off", "locked"].includes(imagePreference());
+  const hiddenCover = (page) => blocked() && !!cdn(page?.coverImage);
   const baseStyles = {
     landscape: "Montagnes",
     sand: "Dunes",
@@ -117,7 +123,7 @@
     photosHandler = typeof handler === "function" ? handler : null;
   };
   function trackDownload(item) {
-    if (!photosHandler || !item?.id) return;
+    if (blocked() || !photosHandler || !item?.id) return;
     try {
       const payload = { download: item.id };
       if (item.downloadLocation)
@@ -330,6 +336,22 @@
   }
   function cover(current, ro) {
     if (!current?.cover) return "";
+    if (hiddenCover(current)) {
+      return (
+        '<div class="page-cover dec-cover"><div class="dec-art">' +
+        artwork("landscape") +
+        '</div><span class="dec-credit">' +
+        ico("lock", 14) +
+        html(tr("Image externe bloquée")) +
+        "</span>" +
+        (ro
+          ? ""
+          : '<div class="dec-controls">' +
+            control("change", tr("Changer la couverture"), "li:image") +
+            "</div>") +
+        "</div>"
+      );
+    }
     const photo = photos.find((v) => current.coverImage === photoURL(v[1]));
     const info = readAttribution(current);
     const img = photo || cdn(current.coverImage) || media(current.coverImage);
@@ -370,6 +392,7 @@
     );
   }
   function download(current) {
+    if (hiddenCover(current)) return;
     let url = current.coverImage,
       remote = !!cdn(url),
       temporary = false;
@@ -429,9 +452,10 @@
     }
     if (!element.querySelector(".dec-controls")) return;
     const q = (k) => element.querySelector('[data-dec="' + k + '"]');
-    q("download").onclick = () => download(current);
     q("change").onclick = () =>
       chooseCover({ current, onPick, upload, anchor: q("change"), element });
+    if (!q("download")) return;
+    q("download").onclick = () => download(current);
     q("position").onclick = () => reposition(element, current, onPick);
   }
   function reposition(element, current, onPick) {
@@ -591,7 +615,8 @@
       tabs.push(["upload", tr("Téléverser")], ["link", tr("Lien")]);
     if (!icon) tabs.push(["unsplash", "Unsplash"]);
     const canRemove = icon ? !nativeOnly && !!current : !!current?.cover;
-    const offerPosition = !icon && current?.cover && element?.isConnected;
+    const showArtTools = !icon && !hiddenCover(current);
+    const offerPosition = showArtTools && current?.cover && element?.isConnected;
     dialog.innerHTML =
       '<div class="dec-tabs">' +
       tabs
@@ -611,7 +636,7 @@
           (offerPosition
             ? control("position", tr("Repositionner"), "li:crosshair")
             : "") +
-          (!icon
+          (showArtTools
             ? control("download", tr("Télécharger"), "download", true)
             : "") +
           control("remove", tr("Retirer"), "trash") +
@@ -955,6 +980,7 @@
             : tr("Dans la sélection · {0}", seen.size);
       }
       async function search(next) {
+        if (blocked()) return;
         const query = input.value.trim();
         if (!query) return local();
         if (localOnly || !photosHandler) return site.click();
@@ -1037,7 +1063,16 @@
       body.replaceChildren();
       body.scrollTop = 0;
       dialog.dataset.tab = id;
-      if (id === "icons" || id === "emoji") libraryTab(id === "emoji");
+      if ((id === "unsplash" || id === "link") && blocked()) {
+        const info =
+          imagePreference() === "locked"
+            ? tr("L’administrateur a désactivé les images externes. Vous pouvez importer un fichier.")
+            : tr("Les images externes sont bloquées. Pour utiliser Unsplash ou un lien, ouvrez Paramètres → Images externes.");
+        body.innerHTML =
+          '<p class="dec-tip" role="status">' + html(info) + "</p>" +
+          (upload ? control("local", tr("Téléverser"), "li:upload") : "");
+        if (upload) get("local").onclick = () => show("upload");
+      } else if (id === "icons" || id === "emoji") libraryTab(id === "emoji");
       else if (id === "gallery") {
         const grid = document.createElement("div");
         grid.className = "cover-choices dec-gallery";

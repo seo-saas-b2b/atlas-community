@@ -84,6 +84,8 @@ export async function forward(worker, req, env, db) {
   return worker.fetch(request, {
     DB: db,
     ATLAS_ORIGIN: env.ATLAS_ORIGIN,
+    ATLAS_SESSION_IDLE_MINUTES: env.ATLAS_SESSION_IDLE_MINUTES,
+    ATLAS_LOCAL_ONLY: env.ATLAS_LOCAL_ONLY,
     ATLAS_KEY: env.ATLAS_KEY,
     ATLAS_ACTIVATION_CODE: env.ATLAS_ACTIVATION_CODE,
     ATLAS_OWNER_NAME: env.ATLAS_OWNER_NAME,

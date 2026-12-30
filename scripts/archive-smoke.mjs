@@ -65,6 +65,11 @@ export async function checkArchiveImport({ w, api, request, auth }) {
   const original = w.fetch;
   w.fetch = async (url, options) => {
     if (!url.startsWith("/api/importFile?")) return original(url, options);
+    assert.equal(
+      new URL(url, "https://atlas.test").searchParams.has("name"),
+      false,
+    );
+    assert.ok(options.headers["X-Atlas-File-Name"]);
     const payload = await options.body.text();
     if (++transferred === 1) {
       await request(url, "corrupted", { ...auth, ...options.headers }, 400);

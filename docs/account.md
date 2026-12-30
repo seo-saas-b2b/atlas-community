@@ -2,7 +2,7 @@
 
 [README](../README.md) · [Security policy](../SECURITY.md) · [Node backups](backup.md)
 
-Atlas Community 0.3.0 has one installation owner. Each collaborator signs in with an individual member account. A person's password and authenticator apply across their workspaces on this installation. The owner chooses each member's role separately per workspace.
+Atlas Community 0.3.1 has one installation owner. Each collaborator signs in with an individual member account. A person's password and authenticator apply across their workspaces on this installation. The owner chooses each member's role separately per workspace.
 
 Open the account menu at the bottom of the sidebar to reach **Settings**. On a phone, open the sidebar first.
 
@@ -54,6 +54,6 @@ Recovery requires a valid code created in advance. The activation file cannot un
 
 ## Sessions and credentials
 
-Sessions last up to 14 days. The owner's **Settings → Security → Browser sessions** lists only owner sessions and identifies the current one. Several tabs can share a session. **Sign out other sessions** keeps the current owner session. **Sign out everywhere** ends all owner sessions. A revoked session loses server access immediately. Disconnected devices may still show previously loaded data.
+Sessions end after 60 minutes of inactivity by default, with a 14-day maximum. The [privacy guide](privacy.md) explains how to adjust the timeout and what happens when you reopen a tab. The owner's **Settings → Security → Browser sessions** lists only owner sessions and identifies the current one. Several tabs can share a session. **Sign out other sessions** keeps the current owner session. **Sign out everywhere** ends all owner sessions. A revoked session loses server access immediately. Disconnected devices may still show previously loaded data.
 
 Use **Settings → Security → Change password** as the owner or **Settings → Change password** as a member. A password change ends that account's sessions and keeps its active authenticator. An owner password change invalidates the recovery code. Ordinary sign-out and password changes leave agent tokens active. Review them separately under **Settings → Agents & apps**. Rotate any exposed external credentials at their providers.

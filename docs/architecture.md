@@ -34,9 +34,9 @@ There is no background synchronization with other workspaces or document provide
 | Ordinary page editing | The browser exchanges content with the selected application and database hosts. |
 | Notion ZIP | The browser previews the archive locally. The selected pages and referenced attachments go to the server once the import starts. |
 | Notion MCP | The user’s MCP client connects to both services. The agent sends selected items to an isolated staging job. The owner approves the exact preview in Atlas. |
-| Remote image or cover | The viewer’s browser requests the selected URL. Remote previews and Unsplash thumbnails can contact the image host. Upload local images to avoid third-party image requests. |
-| Unsplash search | When configured, the Worker sends the query to Unsplash. Photo attribution and usage terms still apply. |
-| Calm with Gemini | On an assistant request, the Worker sends the prompt, selected reference content and response language to Google. Check what is in the document before using it. |
+| Remote image or cover | Blocked until the viewer allows external images for the current browser session. Remote previews and Unsplash thumbnails can contact the image host. Upload local images to avoid third-party image requests. |
+| Unsplash search | When configured and allowed for this session, the Worker sends the query to Unsplash. Photo attribution and usage terms still apply. |
+| Calm with Gemini | After review, the Worker sends the prompt, edited excerpt and response language to Google. See [privacy controls](privacy.md) to disable built-in providers. |
 | MCP or REST | The operator’s chosen client receives the permitted results. Its own retention and model policies apply. |
 
 The installation key protects saved provider keys and authenticator secrets. Workspace contents and backups are not end-to-end encrypted. Operators with database access must be trusted. The app does not require Gemini, Unsplash or an external agent for ordinary editing.

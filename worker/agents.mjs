@@ -8,6 +8,8 @@ import {
   writeField,
   validateRow,
   customValues,
+  cellValue,
+  readDatabase,
   newRow,
 } from "./agent_fields.mjs";
 import {
@@ -19,6 +21,32 @@ import {
 } from "./agent_contract.mjs";
 const text = (v, max = 20000) => String(v ?? "").slice(0, max);
 const clean = (v) => text(v).replace(/<[^>]*>/g, "");
+// A page grant is not a storage credential. Exclude upload IDs, URLs,
+// embedded file bodies, remote query strings and uploader information.
+function attachmentSummaries(files) {
+  const result = [];
+  for (const file of files) {
+    if (typeof file?.name !== "string" || file.deleted) continue;
+    const name = file.name
+      .split(/[?#]/, 1)[0]
+      .split(/[\\/]/)
+      .at(-1)
+      .slice(0, 240);
+    if (!name) continue;
+    const item = { name };
+    if (typeof file.type === "string") {
+      const type = file.type.split(";", 1)[0].trim();
+      if (/^[\w.+-]{1,64}\/[\w.+-]{1,128}$/.test(type)) item.type = type;
+    }
+    if (Number.isSafeInteger(file.size) && file.size >= 0) item.size = file.size;
+    result.push(item);
+  }
+  return result;
+}
+const publicIcon = (value) =>
+  typeof value === "string" && !/\/|^(?:data|blob):/i.test(value)
+    ? value.slice(0, 32)
+    : "";
 const json = (v, status = 200) =>
   new Response(JSON.stringify(v), {
     status,
@@ -39,30 +67,25 @@ async function execute(ctx, name, args = {}) {
   if (!write) {
     for (const [index, page] of pages.entries()) {
       if (!Array.isArray(page.db?.rows)) continue;
-      const rows = page.db.rows.filter((r) => !r.deleted && !r.atlasArchived);
-      pages[index] = { ...page, db: { ...page.db, rows } };
+      pages[index] = { ...page, db: readDatabase(page.db) };
     }
   }
   pages.notionNames = state.data.notionNames || {};
   const cardText = (r) =>
     globalThis.rowContentText(globalThis.rowContentHTML(r, pages));
-  // Search the same projection that get_page returns. Storage metadata, hidden
-  // source text and raw rich markup should never introduce false matches.
+  const rowFields = (db, r) => ({
+    id: r.id,
+    title: cellValue(r.title, pages),
+    status: cellValue(r.status, pages),
+    priority: cellValue(r.priority, pages),
+    assignee: cellValue(r.assignee, pages, true),
+    due: cellValue(r.due, pages),
+    ...customValues(db, r, pages),
+  });
+  // Search only projected values. Private discussions, hidden source text,
+  // stale aliases and attachment metadata must not influence search results.
   const rowMatches = (p, r, q) => {
-    const values = [
-      r.id,
-      r.title,
-      r.status,
-      r.priority,
-      r.assignee,
-      r.due,
-      ...(p.db?.properties || []).map((field) =>
-        field.type === "formula"
-          ? globalThis.AtlasFormulas.value(p.db, r, field.id)
-          : r[field.id],
-      ),
-      ...(Array.isArray(r.comments) ? r.comments : []).map((c) => c?.text),
-    ];
+    const values = Object.values(rowFields(p.db, r));
     return (
       values.some((value) =>
         globalThis.cleanAtlasText(value, pages).toLowerCase().includes(q),
@@ -99,7 +122,7 @@ async function execute(ctx, name, args = {}) {
   const summary = (p) => ({
     id: p.id,
     title: text(p.title, 300),
-    icon: text(p.icon, 32),
+    icon: publicIcon(p.icon),
     type: text(p.type, 40),
   });
   const page = () =>
@@ -134,14 +157,18 @@ async function execute(ctx, name, args = {}) {
           id: row.id,
           parent: parent.id,
           version: state.version,
-          properties: customValues(parent.db, row),
-          background: row.background ?? "default",
+          properties: customValues(parent.db, row, pages),
+          background:
+            typeof row.background === "string" ? row.background : "default",
           title: text(row.title, 300),
           type: "row",
-          status: row.status,
-          assignee: globalThis.cleanAtlasText(row.assignee, pages),
-          priority: row.priority,
-          due: row.due,
+          status: cellValue(row.status, pages),
+          assignee: globalThis.cleanAtlasText(
+            cellValue(row.assignee, pages, true),
+            pages,
+          ),
+          priority: cellValue(row.priority, pages),
+          due: cellValue(row.due, pages),
           text: body.slice(offset, offset + 20000),
           nextOffset: offset + 20000 < body.length ? offset + 20000 : null,
         };
@@ -176,22 +203,17 @@ async function execute(ctx, name, args = {}) {
       // Explicitly map writable cells. A large import can exceed 50 columns,
       // and the agent must receive numbers, booleans and arrays unchanged.
       const fields = {
-        id: r.id,
-        title: r.title,
-        status: r.status,
-        priority: r.priority,
-        assignee: r.assignee,
-        due: r.due,
-        emoji: r.emoji,
-        background: r.background,
-        ...customValues(p.db, r),
+        ...rowFields(p.db, r),
+        ...(typeof r.emoji === "string" ? { emoji: publicIcon(r.emoji) } : {}),
+        ...(typeof r.background === "string" ? { background: r.background } : {}),
       };
       if (args.compact) return fields;
       const body = cardText(r);
       return {
         ...fields,
-        ...(Array.isArray(r.comments) ? { comments: r.comments } : {}),
-        ...(Array.isArray(r.attachments) ? { attachments: r.attachments } : {}),
+        ...(Array.isArray(r.attachments)
+          ? { attachments: attachmentSummaries(r.attachments) }
+          : {}),
         notes: body.slice(0, 2000),
         ...(body.length > 2000 ? { nextOffset: 2000 } : {}),
       };

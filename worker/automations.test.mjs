@@ -291,9 +291,11 @@ domTest(
     );
     assert.equal(calls.length, 0);
     q("[data-ai-prompt]").value = "Summarize";
+    assert.equal(q("[data-ai-excerpt]").value, "Test\n\nExample text");
+    q("[data-ai-excerpt]").value = "Example text";
     click("[data-ai-generate]");
     await new Promise((resolve) => setImmediate(resolve));
-    assert.deepEqual(calls, [["Test\n\nExample text", "Summarize"]]);
+    assert.deepEqual(calls, [["Example text", "Summarize"]]);
     assert.equal(db.rows[0].result, "Original");
     assert.equal(q(".ndb-pop").querySelector("script"), null);
     q("[data-ai-result]").value = "Edited";

@@ -12,7 +12,7 @@ const compact = {
   type: "boolean",
   default: false,
   description:
-    "Return only IDs and field values, skipping card bodies, comments and attachments.",
+    "Return only IDs and field values. Comments are never included. Compact mode also skips card bodies and attachment metadata.",
 };
 const string = { type: "string" };
 const title = { type: "string", maxLength: 300 };
@@ -114,7 +114,7 @@ export const tools = [
   ),
   tool(
     "list_rows",
-    "List up to 100 visible rows with field IDs as keys. Optional viewId applies saved filters and sorts before paging. Read get_page for the full body.",
+    "List up to 100 visible rows with field IDs as keys. Optional viewId applies saved filters and sorts before paging. Attachments expose name, type and size only. Comments are excluded. Read get_page for the full body.",
     {
       id,
       offset,
@@ -227,7 +227,7 @@ export function validateArgs(name, args) {
   return !tool.annotations.readOnlyHint;
 }
 
-export const release = "0.3.0";
+export const release = "0.3.1";
 export const protocols = [
   "2026-07-28",
   "2025-11-25",
@@ -307,8 +307,17 @@ export function openAPI(origin) {
         background: color,
         notes: string,
         nextOffset: offset,
-        comments: array({ type: "object" }),
-        attachments: array({ type: "object" }),
+        attachments: array({
+          ...obj(
+            {
+              name: string,
+              type: string,
+              size: { type: "integer", minimum: 0 },
+            },
+            ["name"],
+          ),
+          additionalProperties: false,
+        }),
       },
       ["id"],
     ),

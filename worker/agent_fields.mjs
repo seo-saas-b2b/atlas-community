@@ -74,6 +74,8 @@ const internal = new Set([
   "prototype",
   "id",
   "deleted",
+  "atlasArchived",
+  "nextOffset",
   "notesHTML",
   "notionMedia",
   "recordSupplement",
@@ -91,10 +93,24 @@ const internal = new Set([
   "background",
 ]);
 const customFields = (db) =>
-  (db.properties || []).filter(
+  (Array.isArray(db.properties) ? db.properties : []).filter(
     (f) =>
       typeof f?.id === "string" && !internal.has(f.id) && !builtIn.has(f.id),
   );
+// Only declared cell fields may participate in reads, including formulas and
+// saved view predicates. Leave the stored schema intact for editor saves.
+export function readDatabase(db) {
+  return {
+    ...db,
+    properties: customFields(db).map((field) => ({
+      ...field,
+      name: typeof field.name === "string" ? field.name : field.id,
+      type: typeof field.type === "string" ? field.type : "text",
+      formula: typeof field.formula === "string" ? field.formula : "",
+    })),
+    rows: db.rows.filter((row) => !row.deleted && !row.atlasArchived),
+  };
+}
 function aliases(db) {
   const custom = new Set(customFields(db).map((f) => f.id));
   return Object.fromEntries(
@@ -177,7 +193,7 @@ export function schema(p, version) {
   });
   return {
     id: p.id,
-    title: p.title,
+    title: typeof p.title === "string" ? p.title : "",
     version,
     rows: db.rows.filter((r) => !r.deleted && !r.atlasArchived).length,
     aliases: links,
@@ -185,19 +201,53 @@ export function schema(p, version) {
     fields,
   };
 }
-export function customValues(db, row) {
-  const values = Object.fromEntries(
-    customFields(db)
-      .filter((f) => f.type === "formula" || Object.hasOwn(row, f.id))
-      .map((f) => [
-        f.id,
-        f.type === "formula"
-          ? globalThis.AtlasFormulas.value(db, row, f.id)
-          : row[f.id],
-      ]),
-  );
+// Older imports sometimes store a person or label as an object together with
+// account IDs, addresses, resource links and other private provider metadata.
+// Only expose its display value. Keep scalar cells and multi-selects typed.
+export function cellValue(value, pages, person = false) {
+  const display = (v) => {
+    if (v !== null && typeof v === "object")
+      v =
+        [v.plain_text, v.name, v.title].find((s) => typeof s === "string") ??
+        "";
+    if (typeof v !== "string" || !pages) return v;
+    if (person && /^\s*\[\s*\{/.test(v)) {
+      try {
+        const people = JSON.parse(v);
+        if (Array.isArray(people))
+          return people
+            .map((item) => item?.name ?? item?.plain_text)
+            .filter((name) => typeof name === "string")
+            .join(", ");
+      } catch {
+        // A non-JSON label is an ordinary display name.
+      }
+    }
+    return v.includes("user://") ? globalThis.cleanAtlasText(v, pages) : v;
+  };
+  return Array.isArray(value) ? value.map(display) : display(value);
+}
+export function customValues(db, row, pages) {
+  const values = {};
+  const formulas = [];
+  for (const f of customFields(db)) {
+    if (f.type === "formula") formulas.push(f.id);
+    else if (Object.hasOwn(row, f.id))
+      values[f.id] = cellValue(row[f.id], pages, f.type === "person");
+  }
   for (const [main, key] of Object.entries(aliases(db)))
-    if (Object.hasOwn(row, main)) values[key] = row[main];
+    if (Object.hasOwn(row, main))
+      values[key] = cellValue(row[main], pages, main === "assignee");
+  // Compute derived values from the same projected cells, including aliases.
+  // An imported person field, for instance, may contain a full directory entry.
+  if (formulas.length) {
+    const input = { ...values };
+    for (const key of builtIn)
+      if (Object.hasOwn(row, key))
+        input[key] = cellValue(row[key], pages, key === "assignee");
+    for (const key of formulas)
+      values[key] = globalThis.AtlasFormulas.value(db, input, key);
+  }
   return values;
 }
 // Option changes are additive: omitting a label can never remove it or rewrite cells.

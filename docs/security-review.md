@@ -1,6 +1,6 @@
-# Atlas Community 0.3.0 security review
+# Atlas Community 0.3.1 security review
 
-**Release engineering self-review · 30 December 2026**
+**Release engineering self-review · 31 December 2026**
 
 **Recommendation** — Start with a private installation and fictional accounts. Before adding confidential records, test account recovery, member offboarding and a restore on your chosen platform. For disclosure and support, see [Security](../SECURITY.md).
 
@@ -14,10 +14,10 @@ The review considered unauthorized web requests, overbroad agent permissions, st
 
 ## Controls and changes verified in source
 
-| Area | Behavior in 0.3.0 |
+| Area | Behavior in 0.3.1 |
 | --- | --- |
 | First use | Standard setup requires an empty database, binds it to a key fingerprint and consumes a one-time activation code. Repeating setup cannot reset the owner. |
-| Browser sessions | Login uses a browser-derived password value, a salted verifier and database-backed throttling. Session tokens are random, stored as hashes and expire after 14 days. HTTPS cookies use `Secure`, `HttpOnly` and `SameSite=Lax`. The owner can sign out the current owner session, all other owner sessions or all owner sessions. |
+| Browser sessions | Login uses a browser-derived password value, a salted verifier and database-backed throttling. Session tokens are random, stored as hashes and expire after 60 minutes of inactivity by default or 14 days at most. Restoring a hidden tab requires an identity check. HTTPS cookies use `Secure`, `HttpOnly` and `SameSite=Lax`. The owner can sign out the current owner session, all other owner sessions or all owner sessions. |
 | [Two-step verification](account.md) | Owners and members can enroll separate TOTP authenticators. Setup binds the pending secret to the current session for ten minutes. The browser generates the QR code locally. The server encrypts enrolled secrets, checks fresh six-digit codes and rejects reused time steps. Enabling or disabling verification ends the other sessions for that identity. |
 | Owner recovery | Enabling verification replaces the recovery code. Each code works once for up to 180 days. Recovery clears the owner factor, owner and member sessions, pending invitations, agent grants and MCP import approvals. Members keep their accounts and authenticators. Ordinary owner password changes invalidate the owner sessions and recovery code while preserving the authenticator and agent tokens. |
 | Invitations | The owner issues a single-use code for one workspace, email and role. Codes expire after 24 hours. Reissuing a pending invitation replaces the code. Acceptance authenticates an existing account or assigns a new identity. Atlas sends no email or mailbox challenge. The owner must verify the recipient and deliver the code privately. |
@@ -51,6 +51,7 @@ npm run test:browser
 
 Set `ATLAS_CHROMIUM` to an existing local executable to skip the Chromium download. Review the following checks before each release.
 
+- [Idle timeouts](../cloudflare/session.test.mjs) cover session migration and expiration. [Browser privacy](../worker/screen-privacy.test.mjs), [image controls](../worker/image-privacy.test.mjs) and [agent responses](../worker/agent-privacy.test.mjs) cover the outbound data changes.
 - [Account controls](../cloudflare/security.test.mjs) cover an expired code, parallel attempts, session revocation, transaction rollback and compatibility with older installations.
 - [Member tests](../cloudflare/members.test.mjs) cover workspace boundaries, invitation replacement, simultaneous claims, role changes, revocation and re-invitation with a fresh identity.
 - [Owner authenticator tests](../cloudflare/totp.test.mjs) and [member authenticator tests](../cloudflare/member-factor.test.mjs) cover enrollment, verification and replay protection.
@@ -67,7 +68,7 @@ Review the dependency audit against current advisories each time you build. Pack
 ## Remaining operator actions
 
 1. **Protect account access.** Enable two-step verification for the owner and each member. Enrollment is optional per account. Keep the owner recovery code, installation key, authenticator backups and encrypted database backups separate. There is no email reset. Verify a member’s identity privately before replacing a lost account.
-2. **Limit data leaving the installation.** Review [external data flows](architecture.md) before enabling assistants or remote images. Avoid logging authorization headers, request bodies and upload query strings containing filenames.
+2. **Limit data leaving the installation.** Review [privacy controls](privacy.md) and [external data flows](architecture.md) before enabling assistants or remote images. Avoid logging authorization headers, request bodies, upload name headers and legacy query strings containing filenames.
 3. **Validate the target environment.** Confirm HTTPS, proxy configuration, private storage, token revocation and restoration with a disposable installation before onboarding real data.
 
 The review covers source and local integration checks. It provides no live penetration test, independent security audit, certification or hosted deployment assurance.

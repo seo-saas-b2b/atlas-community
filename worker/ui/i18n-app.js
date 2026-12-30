@@ -1,4 +1,34 @@
 window.AtlasI18n.register({
+  "Images externes": ["External images", "Imágenes externas"],
+  Autorisées: ["Allowed", "Permitidas"],
+  Bloquées: ["Blocked", "Bloqueadas"],
+  "Les sites qui hébergent ces images peuvent voir votre adresse IP et l’heure de consultation. Les recherches Unsplash transmettent les termes saisis.":
+    [
+      "Image hosts can see your IP address and when you view an image. Unsplash receives the terms you search for.",
+      "Los sitios de imágenes pueden ver tu dirección IP y la hora de consulta. Unsplash recibe los términos de búsqueda.",
+    ],
+  "Ce choix vaut pour cette session dans ce navigateur. Les fichiers importés restent disponibles. La page se rechargera.":
+    [
+      "This applies to this session in this browser. Uploaded files stay available. The page will reload.",
+      "Solo se aplica a esta sesión en este navegador. Los archivos subidos seguirán disponibles. La página se recargará.",
+    ],
+  "L’administrateur a désactivé les images externes. Vous pouvez importer un fichier.":
+    [
+      "Your administrator has disabled external images. You can still upload a file.",
+      "El administrador ha desactivado las imágenes externas. Puedes subir un archivo.",
+    ],
+  "Bloquer les images externes": [
+    "Block external images",
+    "Bloquear imágenes externas",
+  ],
+  "Autoriser pour cette session": [
+    "Allow for this session",
+    "Permitir durante esta sesión",
+  ],
+  "Impossible de modifier l’autorisation. Réessayez.": [
+    "Couldn’t change image permissions. Try again.",
+    "No se pudieron cambiar los permisos de imágenes. Inténtalo de nuevo.",
+  ],
   Paramètres: ["Settings", "Ajustes"],
   Langue: ["Language", "Idioma"],
   "Langue de l’interface": ["Interface language", "Idioma de la interfaz"],

@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.3.1
+
+This security update limits unattended sessions and gives users control over information sent outside Atlas.
+
+- End browser sessions after 60 minutes of inactivity by default. Check the account before revealing a restored tab.
+- Block remote images until the viewer opts in for that session. Operators can disable Gemini, Unsplash and remote images with `ATLAS_LOCAL_ONLY=1`.
+- Review and edit the request before sending it to Gemini. Calm can mask detected email addresses or remove the page excerpt.
+- Limit attachment details in MCP and REST responses, exclude internal comments from agent searches and keep upload names out of new client URLs.
+- Strengthen browser request checks and update the local Cloudflare simulator’s WebSocket dependency.
+
+Back up the database and preserve the installation key. Session tables update automatically. Some users will need to sign in again. Reload open tabs before using Calm. Existing agent grants remain separate from browser sessions. See [privacy controls](docs/privacy.md) for configuration and limits.
+
 ## 0.3.0
 
 Atlas now supports individual accounts for private team workspaces.

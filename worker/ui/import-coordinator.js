@@ -157,7 +157,6 @@
       const params = new URLSearchParams({
         workspaceId,
         pid: f.pageId,
-        name: f.name,
         placeholder: f.placeholder,
         digest: f.hash,
       });
@@ -165,6 +164,7 @@
         method: "POST",
         headers: {
           "X-Atlas-Upload": "1",
+          "X-Atlas-File-Name": encodeURIComponent(f.name),
           "Content-Type": f.file.type || "application/octet-stream",
         },
         body: f.file,

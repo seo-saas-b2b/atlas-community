@@ -152,6 +152,47 @@ try {
   step("Sign in on a narrow dark screen and revoke that session");
   const phone = await client(true);
   await signIn(phone, initial);
+  step("Review an external request on mobile without contacting a provider");
+  const outbound = [];
+  await phone.route("**/api/calm", async (route) => {
+    outbound.push(route.request().postDataJSON());
+    await route.fulfill({ json: { text: "Fictional answer" } });
+  });
+  await phone.evaluate(() => {
+    // Enable the form for this page only. No provider credential is saved.
+    me.gemini = true;
+    calm();
+  });
+  await phone.fill("#question", "Send to person@example.invalid");
+  await phone.click('#modal [data-a="ai"][data-v="ask"]');
+  await fits(phone, "#calm-review");
+  await phone.click("#calm-review [data-cancel]");
+  assert.equal(outbound.length, 0);
+  await phone.click('#modal [data-a="ai"][data-v="ask"]');
+  await phone.click("#calm-review [data-mask]");
+  await phone.click("#calm-review [data-clear]");
+  await phone.click("#calm-review [data-send]");
+  await phone.waitForSelector("#resultText");
+  assert.equal(outbound.length, 1);
+  assert.equal(outbound[0].text, "");
+  assert.equal(outbound[0].prompt, "Send to [email]");
+  assert.equal(outbound[0].reviewed, true);
+  await phone.keyboard.press("Escape");
+  await phone.waitForSelector("#modal", { state: "hidden" });
+  step("Check the session before redisplaying a restored workspace");
+  await phone.evaluate(() =>
+    window.dispatchEvent(
+      new PageTransitionEvent("pagehide", { persisted: true }),
+    ),
+  );
+  await phone.waitForSelector("#atlas-privacy-cover[open]");
+  await phone.evaluate(() =>
+    window.dispatchEvent(
+      new PageTransitionEvent("pageshow", { persisted: true }),
+    ),
+  );
+  await phone.waitForSelector("#atlas-privacy-cover", { state: "hidden" });
+  await phone.waitForSelector("#body.notion-editor");
   await settings(desktop);
   assert.equal(await desktop.locator("#atlas-security li").count(), 2);
   await action(desktop, "others");
