@@ -172,9 +172,9 @@
       "Código copiado. Borra el portapapeles después de compartirlo.",
     ],
     manual: [
-      "Select and copy the code manually.",
-      "Sélectionnez et copiez le code manuellement.",
-      "Selecciona y copia el código manualmente.",
+      "Select Show to copy the code manually.",
+      "Sélectionnez Afficher pour copier le code manuellement.",
+      "Elige Mostrar para copiar el código manualmente.",
     ],
     reveal: ["Show", "Afficher", "Mostrar"],
     conceal: ["Hide", "Masquer", "Ocultar"],
@@ -305,7 +305,8 @@
       message = q(".am-status");
     let busy = false,
       closed = false,
-      issued = false,
+      inviteCode,
+      revealTimer,
       profile = null,
       enrollPassword = null,
       expiryTimer,
@@ -316,6 +317,8 @@
     };
     const reset = () => {
       clearTimeout(expiryTimer);
+      clearTimeout(revealTimer);
+      inviteCode = undefined;
       enrollPassword = null;
       const secret = q("#member-secret");
       if (secret) secret.textContent = "";
@@ -332,13 +335,21 @@
       body.scrollTop = 0;
       q("h2").focus({ preventScroll: true });
     }
+    function showInvitation(show) {
+      clearTimeout(revealTimer);
+      const field = q("#member-code");
+      if (!field || !inviteCode) return;
+      field.type = show ? "text" : "password";
+      field.value = show ? inviteCode : "";
+      q("[data-member=reveal]").textContent = t(show ? "conceal" : "reveal");
+      if (show) {
+        field.select();
+        revealTimer = setTimeout(() => showInvitation(false), 30000);
+      }
+    }
     function conceal() {
       if (!document.hidden) return;
-      const field = q("#member-code");
-      if (field) {
-        field.type = "password";
-        q("[data-member=reveal]").textContent = t("reveal");
-      }
+      showInvitation(false);
       if (q("details")) q("details").open = false;
     }
     function dispose() {
@@ -354,7 +365,7 @@
     }
     function leave(exit = false) {
       if (busy || closed) return;
-      if (issued && !confirm(t("leave"))) return;
+      if (inviteCode && !confirm(t("leave"))) return;
       dispose();
       if (exit) onClose();
       else if (trigger?.isConnected) trigger.focus({ preventScroll: true });
@@ -422,7 +433,6 @@
           }),
       );
     function inviteForm() {
-      issued = false;
       frame(
         "inviteTitle",
         `<form>
@@ -453,18 +463,17 @@
         !/^[a-f0-9]{64}$/.test(result.code)
       )
         throw Error();
-      issued = true;
       frame(
         "codeTitle",
         `<strong>${esc(email)}</strong><small>${esc(workspace.name)} · ${esc(t(role))}</small>
       <p>${esc(t("privacy"))}</p>
       <label for="member-code">${expiry(result.expires)}</label>
-      <input id="member-code" type="password" readonly autocomplete="off" spellcheck="false">
+      <input id="member-code" placeholder="••••••••••••" type="password" readonly autocomplete="off" spellcheck="false">
       <div class="am-actions">${button("reveal")}${button("copy")}${button("done", "done", "am-primary")}</div>
       <p>${esc(t("instructions"))} ${result.existing ? esc(t("existing")) : ""}</p>
       <small>${esc(location.origin)}</small>`,
       );
-      q("#member-code").value = result.code;
+      inviteCode = result.code;
     }
     const otpField = () =>
       `<label for="member-otp">${esc(t("otp"))}</label><input id="member-otp" autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required>`;
@@ -507,16 +516,20 @@
         canvas.remove();
         if (!closed) q("details").open = true;
       }
-      if (!closed)
-        expiryTimer = setTimeout(
-          () => {
-            if (!closed && !busy) {
-              factorForm();
-              status("expired", true);
-            }
-          },
-          Math.min(600000, Math.max(1, reply.expires - Date.now())),
-        );
+      if (closed) return;
+      const expire = () => {
+        if (closed || !enrollPassword) return;
+        if (busy) {
+          expiryTimer = setTimeout(expire, 1000);
+          return;
+        }
+        factorForm();
+        status("expired", true);
+      };
+      expiryTimer = setTimeout(
+        expire,
+        Math.min(600000, Math.max(1, reply.expires - Date.now())),
+      );
     }
     function passwordForm() {
       const field = (key, label) =>
@@ -537,9 +550,10 @@
         return run(async () => {
           const otp = q("#member-otp")?.value;
           if (otp) q("#member-otp").value = "";
-          const password =
-            enrollPassword ||
-            (await derive(q("#member-current").value, profile));
+          const current = q("#member-current");
+          const pending = enrollPassword || derive(current.value, profile);
+          if (current) current.value = "";
+          const password = await pending;
           const action = enrollPassword
             ? "mfa-enable"
             : profile.mfaEnabled
@@ -573,10 +587,12 @@
         run(async () => {
           const otp = q("#member-otp")?.value;
           if (otp) q("#member-otp").value = "";
-          const [password, newPassword] = await Promise.all([
+          const pending = Promise.all([
             derive(current.value, profile),
             derive(next.value, profile),
           ]);
+          current.value = next.value = repeat.value = "";
+          const [password, newPassword] = await pending;
           await post("password", { password, newPassword, otp });
           dispose();
           onSignOut();
@@ -615,26 +631,19 @@
             status("revoked");
           });
         }
-        case "reveal": {
-          const field = q("#member-code"),
-            show = field.type === "password";
-          field.type = show ? "text" : "password";
-          control.textContent = t(show ? "conceal" : "reveal");
-          if (show) field.select();
-          return;
-        }
-        case "copy":
+        case "reveal":
+          return showInvitation(q("#member-code").type === "password");
+        case "copy": {
+          const field = q("#member-code");
+          showInvitation(false);
           try {
-            await navigator.clipboard.writeText(q("#member-code").value);
-            status("copied");
+            await navigator.clipboard.writeText(inviteCode);
+            if (field.isConnected) status("copied");
           } catch {
-            if (closed || !q("#member-code")) return;
-            q("#member-code").type = "text";
-            q("[data-member=reveal]").textContent = t("conceal");
-            q("#member-code").select();
-            status("manual");
+            if (field.isConnected) status("manual");
           }
           return;
+        }
         case "done":
           inviteForm();
           return run(refresh);

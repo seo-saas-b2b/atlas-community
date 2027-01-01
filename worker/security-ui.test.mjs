@@ -182,7 +182,7 @@ test("A recovery code is masked, copied only on request, cleared on exit and rev
   await submit();
   const field = q("#security-code");
   assert.equal(field.type, "password");
-  assert.equal(field.value, code);
+  assert.equal(field.value, "");
   assert.ok(!q("#atlas-security").outerHTML.includes(code));
   w.confirm = () => false;
   q("#atlas-security").dispatchEvent(
@@ -191,8 +191,10 @@ test("A recovery code is masked, copied only on request, cleared on exit and rev
   assert.ok(q("#security-code"));
   await click("reveal");
   assert.equal(field.type, "text");
+  assert.ok(field.value === code);
   await click("reveal");
   assert.equal(field.type, "password");
+  assert.equal(field.value, "");
   let copy;
   Object.defineProperty(w.navigator, "clipboard", {
     value: { writeText: (s) => (copy = s) },
@@ -268,6 +270,7 @@ test("Hidden tabs mask recovery codes and session termination clears them", asyn
   Object.defineProperty(w.document, "hidden", { value: true });
   w.document.dispatchEvent(new w.Event("visibilitychange"));
   assert.equal(field.type, "password");
+  assert.equal(field.value, "");
   assert.equal(q("[data-security=reveal]").textContent, "Show code");
   w.dispatchEvent(new w.Event("atlas-session-end"));
   assert.equal(field.value, "");
@@ -349,4 +352,24 @@ test("Member security respects the admin ceiling and never presents owner action
   await click("mfa");
   assert.equal(state.memberAction, "mfa");
   assert.equal(q("#atlas-security"), null);
+});
+
+test("Recovery code reveals expire without ending the save workflow", async (t) => {
+  const { w, q, click, submit, code } = await setup(t);
+  await click("recovery");
+  q("#security-current").value = current;
+  await submit();
+  const field = q("#security-code");
+  let expire;
+  w.setTimeout = (fn, ms) => {
+    assert.equal(ms, 30000);
+    expire = fn;
+  };
+  await click("reveal");
+  assert.ok(field.value === code);
+  expire();
+  assert.equal(field.value, "");
+  assert.equal(field.type, "password");
+  await click("reveal");
+  assert.ok(field.value === code);
 });

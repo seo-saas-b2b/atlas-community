@@ -260,6 +260,20 @@ async function dispatch(request, env) {
     BUCKET: bucket,
     // Carry only a digest across the trusted server boundary. The grant
     // INSERT verifies the session again, inside the same SQL statement.
+    browserSession:
+      signed &&
+      (path.startsWith("/media/") ||
+        [
+          "/api/save",
+          "/api/load",
+          "/api/history",
+          "/api/historyRestore",
+          "/api/newRestricted",
+          "/api/upload",
+          "/api/inbox",
+        ].includes(path))
+        ? await cookieHash(request)
+        : null,
     ownerSession:
       owner &&
       [

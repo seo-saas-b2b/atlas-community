@@ -1,4 +1,10 @@
-import { rank, isAdmin, resolveAccess, projectData } from "./access.mjs";
+import {
+  rank,
+  isAdmin,
+  resolveAccess,
+  targetAccess,
+  projectData,
+} from "./access.mjs";
 
 const miss = (message = "Accès refusé", status = 403) => {
   throw Object.assign(Error(message), { status });
@@ -49,8 +55,9 @@ export function activeMembers(ctx) {
   );
 }
 export function forPage(ctx, data, members, pid, acl = getACL(ctx.s)) {
+  const roleFor = targetAccess(data, acl, pid);
   return members
-    .map((m) => ({ ...m, access: resolveAccess(data, acl, m.id, m.role)[pid] }))
+    .map((m) => ({ ...m, access: roleFor(m.id, m.role) }))
     .filter((m) => rank(m.access) > 0);
 }
 function visibleTeam(t, uid, role) {
@@ -151,7 +158,11 @@ export async function grantsView(ctx, data) {
     sharedPageIds,
     privatePageIds,
     detached,
-    roles: Object.fromEntries(scoped.pages.map((p) => [p.id, roles[p.id]])),
+    // Only reuse this request's role table when the projection omitted no IDs.
+    roles:
+      scoped.pages.length === data.pages.length
+        ? roles
+        : Object.fromEntries(scoped.pages.map((p) => [p.id, roles[p.id]])),
     commentCounts: Object.fromEntries(
       totals
         .filter((c) => rank(roles[c.pid]) > 0)
@@ -200,7 +211,7 @@ function transaction(ctx, acl) {
 function requirePage(ctx, data, pid, acl) {
   const page = data.pages.find((p) => p.id === pid && !p.deleted);
   if (!page || !validKey(pid)) miss("Page introuvable", 404);
-  if (!canManage(resolveAccess(data, acl, ctx.uid, ctx.s.role)[pid])) miss();
+  if (!canManage(targetAccess(data, acl, pid)(ctx.uid, ctx.s.role))) miss();
   return page;
 }
 function adminTarget(ctx, role) {
@@ -231,7 +242,7 @@ export async function acceptInvite(ctx, invite) {
     if (
       !p ||
       !allowedPage(invite.role, p) ||
-      !canManage(resolveAccess(data, acl, invite.issuedBy, issuer.role)[p.id])
+      !canManage(targetAccess(data, acl, p.id)(invite.issuedBy, issuer.role))
     )
       miss("Invitation expirée ou déjà utilisée", 404);
     const policy = policyFor(acl, p.id);
@@ -289,7 +300,7 @@ export async function requestAccess(ctx) {
   const data = await read(s);
   if (
     !data.pages.some((p) => p.id === b.pageId && !p.deleted) ||
-    rank(resolveAccess(data, getACL(s), uid, s.role)[b.pageId])
+    rank(targetAccess(data, getACL(s), b.pageId)(uid, s.role))
   )
     return { ok: true };
   const now = Date.now();
@@ -367,7 +378,7 @@ export async function manage(ctx) {
       if (!person || normalizeEmail(person.email) !== item.email)
         miss("Demande introuvable", 404);
       const mode = who(item.issuedBy)?.role;
-      if (rank(resolveAccess(data, acl, item.issuedBy, mode)[page.id]))
+      if (rank(targetAccess(data, acl, page.id)(item.issuedBy, mode)))
         miss("Cette personne a déjà accès à la page.", 409);
       const policy = policyFor(acl, page.id);
       policy.grants.push({ type: "user", id: item.issuedBy, role: b.role });
@@ -575,11 +586,13 @@ export async function manage(ctx) {
     const links = results.filter((g) => !page || g.pageId === page.id);
     if (!page) return { links };
     const policy = policyFor(acl, page.id);
-    const roles = resolveAccess(data, acl, uid, s.role);
-    const hiddenParent = page.parent && !rank(roles[page.parent]);
-    const parentTitle = hiddenParent
-      ? undefined
-      : data.pages.find((p) => p.id === page.parent)?.title;
+    const inheritedRole = page.parent
+      ? targetAccess(data, acl, page.parent)(uid, s.role)
+      : s.role;
+    const parentTitle =
+      page.parent && rank(inheritedRole)
+        ? data.pages.find((p) => p.id === page.parent)?.title
+        : undefined;
     const effective = forPage(ctx, data, members, page.id, acl).map((m) => ({
       userId: m.id,
       role: m.access,
@@ -590,7 +603,7 @@ export async function manage(ctx) {
         ...policy,
         grants: policy.grants.filter((g) => !hiddenTeamGrant(g)),
       },
-      inheritedRole: page.parent ? roles[page.parent] : s.role,
+      inheritedRole,
       parentTitle,
       effective,
     };
@@ -666,7 +679,7 @@ export async function manage(ctx) {
       );
     }
     acl.pages[page.id] = { mode: b.mode, grants };
-    if (!canManage(resolveAccess(data, acl, uid, s.role)[page.id]))
+    if (!canManage(targetAccess(data, acl, page.id)(uid, s.role)))
       invalid("Conservez votre accès complet à cette page.");
     return tx.apply(
       a,

@@ -186,12 +186,29 @@ test("The invite dialog escapes identity data, masks the code, handles revocatio
   await idle(q);
   const input = q("#member-code");
   assert.equal(input.type, "password");
-  assert.ok(input.value === code);
+  assert.equal(input.value, "");
+  let expire;
+  const timer = w.setTimeout;
+  w.setTimeout = (fn, ms) => {
+    if (ms !== 30000) return timer(fn, ms);
+    expire = fn;
+  };
   q("[data-member=reveal]").click();
   assert.equal(input.type, "text");
+  assert.ok(input.value === code);
+  expire();
+  assert.equal(input.value, "");
+  q("[data-member=reveal]").click();
+  q("[data-member=copy]").click();
+  await Promise.resolve();
+  assert.equal(input.value, "");
+  assert.equal(input.type, "password");
+  q("[data-member=reveal]").click();
+  assert.ok(input.value === code);
   Object.defineProperty(w.document, "hidden", { value: true });
   w.document.dispatchEvent(new w.Event("visibilitychange"));
   assert.equal(input.type, "password");
+  assert.equal(input.value, "");
   assert.equal(q("[data-member=reveal]").textContent, "Show");
   assert.equal(w.localStorage.length, 0);
   assert.ok(!q("body").innerHTML.includes(code));
@@ -218,6 +235,8 @@ test("Member password changes use the profile email and require a second factor 
   q("#member-repeat").value = next;
   q("#member-otp").value = "123456";
   q("button[type=submit]").click();
+  for (const id of ["current", "new", "repeat", "otp"])
+    assert.equal(q("#member-" + id).value, "");
   await idle(q);
   assert.equal(calls[1].path, "/_atlas/member-password");
   assert.ok(calls[1].body.password === derived(password));
@@ -225,4 +244,54 @@ test("Member password changes use the profile email and require a second factor 
   assert.equal(calls[1].body.otp, "123456");
   assert.equal(signedOut.count, 1);
   assert.equal(q("#atlas-members"), null);
+});
+
+test("Member setup expires even when the timer fires during a failed confirmation", async (t) => {
+  const { w, q, open, post } = dialog(t, true, true);
+  let expire, finish;
+  post((path) => {
+    if (path.endsWith("mfa-start"))
+      return Response.json({
+        ok: true,
+        secret: "A".repeat(32),
+        uri: "otpauth://totp/Atlas:test",
+        expires: Date.now() + 600000,
+      });
+    if (path.endsWith("mfa-enable"))
+      return new Promise((resolve) => {
+        finish = resolve;
+      });
+    return Response.json({ ok: true, email, salt, mfaEnabled: false });
+  });
+  w.AtlasQR = async (canvas) => {
+    canvas.width = 136;
+  };
+  open();
+  await idle(q);
+  const timer = w.setTimeout;
+  w.setTimeout = (fn, ms) => {
+    if (ms < 500000 && ms !== 1000) return timer(fn, ms);
+    expire = fn;
+  };
+  q("#member-current").value = password;
+  q("button[type=submit]").click();
+  assert.equal(q("#member-current").value, "");
+  await idle(q);
+  const key = q("#member-secret"),
+    qr = q("#member-qr");
+  assert.equal(key.textContent.length, 32);
+  assert.equal(qr.width, 136);
+  q("#member-otp").value = "123456";
+  q("button[type=submit]").click();
+  await Promise.resolve();
+  const scheduled = expire;
+  expire = null;
+  scheduled();
+  assert.equal(typeof expire, "function");
+  finish(Response.json({ ok: false }, { status: 401 }));
+  await idle(q);
+  expire();
+  assert.equal(key.textContent, "");
+  assert.equal(qr.width, 0);
+  assert.equal(q("#member-secret"), null);
 });

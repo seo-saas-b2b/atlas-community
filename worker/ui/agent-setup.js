@@ -37,6 +37,10 @@
       "Copia el token ahora. Atlas no volverá a mostrarlo.",
     ],
     "Afficher le jeton": ["Reveal token", "Mostrar token"],
+    "Copie indisponible. Affichez le jeton pour le copier manuellement.": [
+      "Copy unavailable. Reveal the token to copy it manually.",
+      "No se puede copiar. Muestra el token para copiarlo manualmente.",
+    ],
     "Masquer le jeton": ["Hide token", "Ocultar token"],
     "Configuration du client": ["Client setup", "Configuración del cliente"],
     "Ajoutez ce bloc à config.toml et définissez ATLAS_TOKEN dans l’environnement de Codex.":
@@ -504,17 +508,26 @@
       },
       { signal: controller.signal },
     );
-    window.addEventListener("pagehide", () => display(false), {
-      signal: controller.signal,
-    });
-    // Drop access to the token on return, dismiss, sign out or panel replacement.
-    const removal = new MutationObserver(() => {
-      if (pane.isConnected && modal.open) return;
-      display(false);
+    // Discard the credential synchronously on navigation or session end.
+    // Back-forward cache restoration must not reactivate this panel.
+    function discard() {
       token = "";
+      display(false);
       controller.abort();
       removal.disconnect();
+    }
+    const removal = new MutationObserver(() => {
+      if (!pane.isConnected || !modal.open) discard();
     });
+    for (const event of ["pagehide", "atlas-session-end"])
+      window.addEventListener(
+        event,
+        () => {
+          discard();
+          if (pane.isConnected && modal.open) modal.close();
+        },
+        { signal: controller.signal },
+      );
     removal.observe(modal, {
       childList: true,
       attributes: true,
@@ -523,17 +536,14 @@
     removal.observe(document.body, { childList: true });
     async function copy(header) {
       if (!token) return;
+      display(false);
       try {
         await navigator.clipboard.writeText(header ? "Bearer " + token : token);
-        display(false);
-        copyResult.textContent = t("Jeton copié");
+        if (token) copyResult.textContent = t("Jeton copié");
       } catch {
-        if (!token || document.hidden) return;
-        display(true);
-        field.focus();
-        field.setSelectionRange(header ? 0 : 7, field.value.length);
+        if (!token) return;
         copyResult.textContent = t(
-          "Copie indisponible. Sélectionnez le jeton manuellement.",
+          "Copie indisponible. Affichez le jeton pour le copier manuellement.",
         );
       }
     }

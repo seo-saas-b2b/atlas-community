@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.5.3
+
+- Reuse unchanged sidebar rows on page switches while recomputing visibility, selection and recent pages. Resolve a page’s sharing audience along its parent chain. See the [measurements](docs/production-review.md).
+- Read an unchanged owner profile and workspace list in one database statement. Avoid rewriting the profile and return only a flag for stored provider credentials.
+- Recheck sessions, permissions and workspace revisions after loading private content and before committing workspace or attachment changes. Discard staged objects when access changes before publication.
+- Keep masked recovery and invitation fields empty, limit reveals to 30 seconds and hide codes on tab changes or copy. Discard newly issued agent tokens on session end or navigation.
+
+Reload open tabs after upgrading. No migration, new activation or password change is required. See the [security review](docs/security-review.md) for scope and limits.
+
 ## 0.5.2
 
 - Fix a sign-in failure that could leave the workspace on “Unavailable · Home”. Internal browser requests now send the Atlas origin consistently, even when the document suppresses referrers. Server origin checks and session controls are unchanged.

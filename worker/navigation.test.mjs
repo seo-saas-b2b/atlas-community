@@ -74,6 +74,44 @@ function ui(t, pages) {
   return { window, q, all, set, calls };
 }
 
+test("Sidebar reuses unchanged rows but refreshes selection, permissions, language and workspace", (t) => {
+  const pages = [
+    { id: "home", title: "Home" },
+    { id: "alpha", title: "Budget", fav: true },
+    { id: "beta", title: "Plan" },
+  ];
+  const { q, set, all, window } = ui(t, pages);
+  const row = () => q("#al-pages [data-node=alpha]");
+  const first = row();
+  const tree = q("aside .tree");
+  tree.scrollTop = 42;
+  set(pages, "alpha");
+  assert.equal(row(), first);
+  assert.equal(all("[data-node=alpha].active").length, 2);
+  assert.equal(q("[data-node=beta].active"), null);
+  assert.ok(first.querySelector("[data-a=child]"));
+  set(pages, "home");
+  assert.equal(tree.scrollTop, 42);
+  assert.equal(q(".al-home").getAttribute("aria-current"), "page");
+  assert.equal(q(".navrow.active"), null);
+  set(pages, "beta");
+  assert.equal(q(".al-home").hasAttribute("aria-current"), false);
+  assert.equal(row(), first);
+  set(pages, "alpha", { roles: { alpha: "viewer" } });
+  assert.equal(first.isConnected, false);
+  assert.equal(q("[data-node=alpha] [data-a=child]"), null);
+  window.AtlasI18n.use("es", false);
+  window.fixture.refresh();
+  assert.match(q(".al-home").textContent, /Inicio/);
+  const previous = row();
+  set(pages, "alpha", { id: "other", roles: { alpha: "viewer" } });
+  assert.equal(previous.isConnected, false);
+  pages[1].title = "Renamed";
+  window.fixture.refresh();
+  assert.match(row().textContent, /Renamed/);
+  assert.doesNotMatch(q("aside").textContent, /Budget/);
+});
+
 test("A large sidebar keeps the selected path, pages siblings in order and rechecks the visible projection", (t) => {
   const pages = Array.from({ length: 135 }, (_, i) => ({
     id: "p" + i,

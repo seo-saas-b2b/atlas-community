@@ -62,7 +62,11 @@ async function createInvite(page) {
   await page.fill("#member-email", email);
   assert.equal(await page.inputValue("#member-role"), "viewer");
   await page.click("#atlas-members button[type=submit]");
+  assert.ok(!(await page.inputValue("#member-code")));
+  await page.click("[data-member=reveal]");
   const code = await page.inputValue("#member-code");
+  await page.click("[data-member=reveal]");
+  assert.ok(!(await page.inputValue("#member-code")));
   assert.ok(code.length === 64);
   assert.equal(await page.getAttribute("#member-code", "type"), "password");
   await page.click("[data-member=done]");

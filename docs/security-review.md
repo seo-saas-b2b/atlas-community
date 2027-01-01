@@ -1,4 +1,4 @@
-# Atlas Community 0.5.2 security review
+# Atlas Community 0.5.3 security review
 
 **Release engineering self-review · 1 January 2027**
 
@@ -16,7 +16,7 @@ The review considered unauthorized web requests, overbroad agent permissions, st
 
 ## Controls and changes verified in source
 
-| Area | Behavior in 0.5.2 |
+| Area | Behavior in 0.5.3 |
 | --- | --- |
 | First use | Standard setup requires an empty database, binds it to a key fingerprint and consumes a one-time activation code. Repeating setup cannot reset the owner. |
 | Encrypted vault | Session-bound reads and writes recheck account identity, enforce a size limit and reject stale revisions. Only ciphertext and envelope metadata enter the vault table. The client handles encryption, search, rotation and note transfer. |
@@ -35,6 +35,10 @@ The review considered unauthorized web requests, overbroad agent permissions, st
 ## Release-specific controls
 
 The browser includes a per-session document precondition on authenticated UI requests. A document from an earlier login cannot use that precondition with a replacement session. Broadcast notifications contain no account identifier and only trigger a server check. Older tabs and API callers that omit this extra header retain the standard cookie and origin checks. Reload all tabs after upgrading.
+
+Workspace loads, history previews, inbox results and ordinary workspace attachment downloads recheck the session, membership, role and workspace revisions after reading stored content. Saves, restores, new restricted pages and uploads check them in the database statement that publishes the change. A conflict can require a refresh. These checks do not recall previously delivered content or cover the separate legacy media adapter. [Regression tests](../worker/startup-guard.test.mjs) change access during storage operations on a disposable database.
+
+Masked invitation and recovery inputs stay empty until the user chooses to reveal them. They hide again after 30 seconds, on tab switch or when using the copy button. The browser still holds the code in memory while the panel is open.
 
 New connection templates contain placeholders. The token stays in browser memory until the creation panel closes. Manual reveal is temporary. Clipboard history and browser extensions remain under device control. The agent check uses its own bearer grant without the browser cookie. Group revocation matches the confirmed hashes, workspace and grant type, and rechecks the owner session at deletion time. New connections made in another tab are unaffected.
 

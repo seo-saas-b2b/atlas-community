@@ -2,7 +2,7 @@
 
 [README](../README.md) · [Security policy](../SECURITY.md) · [Node backups](backup.md)
 
-Atlas Community 0.5.2 has one installation owner. Each collaborator signs in with an individual member account. A person's password and authenticator apply across their workspaces on this installation. The owner chooses each member's role separately per workspace.
+Atlas Community 0.5.3 has one installation owner. Each collaborator signs in with an individual member account. A person's password and authenticator apply across their workspaces on this installation. The owner chooses each member's role separately per workspace.
 
 Open the account menu at the bottom of the sidebar to reach **Settings**. On a phone, open the sidebar first.
 
@@ -39,6 +39,10 @@ Open **Settings → Members** and select the member. Choose a new workspace role
 Changing a role leaves existing page and teamspace grants in place. Check those grants when reducing access. Removal clears the person's direct page grants and team memberships in that workspace. Access to other workspaces continues after signing in again. Removing the last membership deletes the member's login and authenticator. Historical contributions remain.
 
 **If a member loses their password or authenticator**, verify the person's identity privately. Record their intended workspace, teamspace and page permissions. The owner must remove them from every workspace on that installation before creating a replacement invitation. The new account receives a new identity. Restore only the access it still needs and set up verification again. Atlas offers no email reset.
+
+## Handling codes
+
+You can copy a new invitation or recovery code without showing it. **Show** displays the code for up to 30 seconds. Switching to another tab or using the copy button hides it immediately. If clipboard access is blocked, choose **Show** and copy manually. Atlas cannot clear a clipboard, a screenshot or a file saved outside the app.
 
 ## Protect and recover the owner account
 

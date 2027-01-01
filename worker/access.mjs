@@ -32,17 +32,13 @@ function invalid() {
   throw Object.assign(new Error("Page invalide"), { status: 400 });
 }
 
-export function resolveAccess(data, acl, uid, role) {
-  const pages = new Map(data.pages.map((page) => [page.id, page]));
-  if (isAdmin(role))
-    return Object.fromEntries(data.pages.map((page) => [page.id, role]));
+// Create a new evaluator for each principal. Nothing is retained across
+// requests, identities or permission changes.
+function pageRules(acl, uid, role) {
   const base = ["viewer", "commenter", "editor"].includes(role) ? role : "none";
   const teams = new Map();
   const managers = new Set();
-  for (const team of acl?.teams ?? []) {
-    // Workspace bearer keys have no user identity. They cannot inherit
-    // team membership or the implicit read access of an open team.
-    if (!uid) continue;
+  for (const team of (uid && acl?.teams) || []) {
     const member = team.members?.find((m) => m.userId === uid);
     if (member) {
       teams.set(team.id, "full");
@@ -51,28 +47,24 @@ export function resolveAccess(data, acl, uid, role) {
       teams.set(team.id, "viewer");
   }
 
-  const effective = new Map();
-  const resolving = new Set();
-  function visit(id) {
-    if (effective.has(id)) return effective.get(id);
-    const page = pages.get(id);
-    if (!page || resolving.has(id) || resolving.size > 80) invalid();
-    resolving.add(id);
+  return (page, inherited) => {
     const policy =
-      acl?.pages && Object.hasOwn(acl.pages, id) ? acl.pages[id] : null;
+      acl?.pages && Object.hasOwn(acl.pages, page.id)
+        ? acl.pages[page.id]
+        : null;
     let access;
     if (policy?.mode === "restricted") access = "none";
     else if (policy?.mode === "workspace" || !page.parent) access = base;
-    else {
-      const inherited = visit(page.parent);
-      access = inherited === "content" ? "viewer" : inherited;
-    }
-    for (const grant of policy?.grants ?? []) {
+    else access = inherited === "content" ? "viewer" : inherited;
+    // Workspace bearer keys have no user identity and cannot acquire any
+    // individual or team grants, including those from an open team.
+    if (!uid || !policy?.grants) return access;
+    for (const grant of policy.grants) {
       if (!rank(grant.role) || isAdmin(grant.role)) continue;
       const ceiling =
         grant.type === "team"
           ? teams.get(grant.id)
-          : grant.type === "user" && uid && grant.id === uid
+          : grant.type === "user" && grant.id === uid
             ? "full"
             : "none";
       let candidate = levels[Math.min(rank(ceiling), rank(grant.role))];
@@ -86,13 +78,66 @@ export function resolveAccess(data, acl, uid, role) {
       if (candidate === "content" && !page.db) candidate = "viewer";
       if (rank(candidate) > rank(access)) access = candidate;
     }
-    resolving.delete(id);
-    effective.set(id, access);
     return access;
+  };
+}
+
+function pageIndex(data) {
+  const pages = new Map();
+  for (const page of data.pages) {
+    if (!identifier(page?.id) || pages.has(page.id)) invalid();
+    pages.set(page.id, page);
   }
-  return Object.fromEntries(
-    data.pages.map((page) => [page.id, visit(page.id)]),
-  );
+  return pages;
+}
+
+// For the sharing panel, discussions and reader lists, index the snapshot
+// once and evaluate only the target's ancestors for each person.
+export function targetAccess(data, acl, pid) {
+  const pages = pageIndex(data);
+  const chain = [];
+  let page = pages.get(pid);
+  if (!page) return () => "none";
+  for (;;) {
+    if (!page || chain.length > 80) invalid();
+    chain.push(page);
+    if (!page.parent) break;
+    page = pages.get(page.parent);
+  }
+  chain.reverse();
+  return (uid, role) => {
+    if (isAdmin(role)) return role;
+    const evaluate = pageRules(acl, uid, role);
+    let access = "none";
+    for (const p of chain) access = evaluate(p, access);
+    return access;
+  };
+}
+
+export function resolveAccess(data, acl, uid, role) {
+  const admin = isAdmin(role);
+  // Preserve page order and treat inherited object keys as ordinary IDs.
+  const roles = Object.fromEntries(data.pages.map((p) => [p.id, role]));
+  if (admin) return roles;
+  const pages = pageIndex(data);
+  const evaluate = pageRules(acl, uid, role);
+  const depths = new Map();
+  function visit(page, stackDepth) {
+    if (!page || stackDepth > 80) invalid();
+    const id = page.id;
+    if (depths.has(id)) return depths.get(id);
+    const depth = page.parent
+      ? visit(pages.get(page.parent), stackDepth + 1) + 1
+      : 0;
+    // A cached ancestor still counts toward the maximum depth, independent
+    // of the ordering of pages in an imported snapshot.
+    if (depth > 80) invalid();
+    roles[id] = evaluate(page, page.parent ? roles[page.parent] : "none");
+    depths.set(id, depth);
+    return depth;
+  }
+  for (const page of data.pages) visit(page, 0);
+  return roles;
 }
 
 // Disconnected grants appear as roots. A caller must be able to round-trip

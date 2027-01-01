@@ -340,7 +340,11 @@ try {
   await desktop.fill("#security-otp", authenticator(secret, stepIndex));
   await submit(desktop);
   step("Save a recovery code and verify the second factor on a phone");
+  assert.ok(!(await desktop.inputValue("#security-code")));
+  await action(desktop, "reveal");
   const code = await desktop.inputValue("#security-code");
+  await action(desktop, "reveal");
+  assert.ok(!(await desktop.inputValue("#security-code")));
   secrets.push(code);
   assert.ok(/^[0-9a-f]{64}$/.test(code));
   assert.equal(

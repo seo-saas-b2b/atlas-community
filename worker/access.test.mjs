@@ -4,9 +4,11 @@ import {
   rank,
   isAdmin,
   resolveAccess,
+  targetAccess,
   projectData,
   mergeScoped,
 } from "./access.mjs";
+import { forPage } from "./collaboration.mjs";
 
 const page = (id, parent = "") => ({ id, title: id, parent });
 const grant = (id, role, type = "user") => ({ type, id, role });
@@ -482,4 +484,86 @@ test("only the owner can change a locked database structure, row edits still wor
     "list",
   );
   forbidden(() => mergeScoped(diff, data, roles, "editor"));
+});
+
+test("Per-page and workspace decisions agree across users, teams, token scopes and revocations", () => {
+  const { data, acl } = sample();
+  data.pages.push({ ...page("db"), db: { rows: [] } }, page("row", "db"));
+  acl.pages.db = restrict(grant("guest", "content"));
+  acl.teams[0].members.push({ userId: "lead", role: "manager" });
+  acl.pages.open = restrict({
+    ...grant("open", "editor", "team"),
+    managerRole: "full",
+  });
+  const principals = [
+    ["lead", "viewer"],
+    ["guest", "guest"],
+    ["member", "viewer"],
+    ["owner", "owner"],
+    ["unset", "unknown"],
+    [null, "editor"],
+  ];
+  for (const { id } of data.pages) {
+    const access = targetAccess(data, acl, id);
+    for (const [uid, role] of principals)
+      assert.equal(access(uid, role), resolveAccess(data, acl, uid, role)[id]);
+  }
+  const access = targetAccess(data, acl, "open");
+  assert.equal(access("lead", "viewer"), "full");
+  assert.equal(access(null, "editor"), "none");
+  assert.equal(access("lead", "viewer"), "full");
+  assert.equal(targetAccess(data, acl, "row")("guest", "guest"), "viewer");
+  acl.teams[0].members = [];
+  assert.equal(targetAccess(data, acl, "open")("lead", "viewer"), "viewer");
+  acl.pages.open.grants = [];
+  assert.equal(targetAccess(data, acl, "open")("lead", "viewer"), "none");
+  assert.equal(targetAccess(data, acl, "absent")("owner", "owner"), "none");
+});
+
+test("The sharing panel indexes the workspace once, independent of the member count", () => {
+  let reads = 0;
+  const pages = Array.from({ length: 2000 }, (_, i) => ({
+    get id() {
+      reads++;
+      return "p" + i;
+    },
+    parent: i % 8 ? "p" + (i - 1) : "",
+    title: "Example",
+  }));
+  const members = Array.from({ length: 32 }, (_, i) => ({
+    id: "m" + i,
+    role: "viewer",
+  }));
+  const acl = { pages: { p0: restrict(grant("m1", "commenter")) } };
+  const audience = forPage({}, { pages }, members, "p7", acl);
+  assert.deepEqual(audience, [{ ...members[1], access: "commenter" }]);
+  // Count visits instead of asserting wall time on shared CI runners.
+  assert.ok(reads < pages.length * 5);
+});
+
+test("Inheritance depth is order independent and invalid ancestry never grants access", () => {
+  const chain = Array.from({ length: 81 }, (_, i) =>
+    page("p" + i, i ? "p" + (i - 1) : ""),
+  );
+  for (const pages of [chain, [...chain].reverse()]) {
+    assert.equal(resolveAccess({ pages }, {}, "u", "editor").p80, "editor");
+    assert.equal(targetAccess({ pages }, {}, "p80")("u", "editor"), "editor");
+  }
+  const long = [...chain, page("p81", "p80")];
+  for (const pages of [
+    long,
+    [...long].reverse(),
+    [page("a", "b"), page("b", "a")],
+    [page("a", "missing")],
+    [page("a"), page("a")],
+  ]) {
+    assert.throws(() => resolveAccess({ pages }, {}, "u", "viewer"), {
+      status: 400,
+    });
+    assert.throws(
+      () =>
+        targetAccess({ pages }, {}, long.length === pages.length ? "p81" : "a"),
+      { status: 400 },
+    );
+  }
 });

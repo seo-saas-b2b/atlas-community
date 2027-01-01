@@ -323,9 +323,11 @@
       message.classList.toggle("as-error", err);
       message.textContent = key ? t(key) : "";
     };
-    let expiryTimer;
+    let expiryTimer, revealTimer, recoveryCode;
     const reset = () => {
       clearTimeout(expiryTimer);
+      clearTimeout(revealTimer);
+      recoveryCode = undefined;
       const secret = $("#security-key");
       if (secret) secret.textContent = "";
       const canvas = $("#security-qr");
@@ -343,13 +345,21 @@
       title.focus({ preventScroll: true });
     }
     let setupPassword;
+    function showRecovery(show) {
+      clearTimeout(revealTimer);
+      const code = $("#security-code");
+      if (!code || !recoveryCode) return;
+      code.type = show ? "text" : "password";
+      code.value = show ? recoveryCode : "";
+      $("[data-security=reveal]").textContent = t(show ? "conceal" : "reveal");
+      if (show) {
+        code.select();
+        revealTimer = setTimeout(() => showRecovery(false), 30000);
+      }
+    }
     function conceal() {
       if (!document.hidden) return;
-      const code = $("#security-code");
-      if (code) {
-        code.type = "password";
-        $("[data-security=reveal]").textContent = t("reveal");
-      }
+      showRecovery(false);
       if ($("details")) $("details").open = false;
     }
     function dispose() {
@@ -631,12 +641,12 @@
         `
         <p>${esc(t(enabled ? "activated" : "once"))}</p>
         <label for="security-code">${esc(expires(result.expires))}</label>
-        <input id="security-code" type="password" autocomplete="off" readonly spellcheck="false">
+        <input id="security-code" placeholder="••••••••••••" type="password" autocomplete="off" readonly spellcheck="false">
         <div class="as-actions">${button("reveal", "reveal")}${button("copy", "copy", "", "copy")}${button("download", "download", "", "download")}</div>
         <small>${esc(t("downloadNote"))}</small>
         <div class="as-actions">${button("done", "done", "as-primary", "tick")}</div>`,
       );
-      $("#security-code").value = result.code;
+      recoveryCode = result.code;
     }
     function confirmation(scope) {
       frame(
@@ -664,10 +674,11 @@
         const otp = $("#security-otp")?.value;
         if ($("#security-otp")) $("#security-otp").value = "";
         if (screen.startsWith("mfa-")) {
-          const password = current
-            ? await derive(current.value, summary.salt)
+          const pending = current
+            ? derive(current.value, summary.salt)
             : setupPassword;
           if (current) current.value = "";
+          const password = await pending;
           const result = await post(screen, { password, otp });
           if (screen === "mfa-start") return enroll(result, password);
           setupPassword = undefined;
@@ -735,27 +746,23 @@
             await refresh();
             status("signedOut");
           });
-        case "reveal": {
-          const field = $("#security-code"),
-            show = field.type === "password";
-          field.type = show ? "text" : "password";
-          control.textContent = t(show ? "conceal" : "reveal");
-          if (show) field.select();
-          return;
-        }
+        case "reveal":
+          return showRecovery($("#security-code").type === "password");
         case "copy":
+          showRecovery(false);
           return perform(async () => {
             try {
-              await navigator.clipboard.writeText($("#security-code").value);
+              await navigator.clipboard.writeText(recoveryCode);
               status("copied");
             } catch {
               status("manual", true);
             }
           });
         case "download": {
+          showRecovery(false);
           const a = document.createElement("a");
           const url = URL.createObjectURL(
-            new Blob([$("#security-code").value + "\n"], {
+            new Blob([recoveryCode + "\n"], {
               type: "text/plain",
             }),
           );

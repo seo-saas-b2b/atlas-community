@@ -1,10 +1,12 @@
-# Production review · Atlas Community 0.5.2
+# Production review · Atlas Community 0.5.3
+
+**1 January 2027 · Engineering review**
+
+Version 0.5.3 reduces database work during account checks, speeds up sharing permission calculations and keeps unchanged sidebar rows mounted when switching pages. Navigation still checks the current workspace, language and visible actions on each render.
 
 The 0.5.2 patch addresses startup requests sent with a null origin. Regression coverage includes a blocked startup request and retry on the same page. Desktop Chromium and mobile emulation do not establish native iOS compatibility.
 
-The 0.5.1 patch updates the MCP name decoder and adds a second Worker type check. The browser timings below compare 0.5.0 with 0.4.1. The patch leaves the search implementation unchanged.
-
-**1 January 2027 · Engineering review**
+The 0.5.1 patch updates the MCP name decoder and adds a second Worker type check. The patch leaves the search implementation unchanged.
 
 **Decision**  A small team can pilot this build on a private installation with representative, non-sensitive records. Keep client-critical workflows on their existing system until the operator checks below are complete. The test evidence covers the shared software. Each deployment keeps its own storage, identity, proxy, backups and access policies.
 
@@ -25,7 +27,21 @@ The engineering pass used fictional owners, collaborators, agent grants, content
 
 See the [security review](security-review.md), [agent setup guide](agents.md), [data flows](architecture.md), [vault limits](vault.md) and [release procedure](releases.md).
 
-## Measured changes
+## Measured changes from 0.5.2 to 0.5.3
+
+| Operation | 0.5.2 | 0.5.3 |
+| --- | --- | --- |
+| `/api/me` for an unchanged owner profile, excluding session validation | 3 SQL statements, 1 write | 1 SQL statement, 0 writes |
+| Sharing audience calculation, run 1 | 123.08 ms | 0.56 ms |
+| Sharing audience calculation, run 2 | 185.46 ms | 1.23 ms |
+| Open a page, desktop (1280 × 900, light) | 10.3 ms | 5.5 ms |
+| Open a page, mobile emulation (390 × 844, dark) | 9.8 ms | 6.6 ms |
+
+The sharing benchmark isolates CPU time for determining who can access a page in a fictional workspace with 6,000 pages, 32 users and a nesting depth of eight. Each run reports the median of nine samples after three warm-ups.
+
+The navigation benchmark used local Chromium 158 with 2,401 fictional pages and 6,000 records. Each value is the median of three run medians, with seven measured page switches after two warm-ups per run. These figures include browser layout and exclude network and database latency. Mobile emulation runs on desktop hardware. Reproduce with `npm run benchmark` and `npm run benchmark -- --mobile` on each revision.
+
+## Historical measurements from 0.4.1 to 0.5.0
 
 These timings measure browser work on local synthetic data. They exclude the network, D1 latency and actual phone hardware. Run `npm run benchmark` and `npm run benchmark -- --mobile`. Use the same 0.5.0 benchmark script against the earlier source when comparing versions. The dataset includes 2,401 pages and 6,000 records. Each value is the median of three run medians with seven measured samples per run in Chromium 158.
 

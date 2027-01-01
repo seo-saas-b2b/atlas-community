@@ -11,6 +11,7 @@ import {
   rank,
   isAdmin,
   resolveAccess,
+  targetAccess,
   projectData,
   mergeScoped,
 } from "./access.mjs";
@@ -176,13 +177,41 @@ export async function atlas(req, env) {
     // Avoid reading the ACL (including team lists) on every version check.
     const fields =
       path === "/api/version" ? "s.version,s.accessVersion" : "s.*";
+    const counters = ["version", "load", "inbox"].includes(a)
+      ? ", CASE WHEN m.role IN ('owner','admin') THEN (SELECT count(*) FROM grants g WHERE g.wid=s.id AND g.kind='request' AND g.expires>unixepoch()*1000) ELSE 0 END AS pendingRequests"
+      : "";
     const access = async (wid) =>
       signed &&
       (await one(
-        `SELECT ${fields},m.role, CASE WHEN m.role IN ('owner','admin') THEN (SELECT count(*) FROM grants g WHERE g.wid=s.id AND g.kind='request' AND g.expires>unixepoch()*1000) ELSE 0 END AS pendingRequests FROM spaces s JOIN members m ON m.wid=s.id WHERE s.id=? AND m.uid=?`,
+        `SELECT ${fields},m.role${counters} FROM spaces s JOIN members m ON m.wid=s.id WHERE s.id=? AND m.uid=?`,
         wid,
         uid,
       ));
+    // An object read or write can outlive a session or role. Revalidate
+    // after asynchronous reads and inside the SQL that publishes a write.
+    const sessionSQL = !env.browserSession
+      ? ""
+      : env.isMember
+        ? " AND EXISTS (SELECT 1 FROM atlas_member_sessions WHERE hash=? AND uid=? AND expires>?)"
+        : " AND EXISTS (SELECT 1 FROM atlas_sessions WHERE hash=? AND expires>?)";
+    const sessionArgs = () =>
+      !env.browserSession
+        ? []
+        : env.isMember
+          ? [env.browserSession, uid, Date.now()]
+          : [env.browserSession, Date.now()];
+    const currentSQL =
+      "SELECT 1 FROM spaces s JOIN members m ON m.wid=s.id WHERE s.id=? AND s.version=? AND s.accessVersion=? AND m.uid=? AND m.role=?" +
+      sessionSQL;
+    const currentArgs = (s) => [
+      s.id,
+      s.version,
+      s.accessVersion,
+      uid,
+      s.role,
+      ...sessionArgs(),
+    ];
+    const current = (s) => one(currentSQL, ...currentArgs(s));
     async function create(x) {
       const wid = id();
       if (x.data) delete x.data.__atlasRevisions;
@@ -249,7 +278,8 @@ export async function atlas(req, env) {
         "UPDATE spaces SET ref=?,version=version+1,name=?,icon=?,acl=coalesce(?,acl),accessVersion=accessVersion+? WHERE id=? AND version=? AND accessVersion=?" +
           (s.agentHash
             ? " AND EXISTS(SELECT 1 FROM grants WHERE hash=? AND kind='agent' AND role='editor' AND pid IS NULL AND wid=? AND expires>?)"
-            : ""),
+            : " AND EXISTS (SELECT 1 FROM members WHERE wid=? AND uid=? AND role=?)" +
+              sessionSQL),
         ref,
         String(title).slice(0, 150),
         String(icon).slice(0, 30),
@@ -258,7 +288,9 @@ export async function atlas(req, env) {
         s.id,
         version,
         s.accessVersion,
-        ...(s.agentHash ? [s.agentHash, s.id, Date.now()] : []),
+        ...(s.agentHash
+          ? [s.agentHash, s.id, Date.now()]
+          : [s.id, uid, s.role, ...sessionArgs()]),
       );
       if (!updated.meta.changes) {
         if (staged.key) await bucket.delete(staged.key).catch(() => {});
@@ -344,15 +376,19 @@ export async function atlas(req, env) {
       if (!space) error("Fichier introuvable", 404);
       if (!isAdmin(space.role)) {
         const data = await read(space);
-        const roles = resolveAccess(data, getACL(space), uid, space.role);
+        const role = targetAccess(
+          data,
+          getACL(space),
+          file.pid,
+        )(uid, space.role);
         if (
-          !rank(roles[file.pid]) ||
+          !rank(role) ||
           !data.pages.some((p) => p.id === file.pid && !p.deleted)
         )
           error("Fichier introuvable", 404);
       }
       const o = await bucket.get("media/" + file.id);
-      if (!o) error("Introuvable", 404);
+      if (!o || !(await current(space))) error("Introuvable", 404);
       const img = /^image\/(png|jpeg|gif|webp|avif)$/.test(file.type);
       return new Response(o.body, {
         headers: {
@@ -406,7 +442,7 @@ export async function atlas(req, env) {
       const data = await read(s);
       if (
         !data.pages.some((p) => p.id === pid && !p.deleted) ||
-        rank(resolveAccess(data, getACL(s), uid, s.role)[pid]) < rank("content")
+        rank(targetAccess(data, getACL(s), pid)(uid, s.role)) < rank("content")
       )
         error("Accès refusé", 403);
       if (h.get("X-Atlas-Upload") !== "1") error("Envoi invalide");
@@ -417,14 +453,19 @@ export async function atlas(req, env) {
         type = h.get("content-type") || "application/octet-stream",
         filename = (u.searchParams.get("name") || "Fichier").slice(0, 240);
       await bucket.put("media/" + key, req.body);
-      await run(
-        "INSERT INTO uploads VALUES(?,?,?,?,?)",
+      const published = await run(
+        `INSERT INTO uploads (id,wid,pid,name,type) SELECT ?,?,?,?,? WHERE EXISTS (${currentSQL})`,
         key,
         wid,
         pid,
         filename,
         type,
+        ...currentArgs(s),
       );
+      if (!published.meta.changes) {
+        await bucket.delete("media/" + key);
+        error("Conflit de versions", 409);
+      }
       return json({
         id: key,
         name: filename,
@@ -469,21 +510,28 @@ export async function atlas(req, env) {
       error("Connexion requise", 401);
     }
     if (a === "me") {
-      if (!env.isMember)
+      // Retain a row for a profile without memberships. Only a flag about
+      // stored provider credentials needs to leave the database.
+      const rows = await all(
+        `SELECT s.id,s.name,s.icon,m.role,p.language,coalesce(p.gemini!='',0) AS hasGemini,
+          (p.name=? AND p.email=?) AS profileMatches FROM (SELECT ? AS uid) who
+          LEFT JOIN people p ON p.id=who.uid LEFT JOIN members m ON m.uid=who.uid
+          LEFT JOIN spaces s ON s.id=m.wid ORDER BY m.rowid`,
+        name,
+        email,
+        uid,
+      );
+      const profile = rows[0];
+      const workspaces = rows
+        .filter((row) => row.id != null)
+        .map(({ id, name, icon, role }) => ({ id, name, icon, role }));
+      if (!env.isMember && !profile?.profileMatches)
         await run(
           "INSERT INTO people(id,name,email) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,email=excluded.email",
           uid,
           name,
           email,
         );
-      const workspaces = await all(
-        "SELECT s.id,s.name,s.icon,m.role FROM spaces s JOIN members m ON m.wid=s.id WHERE uid=? ORDER BY m.rowid",
-        uid,
-      );
-      const profile = await one(
-        "SELECT gemini,language FROM people WHERE id=?",
-        uid,
-      );
       return json({
         user: {
           id: uid,
@@ -493,9 +541,9 @@ export async function atlas(req, env) {
         },
         workspaces,
         language: profile?.language || "en",
-        gemini: !!profile?.gemini && !env.localOnly,
+        gemini: !!profile?.hasGemini && !env.localOnly,
         ...(env.localOnly
-          ? { localOnly: true, storedGemini: !!profile?.gemini }
+          ? { localOnly: true, storedGemini: !!profile?.hasGemini }
           : {}),
       });
     }
@@ -590,6 +638,7 @@ export async function atlas(req, env) {
       const result = await grantsView(ctx, await read(s));
       if (env.presentation && s.id === env.presentation.workspaceId)
         await addDisplayHints(result, env.presentation.bundle);
+      if (!(await current(s))) error("Conflit de versions", 409);
       return json(result);
     }
     if (a === "history" || a === "historyRestore") {
@@ -601,29 +650,25 @@ export async function atlas(req, env) {
       )
         error("Conflit de versions", 409);
       const data = await read(s);
-      const roles = resolveAccess(data, getACL(s), uid, s.role);
-      if (
-        !Object.hasOwn(roles, b.pageId) ||
-        rank(roles[b.pageId]) < rank("editor")
-      )
-        error("Page introuvable", 404);
+      const role = targetAccess(data, getACL(s), b.pageId)(uid, s.role);
+      if (rank(role) < rank("editor")) error("Page introuvable", 404);
       if (restoring) before = capture(data);
-      return json(
-        await versions({
-          b,
-          data,
-          index: revisionIndex,
-          bucket,
-          error,
-          s,
-          restore: restoring ? () => save(s, s.version, data) : null,
-        }),
-      );
+      const result = await versions({
+        b,
+        data,
+        index: revisionIndex,
+        bucket,
+        error,
+        s,
+        restore: restoring ? () => save(s, s.version, data) : null,
+      });
+      if (!restoring && !(await current(s))) error("Conflit de versions", 409);
+      return json(result);
     }
     if (a.startsWith("discussion")) {
       const data = await read(s);
       const page = data.pages.find((p) => p.id === b.pageId && !p.deleted);
-      const role = resolveAccess(data, getACL(s), uid, s.role)[b.pageId];
+      const role = targetAccess(data, getACL(s), b.pageId)(uid, s.role);
       if (!page || !rank(role)) error("Page introuvable", 404);
       const mentionable =
         rank(role) >= rank("commenter")
@@ -672,17 +717,7 @@ export async function atlas(req, env) {
       );
       // A membership or visibility change while loading the snapshot must
       // invalidate the result, even if the caller only requested the badge.
-      if (
-        !(await one(
-          "SELECT 1 FROM spaces s JOIN members m ON m.wid=s.id WHERE s.id=? AND s.version=? AND s.accessVersion=? AND m.uid=? AND m.role=?",
-          s.id,
-          s.version,
-          s.accessVersion,
-          uid,
-          s.role,
-        ))
-      )
-        error("Conflit de versions", 409);
+      if (!(await current(s))) error("Conflit de versions", 409);
       const items = notes
         .filter(
           (n) =>

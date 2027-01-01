@@ -1,4 +1,4 @@
-import { rank, resolveAccess } from "./access.mjs";
+import { rank, targetAccess } from "./access.mjs";
 import { getACL } from "./collaboration.mjs";
 
 // A record is the viewer's aggregate on a single page or card. Navigation
@@ -30,19 +30,6 @@ function identifier(value) {
     value.length < 280 &&
     !/[\u0000-\u001f]/.test(value)
   );
-}
-
-// A page inherits only its ancestors' permissions. Keep permission checks
-// proportional to depth, not the entire workspace times the number of readers.
-function targetAccess(data, acl, pid) {
-  const index = new Map(data.pages.map((p) => [p.id, p]));
-  const chain = [];
-  let page = index.get(pid);
-  while (page && chain.length <= 80) {
-    chain.push(page);
-    page = index.get(page.parent);
-  }
-  return (uid, role) => resolveAccess({ pages: chain }, acl, uid, role)[pid];
 }
 
 async function privacy(ctx) {

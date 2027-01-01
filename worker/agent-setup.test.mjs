@@ -128,3 +128,42 @@ test("Signed-in startup serves only four script and style assets and leaves the 
       1400000,
   );
 });
+
+for (const event of ["pagehide", "atlas-session-end"]) {
+  test("Agent credentials are discarded immediately on " + event, async (t) => {
+    const { w, root, ui, env, q } = open(t);
+    root.close = () => {
+      root.open = false;
+    };
+    Object.defineProperty(w.document, "hidden", { value: false });
+    let decline;
+    Object.defineProperty(w.navigator, "clipboard", {
+      value: {
+        writeText: () =>
+          new Promise((_, reject) => {
+            decline = reject;
+          }),
+      },
+    });
+    ui.showToken({
+      ...env,
+      token: crypto.randomUUID(),
+      role: "viewer",
+      pageId: "x",
+    });
+    const field = q("#link");
+    const show = q("#token-show");
+    show.click();
+    assert.ok(field.value);
+    q("#token-only").click();
+    assert.ok(field.hidden && !field.value);
+    show.click();
+    assert.ok(field.value);
+    w.dispatchEvent(new w.Event(event));
+    assert.ok(!root.open && field.hidden && !field.value);
+    decline(new Error());
+    await Promise.resolve();
+    show.click();
+    assert.ok(field.hidden && !field.value);
+  });
+}

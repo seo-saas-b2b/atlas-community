@@ -18,7 +18,7 @@ const $ = (s) => document.querySelector(s),
     ),
   id = () => crypto.randomUUID();
 const params = new URLSearchParams(location.hash.slice(1));
-const communityVersion = document.documentElement.dataset.version || "0.5.2";
+const communityVersion = document.documentElement.dataset.version || "0.5.3";
 const shared = false; // Public views are disabled on private installations.
 // Capture this document's session precondition once. Never send it to an
 // external site, an agent transport, persistent storage or another tab.
@@ -1110,15 +1110,14 @@ function openPage(k) {
       a = find(a.parent);
     }
   }
-  const previous = $("aside");
-  const sideScroll =
-    previous && previous._libraryState === navigationState()
-      ? previous.querySelector(".tree")?.scrollTop || 0
-      : 0;
-  root.innerHTML =
-    '<aside></aside><div class="shade" data-a="menu"></div><main></main>';
+  const previous = root.querySelector(":scope > aside");
+  const editor = root.querySelector(":scope > main");
+  // Keep the tree mounted on page switches, never the previous editor.
+  if (!editor || previous?._libraryState !== navigationState())
+    root.innerHTML =
+      '<aside></aside><div class="shade" data-a="menu"></div><main></main>';
   nav();
-  if (sideScroll) $("aside .tree").scrollTop = sideScroll;
+  if (editor?.isConnected) editor.replaceWith(document.createElement("main"));
   content();
 }
 // Device-only navigation preferences. Rebuild every list from the server's
@@ -1417,7 +1416,6 @@ function nav() {
   const row = (x, d = 0, shortcut = false) => {
     const sub = data.children.get(x.id) || [],
       folded = collapsed.has(x.id);
-    const current = p === x && !active;
     const fold =
       !shortcut && sub.length
         ? mini(
@@ -1432,9 +1430,7 @@ function nav() {
       esc(x.id) +
       '" data-titlecolor="' +
       swatch(x.titleColor) +
-      '" class="navrow ' +
-      (current ? "active" : "") +
-      '" style="padding-left:' +
+      '" class="navrow" style="padding-left:' +
       Math.min(96, d * 13) +
       'px">' +
       fold +
@@ -1536,21 +1532,25 @@ function nav() {
         );
       })
       .join("");
-  const home = btn(
-    "library-home",
-    "li:house",
-    tr("Accueil"),
-    "",
-    "al-home" + (active ? " active" : ""),
-  );
+  const home = btn("library-home", "li:house", tr("Accueil"), "", "al-home");
   const newLabel = tr("Nouvelle page");
   const accountName = me.user.name || me.user.email || tr("Mon compte");
   const pen =
     '<svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-7"/><path d="m10 14 1-4 8-8 3 3-8 8-4 1Z"/></svg>';
-  aside.className = "atlas-side";
-  aside._libraryState = state;
-  aside.setAttribute("aria-label", tr("Navigation de l’espace"));
-  aside.innerHTML =
+  const recent = section(
+    "recent",
+    tr("Aucune page récente"),
+    data.recent.length
+      ? mini(
+          "library-clear",
+          "close",
+          tr("Effacer les pages récentes sur cet appareil"),
+        )
+      : "",
+  );
+  // Always derive fresh markup, including page permissions and the visible
+  // path. Reuse mounted nodes only when that projection is identical.
+  const layout =
     '<div class="line brand"><button class="act" data-a="spaces"><i class="mark">' +
     ico(workspaceIcon(w), 19) +
     "</i><b>" +
@@ -1588,17 +1588,7 @@ function nav() {
     btn("vault", "lock", vaultLabel()) +
     "</div>" +
     section("fav", tr("Aucun favori")) +
-    section(
-      "recent",
-      tr("Aucune page récente"),
-      data.recent.length
-        ? mini(
-            "library-clear",
-            "close",
-            tr("Effacer les pages récentes sur cet appareil"),
-          )
-        : "",
-    ) +
+    '<section data-section="recent"></section>' +
     section("shared", tr("Aucune page partagée")) +
     (w.role !== "guest"
       ? section(
@@ -1664,9 +1654,21 @@ function nav() {
     "</button>" +
     mini("menu", "panel", tr("Réduire")) +
     "</footer>";
-  if (active)
-    aside.querySelector(".al-home").setAttribute("aria-current", "page");
-  aside.querySelector(".tree").scrollTop = scroll;
+  aside.setAttribute("aria-label", tr("Navigation de l’espace"));
+  if (aside._libraryState !== state || aside._layout !== layout) {
+    aside.className = "atlas-side";
+    aside._libraryState = state;
+    aside._layout = layout;
+    aside.innerHTML = layout;
+  }
+  aside.querySelector('[data-section="recent"]').outerHTML = recent;
+  const homeButton = aside.querySelector(".al-home");
+  homeButton.classList.toggle("active", active);
+  if (active) homeButton.setAttribute("aria-current", "page");
+  else homeButton.removeAttribute("aria-current");
+  for (const row of aside.querySelectorAll(".navrow"))
+    row.classList.toggle("active", !!p && !active && row.dataset.node === p.id);
+  if (scroll) aside.querySelector(".tree").scrollTop = scroll;
   refreshNotificationBadge();
 }
 let detachReaders;
@@ -1796,10 +1798,14 @@ function content() {
       document.title = (page.title || tr("Sans titre")) + " · Atlas";
       sizeTitle();
       $("#crumb").textContent = page.title;
-      for (const row of document.querySelectorAll("[data-node]")) {
-        const label = row.querySelector("[data-a=go] span");
-        if (label && row.dataset.node === page.id)
-          label.textContent = page.title || tr("Sans titre");
+      // Inline title updates change mounted labels outside of nav().
+      const sidebar = $("aside");
+      if (sidebar) sidebar._layout = null;
+      for (const row of document.querySelectorAll("aside [data-node]")) {
+        if (row.dataset.node !== page.id) continue;
+        const link = row.querySelector("[data-a=go]");
+        const label = link?.querySelector("span");
+        if (label) label.textContent = link.title = page.title || tr("Sans titre");
       }
       save();
     };
