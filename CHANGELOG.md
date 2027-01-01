@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.1
+
+- Make both UTF-8 decoder options explicit for the Cloudflare editor. Encoded MCP tool names must match the request exactly, including any leading byte order mark.
+- Check the compiled Worker against both Cloudflare and standard web worker types. Exercise encoded tool names in the D1 smoke test.
+
+This patch includes the search, session privacy and agent setup improvements in 0.5.0. Reload open tabs after upgrading. No data migration or credential changes are needed. See the [production review](docs/production-review.md) and [agent guide](docs/agents.md).
+
 ## 0.5.0
 
 - Filter search by page, database or record. Navigate from the keyboard, load more results and keep typing while Atlas checks document bodies. The editor now loads four initial script and stylesheet files instead of eight.

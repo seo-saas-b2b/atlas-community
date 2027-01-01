@@ -185,6 +185,17 @@ test("Negotiation failures include supported dates and no untrusted metadata", a
   assert.deepEqual(calls, []);
 });
 
+test("Encoded MCP names preserve exact UTF-8 text", async () => {
+  const { ctx, calls } = fixture();
+  for (const prefixBytes of [[0xef, 0xbb, 0xbf], [0xff]]) {
+    const encoded = btoa(String.fromCharCode(...prefixBytes) + "list_pages");
+    const req = modern("tools/call", { name: "list_pages" });
+    req.headers["Mcp-Name"] = "=?base64?" + encoded + "?=";
+    assert.equal((await send(ctx, req, 400)).error.code, -32020);
+  }
+  assert.deepEqual(calls, []);
+});
+
 test("Inconsistent transport metadata is rejected before workspace or import processing", async () => {
   const { ctx, calls } = fixture();
   ctx.role = "editor";

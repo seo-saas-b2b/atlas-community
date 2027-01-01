@@ -1,4 +1,6 @@
-# Production review · Atlas Community 0.5.0
+# Production review · Atlas Community 0.5.1
+
+The 0.5.1 patch updates the MCP name decoder and adds a second Worker type check. The browser timings below compare 0.5.0 with 0.4.1. The patch leaves the search implementation unchanged.
 
 **1 January 2027 · Engineering review**
 

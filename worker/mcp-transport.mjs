@@ -27,7 +27,9 @@ function matchesName(header, name) {
   if (!/^[A-Za-z0-9+/]+={0,2}$/.test(encoded)) return false;
   try {
     const bytes = decodeBase64(encoded);
-    return new TextDecoder("utf-8", { fatal: true }).decode(bytes) === name;
+    // Match the exact name. A leading byte order mark is part of the text.
+    const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+    return decoder.decode(bytes) === name;
   } catch {
     return false;
   }

@@ -355,7 +355,10 @@ try {
     readTools: 6,
     writeTools: 0,
   });
-  const listed = await mcp(headers, "list_pages");
+  const listed = await mcp(
+    { ...headers, "Mcp-Name": "=?base64?" + btoa("list_pages") + "?=" },
+    "list_pages",
+  );
   const example = await readPages(origin, token.token, (url, opts) =>
     mf.dispatchFetch(url, opts),
   );
