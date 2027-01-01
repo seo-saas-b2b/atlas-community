@@ -35,6 +35,7 @@ export function frontend() {
   return {
     "/index.html": read("index.html"),
     "/app.js": read("app.js"),
+    "/vault.js": concatenate(["vault-crypto.js","vault.js"]),
     "/theme.js": read("theme.js"),
     "/record.css": read("record.css"),
     "/picker.css": read("picker.css"),
@@ -52,6 +53,7 @@ export function frontend() {
       "import-wizard.css",
       "security.css",
       "members.css",
+      "vault.css",
     ]),
     "/db.css": concatenate([
       "db.css",

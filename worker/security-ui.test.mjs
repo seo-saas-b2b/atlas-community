@@ -14,7 +14,7 @@ const current = randomBytes(24).toString("hex"),
 const digest = (value) =>
   pbkdf2Sync(value, salt, 600000, 32, "sha256").toString("hex");
 
-async function setup(t, language = "en") {
+async function setup(t, language = "en", { maximum = 0, member = false } = {}) {
   const { window: w } = new JSDOM('<button id="open">Settings</button>', {
     url: "https://owner.test",
     runScripts: "outside-only",
@@ -38,6 +38,7 @@ async function setup(t, language = "en") {
   const data = {
     salt,
     recoveryExpires: null,
+    idle: { minutes: 0, maximum },
     sessions: [
       { current: false, created: 1100, expires: 45000 },
       { current: true, created: 1200, expires: 50000 },
@@ -63,6 +64,10 @@ async function setup(t, language = "en") {
     switch (url) {
       case "/_atlas/sessions":
         return Response.json({ ok: true, ...data });
+      case "/_atlas/member-idle":
+      case "/_atlas/idle":
+        if (input.minutes !== undefined) data.idle.minutes = input.minutes;
+        return Response.json({ ok: true, idle: data.idle, expires: 56000 });
       case "/_atlas/revoke-sessions":
         data.sessions =
           input.scope === "all" ? [] : data.sessions.filter((s) => s.current);
@@ -91,6 +96,7 @@ async function setup(t, language = "en") {
     w.AtlasSecurity.open({
       icon: () => "",
       esc: String,
+      onMemberAction: member ? (action) => (state.memberAction = action) : null,
       onClose: () => (state.closed = true),
       onSignOut: () => (state.signedOut = true),
     });
@@ -105,8 +111,14 @@ async function setup(t, language = "en") {
     cmd(name).click();
     await wait();
   };
+  const chooseIdle = async (value) => {
+    const field = q("#security-idle");
+    field.value = value;
+    field.dispatchEvent(new w.Event("change", { bubbles: true }));
+    await wait();
+  };
   await open();
-  return { w, q, qa, cmd, calls, state, code, click, open, submit };
+  return { w, q, qa, cmd, calls, state, code, click, open, submit, chooseIdle };
 }
 
 test("Browser sessions list the current browser first and require confirmation before signing out", async (t) => {
@@ -243,4 +255,51 @@ test("Stale requests and errors never surface as session details or private cred
   w.dispatchEvent(new w.Event("pagehide"));
   assert.equal(field.value, "");
   assert.ok(!q("#atlas-security"));
+});
+
+test("Idle sign-out is optional, uses the current session and restores the previous choice on error", async (t) => {
+  const { w, q, calls, state, chooseIdle } = await setup(t, "fr");
+  assert.equal(
+    q('[for="security-idle"]').textContent,
+    "Déconnexion après inactivité",
+  );
+  assert.equal(q("#security-idle").value, "0");
+  await chooseIdle("15");
+  assert.deepEqual(calls.at(-1), {
+    url: "/_atlas/idle",
+    input: { minutes: 15 },
+  });
+  assert.equal(q("#security-idle").value, "15");
+  state.status = 403;
+  await chooseIdle("30");
+  assert.equal(q("#security-idle").value, "15");
+  assert.ok(q('[role="alert"]'));
+  state.status = 0;
+  await chooseIdle("0");
+  assert.equal(q("#security-idle").value, "0");
+  assert.equal(w.localStorage.length, 0);
+  assert.equal(w.sessionStorage.length, 0);
+});
+
+test("Member security respects the admin ceiling and never presents owner actions", async (t) => {
+  const { q, qa, calls, state, chooseIdle, click } = await setup(t, "es", {
+    maximum: 7,
+    member: true,
+  });
+  assert.equal(calls[0].url, "/_atlas/member-idle");
+  assert.deepEqual(
+    [...qa("#security-idle option")].map((x) => x.value),
+    ["0", "1", "5"],
+  );
+  assert.match(q("#security-idle option").textContent, /administrador.*7 min/);
+  assert.equal(q("[data-security=recovery]"), null);
+  assert.equal(q("[data-security=all]"), null);
+  await chooseIdle("1");
+  assert.deepEqual(calls.at(-1), {
+    url: "/_atlas/member-idle",
+    input: { minutes: 1 },
+  });
+  await click("mfa");
+  assert.equal(state.memberAction, "mfa");
+  assert.equal(q("#atlas-security"), null);
 });

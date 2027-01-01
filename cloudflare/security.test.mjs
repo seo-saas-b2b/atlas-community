@@ -81,7 +81,7 @@ test("Session list shows only creation, expiry and current status. Revocation ke
   );
   for (const s of list.sessions) {
     assert.deepEqual(Object.keys(s).sort(), ["created", "current", "expires"]);
-    assert.equal(s.expires - s.created, 60 * 60000);
+    assert.equal(s.expires - s.created, 14 * 86400000);
     assert.ok(s.created <= Date.now());
   }
   assert.equal((await owner("revoke-sessions", { scope: "any" })).status, 400);
@@ -141,6 +141,7 @@ test("No owner action uses bearer authority, cross-origin requests or missing co
   const { send, owner, password, newPassword, cookie } = await fixture(t);
   for (const action of [
     "sessions",
+    "idle",
     "revoke-sessions",
     "password",
     "recovery-code",

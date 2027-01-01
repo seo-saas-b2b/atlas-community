@@ -2,7 +2,7 @@
 
 [README](../README.md) · [Security policy](../SECURITY.md) · [Node backups](backup.md)
 
-Atlas Community 0.3.1 has one installation owner. Each collaborator signs in with an individual member account. A person's password and authenticator apply across their workspaces on this installation. The owner chooses each member's role separately per workspace.
+Atlas Community 0.4.0 has one installation owner. Each collaborator signs in with an individual member account. A person's password and authenticator apply across their workspaces on this installation. The owner chooses each member's role separately per workspace.
 
 Open the account menu at the bottom of the sidebar to reach **Settings**. On a phone, open the sidebar first.
 
@@ -13,7 +13,7 @@ Atlas supports authenticator apps that generate six-digit time-based codes (TOTP
 | Account | Where to start | After entering the current password |
 | --- | --- | --- |
 | Owner | **Settings → Security → Authenticator app** | Select **Set up authenticator** |
-| Member | **Settings → Two-step verification** | Select **Set up** |
+| Member | **Settings → Security → Authenticator app** | Select **Set up** |
 
 1. Scan the QR code in your authenticator app. On the same device, expand the manual setup key and enter it in the app. Atlas generates the QR code locally. Keep both the QR code and the setup key private.
 2. Within ten minutes, enter the current six-digit code in Atlas. Select **Verify and enable** as the owner or **Enable verification** as a member. Setup ends your other sessions. Each accepted code works once. Wait for the next code if you just used one.
@@ -54,6 +54,6 @@ Recovery requires a valid code created in advance. The activation file cannot un
 
 ## Sessions and credentials
 
-Sessions end after 60 minutes of inactivity by default, with a 14-day maximum. The [privacy guide](privacy.md) explains how to adjust the timeout and what happens when you reopen a tab. The owner's **Settings → Security → Browser sessions** lists only owner sessions and identifies the current one. Several tabs can share a session. **Sign out other sessions** keeps the current owner session. **Sign out everywhere** ends all owner sessions. A revoked session loses server access immediately. Disconnected devices may still show previously loaded data.
+In **Settings → Security → Sign out after inactivity**, choose a timeout for the current browser session. This setting starts off unless an administrator sets a limit. All sessions end within 14 days. The [privacy guide](privacy.md) explains how to adjust the timeout and what happens when you reopen a tab. The owner's **Settings → Security → Browser sessions** lists only owner sessions and identifies the current one. Several tabs can share a session. **Sign out other sessions** keeps the current owner session. **Sign out everywhere** ends all owner sessions. A revoked session loses server access immediately. Disconnected devices may still show previously loaded data.
 
-Use **Settings → Security → Change password** as the owner or **Settings → Change password** as a member. A password change ends that account's sessions and keeps its active authenticator. An owner password change invalidates the recovery code. Ordinary sign-out and password changes leave agent tokens active. Review them separately under **Settings → Agents & apps**. Rotate any exposed external credentials at their providers.
+Owners and members use **Settings → Security → Change password**. A password change ends that account's sessions and keeps its active authenticator. An owner password change invalidates the recovery code. Ordinary sign-out and password changes leave agent tokens active. Review them separately under **Settings → Agents & apps**. Rotate any exposed external credentials at their providers.

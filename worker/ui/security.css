@@ -147,6 +147,27 @@
   margin: 16px 0 4px;
   font-weight: 500;
 }
+#atlas-security .as-idle {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  padding-bottom: 6px;
+}
+#atlas-security .as-idle label {
+  margin: 0;
+  flex: 1 1 150px;
+}
+#security-idle {
+  background: var(--surface);
+  color: var(--ink);
+  max-width: 100%;
+  min-height: 44px;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  font-size: 16px;
+}
 #atlas-security input {
   display: block;
   width: 100%;

@@ -2,6 +2,7 @@
 // matching imported names, addresses or workspace metadata.
 import {
   idleMilliseconds,
+  sessionPreference,
   prepareSessions,
   sessionSeconds as lifetime,
   validateSession,
@@ -33,6 +34,7 @@ const routes = new Set([
   "login",
   "password",
   "profile",
+  "idle",
   "mfa-start",
   "mfa-enable",
   "mfa-disable",
@@ -44,7 +46,7 @@ const schema = [
     uid TEXT PRIMARY KEY NOT NULL, email TEXT UNIQUE NOT NULL,
     server_salt TEXT NOT NULL, verifier TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS atlas_member_sessions (
-    hash TEXT PRIMARY KEY NOT NULL, uid TEXT NOT NULL, expires INTEGER NOT NULL, created INTEGER, touched INTEGER)`,
+    hash TEXT PRIMARY KEY NOT NULL, uid TEXT NOT NULL, expires INTEGER NOT NULL, created INTEGER, touched INTEGER, idle_minutes INTEGER NOT NULL DEFAULT 0)`,
   "CREATE INDEX IF NOT EXISTS atlas_member_sessions_uid ON atlas_member_sessions(uid)",
   `CREATE TABLE IF NOT EXISTS atlas_member_invites (
     invite_id TEXT PRIMARY KEY NOT NULL, hash TEXT UNIQUE NOT NULL,
@@ -549,6 +551,17 @@ export async function memberAuth(
     return reply(400);
   if (["invite", "list", "revoke"].includes(action))
     return manage(request, db, owner, action, data, idleMinutes);
+  if (action === "idle") {
+    if (!(await memberPrincipal(request, db, idleMinutes))) return reply(401);
+    const result = await sessionPreference(
+      db,
+      "atlas_member_sessions",
+      await cookieHash(request),
+      idleMinutes,
+      data,
+    );
+    return reply(result.status, result.data);
+  }
   if (action === "profile") {
     const principal = await memberPrincipal(request, db, idleMinutes);
     return principal

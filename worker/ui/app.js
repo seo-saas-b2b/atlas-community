@@ -18,7 +18,7 @@ const $ = (s) => document.querySelector(s),
     ),
   id = () => crypto.randomUUID();
 const params = new URLSearchParams(location.hash.slice(1));
-const communityVersion = document.documentElement.dataset.version || "0.3.1";
+const communityVersion = document.documentElement.dataset.version || "0.4.0";
 const shared = false; // Public views are disabled on private installations.
 let me,
   w,
@@ -444,7 +444,7 @@ function settings(from = "") {
       (shared
         ? ""
         : "<hr>" +
-          (w.role === "owner"
+          (w.role === "owner" || me.user.isMember
             ? btn(
                 "security",
                 "li:shield-check",
@@ -452,22 +452,7 @@ function settings(from = "") {
                 "",
                 "nest",
               )
-            : me.user.isMember
-              ? btn(
-                  "member-password",
-                  "li:key-round",
-                  window.AtlasMembers.t("password"),
-                  "",
-                  "nest",
-                ) +
-                btn(
-                  "member-mfa",
-                  "li:shield-check",
-                  window.AtlasMembers.t("mfa"),
-                  "",
-                  "nest",
-                )
-              : "") +
+            : "") +
           imagePrivacyEntry() +
           btn("members", "team", tr("Membres"), "", "nest") +
           btn("team-hub", "layers", tr("Espaces d’équipe"), "", "nest") +
@@ -680,6 +665,7 @@ function exitWorkspace() {
   sessionEnded = true;
   clearTimeout(timer);
   window.AtlasClipboard?.clear();
+  window.AtlasVault?.destroy();
   document.title = "Atlas";
   document.body.replaceChildren();
   location.replace("/");
@@ -1051,8 +1037,17 @@ async function openVersions(page, row) {
     },
   });
 }
-function hasSourceRow(y, page) {
-  return y.sourceRow && page?.db?.rows?.some((r) => r.id === y.sourceRow);
+// Keep the index local to one render. A row can move or disappear on the
+// next save, refresh or permission change. Never index a database until a
+// child references it, then scan its rows just once.
+function sourceRowCheck() {
+  const sources = new Map();
+  return (child, parent) => {
+    if (!child.sourceRow || !parent?.db?.rows) return false;
+    if (!sources.has(parent))
+      sources.set(parent, new Set(parent.db.rows.map((row) => row.id)));
+    return sources.get(parent).has(child.sourceRow);
+  };
 }
 function openPage(k) {
   activeCalmRow = null;
@@ -1112,6 +1107,7 @@ function navigationState() {
       ? stored.recent.filter((x) => typeof x === "string").slice(0, 40)
       : [],
     expanded: new Set(),
+    limits: new Map(),
     folded: new Set(
       Array.isArray(stored?.folded)
         ? stored.folded.filter((x) => typeof x === "string")
@@ -1150,7 +1146,8 @@ function rememberPage(page) {
 function libraryIndex() {
   const live = pages.filter((x) => !x.deleted),
     byId = new Map(live.map((x) => [x.id, x]));
-  const children = new Map();
+  const children = new Map(),
+    hasSourceRow = sourceRowCheck();
   for (const x of live) {
     if (hasSourceRow(x, byId.get(x.parent))) continue;
     const k = x.parent || "";
@@ -1166,10 +1163,8 @@ function libraryIndex() {
   const teams = new Set(Object.values(w.teamPages || {}).flat());
   const restricted = new Set(w.restrictedRoots || []);
   const privateIds = new Set(w.privatePageIds || []);
-  const sharedIds = new Set([
-    ...(w.sharedPageIds || []),
-    ...(w.detached || []),
-  ]);
+  const detached = new Set(w.detached || []);
+  const sharedIds = new Set([...(w.sharedPageIds || []), ...detached]);
   // The guest projection is already scoped to pages shared with them.
   if (w.role === "guest") for (const x of roots) sharedIds.add(x.id);
   const recent = navigationState()
@@ -1197,7 +1192,7 @@ function libraryIndex() {
         !privateIds.has(x.id) &&
         !restricted.has(x.id) &&
         w.role !== "guest" &&
-        !w.detached?.includes(x.id),
+        !detached.has(x.id),
     ),
     databases: live.filter((x) => x.db),
   };
@@ -1340,7 +1335,7 @@ function refreshNotificationBadge() {
   if (state.inFlight || Date.now() - state.checked < 60000) return;
   const scope = w;
   state.inFlight = true;
-  api("inbox", { id: scope.id })
+  api("inbox", { id: scope.id, badge: true })
     .then(({ items = [] }) => {
       if (scope !== w || libraryState !== state) return;
       const times = items.map(
@@ -1356,6 +1351,7 @@ function refreshNotificationBadge() {
       state.inFlight = false;
     });
 }
+const navigationChunk = 60;
 function nav() {
   const aside = $("aside");
   if (!aside || shared) return;
@@ -1364,6 +1360,29 @@ function nav() {
     labels = libraryLabels();
   const scroll = aside.querySelector(".tree")?.scrollTop || 0;
   const active = !!p && data.home === p;
+  // Limit long sibling lists, preserving the selected path even when a
+  // nested page is opened from search or a deep link beyond the first batch.
+  const path = new Set();
+  for (let x = p; x && !path.has(x); x = data.byId.get(x.parent)) path.add(x);
+  function branch(items, depth, key) {
+    const limit = state.limits.get(key) || navigationChunk;
+    const visible = items.slice(0, limit);
+    let more = "";
+    if (items.length > limit) {
+      const current = items.find((x, i) => i >= limit && path.has(x));
+      const hidden = items.length - limit - (current ? 1 : 0);
+      if (hidden)
+        more = btn(
+          "library-more",
+          "more",
+          tr("Afficher plus") + " (" + hidden + ")",
+          key,
+          "al-more",
+        );
+      if (current) more += row(current, depth);
+    }
+    return visible.map((x) => row(x, depth)).join("") + more;
+  }
   const row = (x, d = 0, shortcut = false) => {
     const sub = data.children.get(x.id) || [],
       folded = collapsed.has(x.id);
@@ -1393,7 +1412,9 @@ function nav() {
         ? mini("child", "plus", tr("Ajouter une sous-page"), x.id)
         : "") +
       "</div>" +
-      (!shortcut && !folded ? sub.map((y) => row(y, d + 1)).join("") : "")
+      (!shortcut && !folded && sub.length
+        ? branch(sub, d + 1, "children:" + x.id)
+        : "")
     );
   };
   const group = (
@@ -1480,7 +1501,7 @@ function nav() {
             : "") +
           mini("teams", "more", tr("Gérer l’équipe"), t.id) +
           "</div>" +
-          (open ? roots.map((x) => row(x, 1)).join("") : "")
+          (open ? branch(roots, 1, key) : "")
         );
       })
       .join("");
@@ -1533,6 +1554,7 @@ function nav() {
     (canCreate() ? btn("make", "plus", newLabel) : "") +
     (p ? btn("calm", "li:message-circle", tr("Nouvelle conversation")) : "") +
     btn("tasks", "li:circle-check", tr("Mes tâches")) +
+    btn("vault", "lock", vaultLabel()) +
     "</div>" +
     section("fav", tr("Aucun favori")) +
     section(
@@ -1586,14 +1608,14 @@ function nav() {
       ? group(
           "restricted",
           tr("Accès restreint"),
-          data.restricted.map((x) => row(x)).join(""),
+          branch(data.restricted, 0, "restricted"),
         )
       : "") +
     (data.workspace.length || canCreate()
       ? group(
           "pages",
           tr("Pages de l’espace"),
-          data.workspace.map((x) => row(x)).join(""),
+          branch(data.workspace, 0, "pages"),
           canCreate() ? mini("new", "plus", tr("Créer")) : "",
         )
       : "") +
@@ -1676,7 +1698,10 @@ function content() {
     return;
   }
   let parent = find(p.parent);
-  const sourceRecord = parent?.db?.rows?.find((r) => r.id === p.sourceRow);
+  const sourceRecord = p.sourceRow
+    ? parent?.db?.rows?.find((r) => r.id === p.sourceRow)
+    : null;
+  const hasSourceRow = sourceRowCheck();
   document.title = (p.title || tr("Sans titre")) + " · Atlas";
   const markup = rich(p);
   const represented = new Set(
@@ -2038,6 +2063,34 @@ function taskCenter() {
       );
   }
 }
+const vaultLabel = () =>
+  ({ fr: "Coffre chiffré", es: "Bóveda cifrada" })[i18n.lang] ||
+  "Encrypted vault";
+let vaultModule;
+async function openVault() {
+  if (shared || !me?.user?.id || !(await flush())) return;
+  if (!window.AtlasVault) {
+    vaultModule ??= new Promise((resolve, reject) => {
+      const script = document.createElement("script");
+      script.src = "/vault.js";
+      script.onload = resolve;
+      script.onerror = () => {
+        vaultModule = null;
+        script.remove();
+        reject(Error(vaultLabel()));
+      };
+      document.head.append(script);
+    });
+    await vaultModule;
+  }
+  if (!sessionEnded && !document.hidden)
+    return window.AtlasVault.open({
+      api,
+      uid: me.user.id,
+      lang: i18n.lang,
+      icon: ico,
+    });
+}
 async function action(a, v, anchor = document.activeElement) {
   switch (a) {
     case "dismiss-tips":
@@ -2045,6 +2098,8 @@ async function action(a, v, anchor = document.activeElement) {
       localStorage.setItem(tipsKey, "1");
       $("#body .ne-content")?.focus();
       return;
+    case "vault":
+      return openVault();
     case "library-home": {
       if (shared) return;
       const home = libraryIndex().home;
@@ -2068,6 +2123,19 @@ async function action(a, v, anchor = document.activeElement) {
         state.expanded.add(v);
       }
       state.save();
+      return;
+    }
+    case "library-more": {
+      if (shared || !anchor.closest("aside .tree")) return;
+      const { limits } = navigationState();
+      const container = anchor.parentElement;
+      const index = Array.prototype.indexOf.call(container.children, anchor);
+      limits.set(v, (limits.get(v) || navigationChunk) + navigationChunk);
+      nav();
+      document
+        .getElementById(container.id)
+        ?.children[index]?.querySelector("[data-a=go]")
+        ?.focus({ preventScroll: true });
       return;
     }
     case "library-clear": {
@@ -2116,8 +2184,17 @@ async function action(a, v, anchor = document.activeElement) {
       });
     }
     case "security":
-      if (shared || w.role !== "owner" || !(await flush())) return;
+      if (
+        shared ||
+        (!me.user.isMember && w.role !== "owner") ||
+        !(await flush())
+      )
+        return;
       return window.AtlasSecurity.open({
+        onMemberAction: me.user.isMember
+          ? (command) =>
+              action("member-" + command).catch((e) => toast(e.message))
+          : null,
         icon: ico,
         esc,
         onClose: () => modal.close(),
@@ -3094,40 +3171,73 @@ function catalogSearch() {
   );
   const query = $("#query"),
     results = $("#results"),
+    scope = w,
+    source = pages,
     live = pages.filter((x) => !x.deleted);
   const norm = (s) =>
     String(s ?? "")
       .normalize("NFD")
       .replace(/\p{M}/gu, "")
       .toLowerCase();
-  const items = [];
-  for (const page of live) {
-    items.push({ page, name: norm(page.title) });
-    for (const row of page.db?.rows || [])
-      if (!row.deleted && !row.atlasArchived)
-        items.push({ page, row, name: norm(readable(row.title)) });
+  // Opening the palette should not parse thousands of database rows.
+  // Search the current projection only and drop the index with the dialog.
+  let items,
+    seq = 0;
+  function index() {
+    if (items) return items;
+    items = [];
+    for (const page of live) {
+      items.push({ page, name: norm(page.title) });
+      for (const row of page.db?.rows || [])
+        if (!row.deleted && !row.atlasArchived)
+          items.push({ page, row, name: norm(readable(row.title)) });
+    }
+    return items;
   }
-  let seq = 0;
+  const valid = () =>
+    w === scope && pages === source && query.isConnected && modal.open;
   const result = ({ page, row }) =>
     row
       ? `<button type="button" class="act result-item" data-a="task" data-v="${esc(JSON.stringify([page.id, row.id]))}">${ico("page")}<span>${esc(readable(row.title) || tr("Sans titre"))}<small>${esc(page.title)}</small></span>${row.status && row.status !== "Sans statut" ? statusTag(page, row) : ""}</button>`
       : btn("go", pageIcon(page), page.title || tr("Sans titre"), page.id);
+  let suggestions;
+  function suggest(offset = 0) {
+    suggestions ||= live
+      .filter((x) => x.fav)
+      .concat(live.filter((x) => !x.fav));
+    const end = offset + navigationChunk;
+    const html = suggestions
+      .slice(offset, end)
+      .map((page) => result({ page }))
+      .join("");
+    if (offset) results.insertAdjacentHTML("beforeend", html);
+    else results.innerHTML = html || `<p>${tr("Aucune page")}</p>`;
+    if (end < suggestions.length) {
+      const more = document.createElement("button");
+      more.className = "act al-more";
+      more.type = "button";
+      more.textContent = tr("Afficher plus");
+      more.onclick = () => {
+        if (!valid()) return;
+        more.remove();
+        suggest(end);
+        results.children[end]?.focus({ preventScroll: true });
+      };
+      results.append(more);
+    }
+  }
   function search() {
+    if (!valid()) return;
     const token = ++seq,
       term = norm(query.value.trim());
-    if (!term) {
-      results.innerHTML =
-        items
-          .filter((x) => !x.row)
-          .sort((a, b) => Number(!!b.page.fav) - Number(!!a.page.fav))
-          .map(result)
-          .join("") || `<p>${tr("Aucune page")}</p>`;
-      return;
+    if (!term) return suggest();
+    const matches = [],
+      remaining = [];
+    for (const item of index()) {
+      if (item.name.includes(term)) matches.push(item);
+      else remaining.push(item);
     }
-    const matches = items
-      .filter((x) => x.name.includes(term))
-      .sort((a, b) => a.name.indexOf(term) - b.name.indexOf(term));
-    const remaining = items.filter((x) => !x.name.includes(term));
+    matches.sort((a, b) => a.name.indexOf(term) - b.name.indexOf(term));
     let offset = 0;
     function drawResults() {
       const displayed = matches.slice(0, 100);
@@ -3145,13 +3255,13 @@ function catalogSearch() {
             : `<p>${tr("Aucun résultat")}</p>`);
     }
     function batch() {
-      if (token !== seq || !query.isConnected || !modal.open) return;
+      if (token !== seq || !valid()) return;
       const start = performance.now();
       do {
         const it = remaining[offset++];
         if (!it) break;
         const { page, row } = it;
-        if (!it.body)
+        if (it.body === undefined)
           it.body = norm(
             row
               ? [

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { createClient } from "@libsql/client";
+import { syntheticVault } from "./legacy-smoke.mjs";
 import { libsqlDatabase, forward } from "./libsql.mjs";
 import { randomBytes } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -66,6 +67,14 @@ export async function testVercel(worker) {
     const profile = await (await call("api/me", {})).json();
     assert.equal(profile.localOnly, true);
     assert.equal(profile.gemini, false);
+    const account = profile.user.id;
+    const fixture = await syntheticVault(account);
+    await call("api/vault", { account: "other-user" }, 403);
+    await call("api/vault", fixture.write);
+    await call("api/vault", fixture.write, 409);
+    const changed = await syntheticVault(account, 2);
+    await call("api/vault", changed.write);
+    await call("api/vault", fixture.write, 409);
     delete env.ATLAS_LOCAL_ONLY;
     const state = await (await call("api/load", { id: "workspace" })).json();
     state.data.pages[0].title = "Persisted";
@@ -78,13 +87,14 @@ export async function testVercel(worker) {
     c.close();
     c = open();
     db = libsqlDatabase(c);
+    await changed.verify(await call("api/vault", { account }));
     assert.equal(
       (await (await call("api/load", { id: "workspace" })).json()).data.pages[0]
         .title,
       "Persisted",
     );
     console.log(
-      "OK · Vercel request adapter, transactional libSQL, owner activation and persistent save",
+      "OK · Vercel adapter, transactional libSQL, owner activation, persistent vault and workspace",
     );
   } finally {
     c.close();

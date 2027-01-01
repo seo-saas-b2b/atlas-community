@@ -6,13 +6,15 @@
 
 [Notion import](docs/notion.md) · [Install](#choose-an-installation) · [Releases](docs/releases.md) · [Agent quickstart](docs/agents.md) · [Architecture](docs/architecture.md) · [Account recovery](docs/account.md) · [Backups](docs/backup.md) · [Security](SECURITY.md)
 
-**0.3.1 · MIT · Private team workspaces · English by default**
+**0.4.0 · MIT · Private team workspaces · English by default**
 
 A client brief sits next to internal pricing. An assistant needs the brief to produce a summary. In Atlas, issue a seven-day read token for that one page, check the response and revoke it after delivery. A database token also includes its records. Other pages stay outside that token’s scope.
 
 I built Atlas to use this workflow in agency work. This edition starts with a blank workspace, a separate owner account and storage under the operator’s control.
 
 **Stefan Delaunay** · Creator of Atlas Community
+
+Use the [encrypted vault](docs/vault.md) for private text notes and small files. The browser encrypts them before sync. Transfer individual notes using a separate key per copy. Standard workspace content stays available to authorized teammates and integrations under its existing permissions.
 
 ## Choose an installation
 
@@ -88,7 +90,7 @@ Set a dedicated HTTPS origin and run `ATLAS_ORIGIN=https://atlas.example.com doc
 | Protect access | Individual accounts, optional authenticator MFA, session revocation, owner recovery and verified backups for Node and SQLite |
 | Work across devices | Responsive editor, light and dark themes, English by default, French and Spanish in settings |
 
-External images start blocked. Review what Calm sends to Gemini, set a shorter idle timeout or disable external providers using the [privacy controls](docs/privacy.md). See [data flows](docs/architecture.md) for what leaves your installation.
+External images start blocked. Review what Calm sends to Gemini, enable optional idle sign-out or disable external providers using the [privacy controls](docs/privacy.md). See [data flows](docs/architecture.md) for what leaves your installation.
 
 ## Test a connection
 

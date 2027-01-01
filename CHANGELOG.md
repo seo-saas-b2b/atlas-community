@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.4.0
+
+Atlas now has an [encrypted vault](docs/vault.md) for each signed-in account. Existing pages, team access and agent grants stay unchanged.
+
+- Create and search private text notes with small attachments. Sync between devices with a separate passphrase. Transfer an encrypted copy using an independent key. The vault has a total capacity of 1 MiB and no passphrase reset.
+- Rotate the phrase, handle concurrent edits without silent overwrites and export an unsaved note before discarding a conflicting draft.
+- Choose idle sign-out per browser session in Settings → Security. It starts off unless the operator sets a ceiling. Sessions still expire within 14 days. To keep the previous one-hour idle policy, set `ATLAS_SESSION_IDLE_MINUTES=60`.
+- Render long sidebar branches in batches and defer indexing database records until a query is entered. The notification badge receives timestamps only. Empty inboxes skip reading the workspace snapshot.
+- Exercise the vault on desktop and mobile, D1 simulation, SQLite, libSQL and the existing V18 profile. Use `npm run benchmark` or `npm run benchmark -- --mobile` with Chromium installed for local rendering measurements.
+
+Back up the database and keep the installation key. The update adds a session preference column and creates an isolated vault table on first use. Reload existing tabs after deployment. Only vault contents are encrypted end to end. Standard pages, databases and existing backups retain their previous access model.
+
 ## 0.3.1
 
 This security update limits unattended sessions and gives users control over information sent outside Atlas.

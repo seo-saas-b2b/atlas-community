@@ -1,6 +1,8 @@
 // Installation-owner sessions stay separate from collaborator identities.
 import {
   idleMilliseconds,
+  idlePolicy,
+  sessionPreference,
   prepareSessions,
   sessionSeconds as lifetime,
   validateSession,
@@ -15,7 +17,7 @@ export const authSchema = [
   recoverySchema,
   totpSchema,
   "CREATE TABLE IF NOT EXISTS atlas_owner (id INTEGER PRIMARY KEY CHECK(id=1), activation TEXT, public_salt TEXT NOT NULL, server_salt TEXT NOT NULL, verifier TEXT, CHECK((activation IS NULL) <> (verifier IS NULL)))",
-  "CREATE TABLE IF NOT EXISTS atlas_sessions (hash TEXT PRIMARY KEY NOT NULL, expires INTEGER NOT NULL, created INTEGER, touched INTEGER)",
+  "CREATE TABLE IF NOT EXISTS atlas_sessions (hash TEXT PRIMARY KEY NOT NULL, expires INTEGER NOT NULL, created INTEGER, touched INTEGER, idle_minutes INTEGER NOT NULL DEFAULT 0)",
   "CREATE TABLE IF NOT EXISTS atlas_attempts (id TEXT PRIMARY KEY NOT NULL, attempts INTEGER NOT NULL, expires INTEGER NOT NULL)",
 ];
 const ready = new WeakSet();
@@ -308,6 +310,7 @@ export async function auth(request, db, installationKey, idleMinutes) {
 
 const securityRoutes = new Set([
   "/_atlas/sessions",
+  "/_atlas/idle",
   "/_atlas/revoke-sessions",
   "/_atlas/password",
   "/_atlas/recovery-code",
@@ -334,7 +337,7 @@ async function describeSessions(db, hash, now, idleMinutes) {
       .bind(now, hash, now),
     db
       .prepare(
-        "SELECT hash=? AS current,created,min(expires,touched+?) AS expires FROM atlas_sessions WHERE expires>? AND touched>? AND " +
+        "SELECT hash=? AS current,created,idle_minutes,min(expires,touched+?) AS expires FROM atlas_sessions WHERE expires>? AND touched>? AND " +
           liveSession +
           " ORDER BY current DESC, expires DESC",
       )
@@ -354,6 +357,10 @@ async function describeSessions(db, hash, now, idleMinutes) {
     {},
     {
       salt: row.public_salt,
+      idle: idlePolicy(
+        idleMinutes,
+        active.results.find((s) => s.current)?.idle_minutes ?? 0,
+      ),
       recoveryExpires: row.recoveryExpires,
       mfaEnabled: !!row.mfaEnabled,
       sessions: active.results.map((s) => ({
@@ -499,6 +506,16 @@ async function securityAction(
     // New installs already contain these tables. This also handles older
     // installations without changing their owner or workspace records.
     await setupAuth(db);
+  }
+  if (path === "/_atlas/idle") {
+    const result = await sessionPreference(
+      db,
+      "atlas_sessions",
+      session,
+      idleMinutes,
+      data,
+    );
+    return response(result.status, {}, result.data);
   }
   if (path === "/_atlas/sessions")
     return describeSessions(db, session, Date.now(), idleMinutes);

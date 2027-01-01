@@ -172,10 +172,14 @@ export async function atlas(req, env) {
       ).join("");
       return await migration({ req, db, bucket, valid, auth });
     }
+    // Background polling only needs revision counters and the current role.
+    // Avoid reading the ACL (including team lists) on every version check.
+    const fields =
+      path === "/api/version" ? "s.version,s.accessVersion" : "s.*";
     const access = async (wid) =>
       signed &&
       (await one(
-        "SELECT s.*,m.role, CASE WHEN m.role IN ('owner','admin') THEN (SELECT count(*) FROM grants g WHERE g.wid=s.id AND g.kind='request' AND g.expires>unixepoch()*1000) ELSE 0 END AS pendingRequests FROM spaces s JOIN members m ON m.wid=s.id WHERE s.id=? AND m.uid=?",
+        `SELECT ${fields},m.role, CASE WHEN m.role IN ('owner','admin') THEN (SELECT count(*) FROM grants g WHERE g.wid=s.id AND g.kind='request' AND g.expires>unixepoch()*1000) ELSE 0 END AS pendingRequests FROM spaces s JOIN members m ON m.wid=s.id WHERE s.id=? AND m.uid=?`,
         wid,
         uid,
       ));
@@ -627,6 +631,37 @@ export async function atlas(req, env) {
       return json(await discussion({ ...ctx, page, role, mentionable }));
     }
     if (a === "inbox") {
+      // The sidebar only needs timestamps, never comment text, invitation
+      // details or author names. Don't load another workspace snapshot if
+      // there are no candidate notifications for this member.
+      const badge = b.badge === true;
+      const details = badge ? "" : "c.id,c.author,c.body,";
+      const notes = (
+        await all(
+          `SELECT ${details}c.pid,c.rid,c.updated,c.mentions,r.uid AS replyTo FROM discussions c LEFT JOIN discussions r ON r.wid=c.wid AND r.pid=c.pid AND r.rid=c.rid AND r.id=c.parent WHERE c.wid=? AND c.deleted=0 AND c.uid!=? AND (r.uid=? OR c.mentions!='[]') ORDER BY c.updated DESC LIMIT 300`,
+          s.id,
+          uid,
+          uid,
+        )
+      ).filter((n) => {
+        if (n.replyTo === uid) return true;
+        try {
+          const mentions = JSON.parse(n.mentions);
+          return Array.isArray(mentions) && mentions.includes(uid);
+        } catch {
+          return false;
+        }
+      });
+      const requests =
+        !badge && isAdmin(s.role) && s.pendingRequests
+          ? await all(
+              "SELECT g.hash,g.pid AS pageId,g.email,p.name FROM grants g LEFT JOIN people p ON p.id=g.issuedBy WHERE g.kind='request' AND g.wid=? AND g.expires>? ORDER BY g.rowid DESC",
+              s.id,
+              Date.now(),
+            )
+          : [];
+      if (!notes.length && !requests.length)
+        return json({ requests: [], items: [] });
       const data = await read(s);
       const roles = resolveAccess(data, getACL(s), uid, s.role);
       const visible = new Map(
@@ -634,42 +669,45 @@ export async function atlas(req, env) {
           .filter((p) => !p.deleted && rank(roles[p.id]))
           .map((p) => [p.id, p]),
       );
-      const notes = await all(
-        "SELECT c.id,c.pid,c.rid,c.author,c.body,c.updated,c.mentions,r.uid AS replyTo FROM discussions c LEFT JOIN discussions r ON r.wid=c.wid AND r.pid=c.pid AND r.rid=c.rid AND r.id=c.parent WHERE c.wid=? AND c.deleted=0 AND c.uid!=? AND (r.uid=? OR c.mentions!='[]') ORDER BY c.updated DESC LIMIT 300",
-        s.id,
-        uid,
-        uid,
-      );
+      // A membership or visibility change while loading the snapshot must
+      // invalidate the result, even if the caller only requested the badge.
+      if (
+        !(await one(
+          "SELECT 1 FROM spaces s JOIN members m ON m.wid=s.id WHERE s.id=? AND s.version=? AND s.accessVersion=? AND m.uid=? AND m.role=?",
+          s.id,
+          s.version,
+          s.accessVersion,
+          uid,
+          s.role,
+        ))
+      )
+        error("Conflit de versions", 409);
+      const items = notes
+        .filter(
+          (n) =>
+            visible.has(n.pid) &&
+            (!n.rid ||
+              visible
+                .get(n.pid)
+                .db?.rows?.some((r) => r.id === n.rid && !r.deleted)),
+        )
+        .slice(0, 60)
+        .map((n) =>
+          badge
+            ? { updated: n.updated }
+            : {
+                id: n.id,
+                pageId: n.pid,
+                rowId: n.rid,
+                author: n.author,
+                body: n.body.slice(0, 300),
+                updated: n.updated,
+                reply: n.replyTo === uid,
+              },
+        );
       return json({
-        requests: isAdmin(s.role)
-          ? (
-              await all(
-                "SELECT g.hash,g.pid AS pageId,g.email,p.name FROM grants g LEFT JOIN people p ON p.id=g.issuedBy WHERE g.kind='request' AND g.wid=? AND g.expires>? ORDER BY g.rowid DESC",
-                s.id,
-                Date.now(),
-              )
-            ).filter((r) => visible.has(r.pageId))
-          : [],
-        items: notes
-          .filter(
-            (n) =>
-              visible.has(n.pid) &&
-              (!n.rid ||
-                visible
-                  .get(n.pid)
-                  .db?.rows?.some((r) => r.id === n.rid && !r.deleted)) &&
-              (n.replyTo === uid || JSON.parse(n.mentions).includes(uid)),
-          )
-          .slice(0, 60)
-          .map((n) => ({
-            id: n.id,
-            pageId: n.pid,
-            rowId: n.rid,
-            author: n.author,
-            body: n.body.slice(0, 300),
-            updated: n.updated,
-            reply: n.replyTo === uid,
-          })),
+        requests: requests.filter((r) => visible.has(r.pageId)),
+        items,
       });
     }
     if (a === "newRestricted") {

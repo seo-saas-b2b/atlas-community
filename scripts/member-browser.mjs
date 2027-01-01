@@ -126,9 +126,30 @@ try {
   await login(member, password, { code });
   await account(member);
   await member.click(".settings-entry");
-  assert.equal(await member.locator("[data-a=security]").count(), 0);
   assert.equal(await member.locator("[data-a=notion-import]").count(), 0);
-  await member.click("[data-a=member-password]");
+  await member.click("[data-a=security]");
+  await member.waitForSelector("#security-idle");
+  assert.equal(await member.locator("[data-security=recovery]").count(), 0);
+  assert.equal(await member.locator("[data-security=all]").count(), 0);
+  assert.equal(await member.inputValue("#security-idle"), "0");
+  assert.ok(
+    await member
+      .locator("#atlas-security")
+      .evaluate(
+        (el) =>
+          el.scrollWidth <= el.clientWidth + 1 &&
+          el.getBoundingClientRect().right <= innerWidth + 1,
+      ),
+  );
+  await member.selectOption("#security-idle", "15");
+  await member.waitForSelector(
+    "#atlas-security:not([aria-busy]) #security-idle",
+  );
+  await member.click("[data-security=back]");
+  await member.click("[data-a=security]");
+  await member.waitForSelector("#security-idle");
+  assert.equal(await member.inputValue("#security-idle"), "15");
+  await member.click("[data-security=password]");
   await member.fill("#member-current", password);
   await member.fill("#member-new", newPass);
   await member.fill("#member-repeat", newPass);
@@ -138,7 +159,10 @@ try {
   step("Set up the member authenticator");
   await account(member);
   await member.click(".settings-entry");
-  await member.click("[data-a=member-mfa]");
+  await member.click("[data-a=security]");
+  await member.waitForSelector("#security-idle");
+  assert.equal(await member.inputValue("#security-idle"), "0");
+  await member.click("[data-security=mfa]");
   await member.fill("#member-current", newPass);
   await member.click("#atlas-members button[type=submit]");
   await member.waitForSelector("#atlas-members:not([aria-busy]) #member-qr");

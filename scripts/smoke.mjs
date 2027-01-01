@@ -1,4 +1,4 @@
-import { testLegacy } from "./legacy-smoke.mjs";
+import { syntheticVault, testLegacy } from "./legacy-smoke.mjs";
 import { testVercel } from "./libsql-smoke.mjs";
 import { checkArchiveImport } from "./archive-smoke.mjs";
 import { checkMcpImport } from "./mcp-import-smoke.mjs";
@@ -170,6 +170,8 @@ try {
     "sha256",
   ).toString("hex");
   await request("/app.js", undefined, {}, 401);
+  await request("/vault.js", undefined, {}, 401);
+  await request("/api/vault", { account: "owner" }, {}, 401);
   await request("/api/load", { id }, { "X-User-Id": "owner" }, 401);
   await request(
     "/_atlas/activate",
@@ -293,6 +295,34 @@ try {
   );
   const after = await api("load");
   assert.equal(after.version, state.version + 1);
+  const account = (await api("session")).userId;
+  const empty = await request("/api/vault", { account }, auth);
+  assert.equal(empty.headers.get("cache-control"), "private, no-store");
+  assert.deepEqual(await empty.json(), { record: null });
+  const first = await syntheticVault(account);
+  await request(
+    "/api/vault",
+    first.write,
+    { ...auth, origin: "https://other.invalid" },
+    403,
+  );
+  await request(
+    "/api/vault",
+    first.write,
+    { ...auth, "sec-fetch-site": "cross-site" },
+    403,
+  );
+  await request("/api/vault", first.write, auth);
+  await first.verify(await request("/api/vault", { account }, auth));
+  const saved = await syntheticVault(account, 2, true);
+  await request("/api/vault", saved.write, auth);
+  await request("/api/vault", first.write, auth, 409);
+  assert.ok(
+    !JSON.stringify(await api("load")).includes(
+      saved.write.record.payload.slice(0, 128),
+    ),
+  );
+  assert.equal((await api("load")).version, after.version);
   const token = await api("agent", {
     role: "viewer",
     pageId: "projects",
@@ -300,6 +330,18 @@ try {
     label: "Smoke",
   });
   const headers = { authorization: "Bearer " + token.token };
+  await request("/api/vault", { account }, headers, 401);
+  await request("/api/vault", { account }, { ...auth, ...headers }, 403);
+  await request("/api/vault", first.write, { ...auth, ...headers }, 403);
+  const discovery = await json(
+    "/v1/mcp",
+    { id: 12, jsonrpc: "2.0", method: "tools/list" },
+    headers,
+  );
+  assert.ok(
+    discovery.result.tools.every((tool) => !tool.name.includes("vault")),
+  );
+  assert.ok(!Object.keys(spec.paths).some((path) => path.includes("vault")));
   const listed = await mcp(headers, "list_pages");
   const example = await readPages(origin, token.token, (url, opts) =>
     mf.dispatchFetch(url, opts),
@@ -328,6 +370,40 @@ try {
   console.log(
     "OK · updates, conflict handling, uploads, MCP/REST permissions and revocation",
   );
+  // Create and remove a fictional viewer only in the isolated simulator.
+  const email = "vault-viewer@example.invalid";
+  const ticket = await json(
+    "/_atlas/member-invite",
+    { id, email, role: "viewer" },
+    auth,
+  );
+  const member = session(
+    await request("/_atlas/member-claim", {
+      email,
+      code: ticket.code,
+      name: "Fictional viewer",
+      password: randomBytes(32).toString("hex"),
+    }),
+  );
+  const memberId = (await json("/api/session", {}, member)).userId;
+  assert.notEqual(memberId, account);
+  assert.deepEqual(await json("/api/vault", { account: memberId }, member), {
+    record: null,
+  });
+  const personal = await syntheticVault(memberId);
+  await request("/api/vault", personal.write, member);
+  await request("/api/vault", { account: memberId }, auth, 403);
+  await request("/api/vault", personal.write, auth, 403);
+  await request("/api/vault", { account }, member, 403);
+  await request("/api/vault", first.write, member, 403);
+  await personal.verify(
+    await request("/api/vault", { account: memberId }, member),
+  );
+  await api("member", { userId: memberId, role: "remove" });
+  await request("/api/vault", { account: memberId }, member, 401);
+  console.log(
+    "OK · personal vault isolation, revision checks, agent boundaries and revoked member",
+  );
   await mf.dispose();
   // Copy offline storage only after the runtime has stopped. Restore in isolation.
   cpSync(join(sandbox, "db"), join(sandbox, "copy"), { recursive: true });
@@ -335,6 +411,7 @@ try {
   const next = await (await request("/")).text();
   assert.match(next, /name="atlas-setup" content="no"/);
   auth = session(await request("/_atlas/login", { password }));
+  await saved.verify(await request("/api/vault", { account }, auth));
   const restored = await api("load");
   assert.deepEqual(restored.data.pages, after.data.pages);
   assert.equal(

@@ -5,6 +5,58 @@ import { authSchema, digest } from "../cloudflare/auth.mjs";
 import { appSchema, d1Bucket } from "../cloudflare/d1-bucket.mjs";
 import { gzipSync } from "node:zlib";
 import { randomBytes } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { runInNewContext } from "node:vm";
+
+// Exercise the browser's real envelope format on each storage adapter. Only
+// encrypted records are given to the Worker. Keys stay in this local fixture.
+export async function syntheticVault(account, revision = 1, full = false) {
+  const window = {};
+  runInNewContext(
+    readFileSync(
+      new URL("../worker/ui/vault-crypto.js", import.meta.url),
+      "utf8",
+    ),
+    { window, crypto, atob, btoa, TextEncoder, TextDecoder },
+  );
+  const client = window.AtlasVaultCrypto;
+  const salt = client.salt();
+  const key = await client.derive(randomBytes(32).toString("base64"), salt);
+  const notes = [
+    {
+      title: "Fictional private note",
+      body: "Local only",
+      files: [
+        {
+          name: "example.txt",
+          data: Buffer.from("A fictional attachment").toString("base64"),
+        },
+      ],
+    },
+  ];
+  if (full) notes[0].body += "x".repeat(client.limit - client.size(notes));
+  const record = {
+    ...(await client.encrypt(notes, key, account, revision, salt)),
+  };
+  return {
+    write: { account, record },
+    async verify(response) {
+      const found = await response.json();
+      assert.ok(
+        found.record?.payload === record.payload,
+        "The encrypted payload must survive storage",
+      );
+      assert.deepEqual(Object.keys(found), ["record"]);
+      assert.deepEqual(found.record, record);
+      const decoded = await client.decrypt(found.record, key, account);
+      assert.ok(
+        JSON.stringify(decoded) === JSON.stringify(notes),
+        "The original client can open the retrieved vault",
+      );
+    },
+  };
+}
+
 export async function testLegacy(worker) {
   const db = openSQLite(":memory:");
   try {
@@ -52,7 +104,10 @@ export async function testLegacy(worker) {
     const pwd = secret(),
       salt = secret();
     for (const s of [
-      ...authSchema,
+      // Start with the two-column session table of earlier installations.
+      // Sign-in must add its own columns, without reinitializing the owner.
+      "CREATE TABLE atlas_sessions(hash TEXT PRIMARY KEY NOT NULL, expires INTEGER NOT NULL)",
+      ...authSchema.filter((sql) => /atlas_(owner|attempts) /.test(sql)),
       ...appSchema,
       "CREATE TABLE atlas_private(id INTEGER PRIMARY KEY,uid TEXT,ownerEmail TEXT,ownerName TEXT,storageKey TEXT,version INTEGER,verified INTEGER)",
       "CREATE TABLE atlas_imports(name TEXT PRIMARY KEY,objectName TEXT)",
@@ -97,7 +152,14 @@ export async function testLegacy(worker) {
     await send("/media/atlas-src2", null, 401);
     const auth = await send("/_atlas/login", { password: pwd });
     cookie = auth.headers.get("set-cookie").split(";")[0];
+    const account = "prior-user";
+    const fixture = await syntheticVault(account);
+    await send("/api/vault", { account: "owner" }, 403);
+    await send("/api/vault", fixture.write);
+    await send("/api/vault", fixture.write, 409);
+    await fixture.verify(await send("/api/vault", { account }));
     const state = await (await send("/api/load", { id: "prior-space" })).json();
+    assert.ok(!JSON.stringify(state).includes(fixture.write.record.payload));
     assert.equal(state.version, 39);
     assert.equal(state.role, "owner");
     assert.equal(state.iconHints[id], "li:archive");
@@ -130,7 +192,7 @@ export async function testLegacy(worker) {
       null,
     );
     console.log(
-      "OK · existing owner, unchanged snapshot and membership, display overrides and legacy attachment",
+      "OK · existing owner, personal vault, unchanged snapshot and membership, display overrides and legacy attachment",
     );
   } finally {
     db.close();

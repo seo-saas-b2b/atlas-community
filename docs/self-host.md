@@ -18,7 +18,7 @@ npm run serve
 
 Open [http://127.0.0.1:8787](http://127.0.0.1:8787). Choose the generated `.atlas/server/activation.txt` file on the setup screen or paste its contents. Set a unique password and keep it in your password manager. The server removes the one-time file after successful activation. The code cannot reset the password.
 
-Open **Settings → Security → Authenticator app** to enable two-step verification and save the owner recovery code. Use **Settings → Members → Invite** to create a private code for a collaborator. Atlas sends no invitation email. Each member can set up an authenticator under **Settings → Two-step verification**. See [account setup and recovery](account.md). Use a separate browser profile and a fictional address to test access on loopback. For remote members, configure HTTPS first.
+Open **Settings → Security → Authenticator app** to enable two-step verification and save the owner recovery code. Use **Settings → Members → Invite** to create a private code for a collaborator. Atlas sends no invitation email. Each member can set up an authenticator under **Settings → Security → Authenticator app**. See [account setup and recovery](account.md). Use a separate browser profile and a fictional address to test access on loopback. For remote members, configure HTTPS first.
 
 Stop with Ctrl+C. Run `npm run serve` again to reopen the same installation. The development emulator and this server use separate data directories.
 

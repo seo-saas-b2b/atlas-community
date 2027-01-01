@@ -1,6 +1,6 @@
 # Security policy
 
-Atlas Community 0.3.1 supports one owner and individually authenticated members. Fixes target the latest source revision. The project has not had an independent security audit. Start with fictional data and verify the deployment and restore process on your own infrastructure.
+Atlas Community 0.4.0 supports one owner and individually authenticated members. Fixes target the latest source revision. The project has not had an independent security audit. Start with fictional data and verify the deployment and restore process on your own infrastructure.
 
 Configure [privacy controls](docs/privacy.md) before enabling external services. Read the [release security review](docs/security-review.md) for the controls checked, limits and remaining work.
 
@@ -11,6 +11,8 @@ Use **Security → Report a vulnerability** on the repository when private repor
 Include the version, environment, expected behavior, observed impact and a minimal reproduction with fictional data. Only test installations that you own or have permission to assess.
 
 ## Operator checklist
+
+- Explain the [encrypted vault](docs/vault.md) before onboarding. Keep vault passphrases separate from login credentials. Account recovery cannot recover a lost vault passphrase. Review encrypted exports with departing members.
 
 - Give each installation a separate application and database. Keep the remote service on its exact HTTPS origin. Do not expose the loopback development server to the network.
 - Use a unique password for each account and enable [two-step verification](docs/account.md) for the owner and each member. Enrollment is optional per person. Protect the QR code and manual setup key as credentials.

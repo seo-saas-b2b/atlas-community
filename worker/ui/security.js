@@ -3,6 +3,23 @@
 (() => {
   "use strict";
   const messages = {
+    idle: [
+      "Sign out after inactivity",
+      "Déconnexion après inactivité",
+      "Cerrar sesión por inactividad",
+    ],
+    idleOff: ["Off", "Désactivée", "Desactivado"],
+    idleMax: ["Admin limit", "Limite imposée", "Límite del administrador"],
+    idleHint: [
+      "Applies to this browser session only. Sign in again after 14 days at most.",
+      "Uniquement pour cette session du navigateur. Reconnexion nécessaire après 14 jours au maximum.",
+      "Solo para esta sesión del navegador. Tendrás que volver a iniciar sesión tras 14 días como máximo.",
+    ],
+    idleSaved: [
+      "This session’s timeout was updated.",
+      "Délai de déconnexion mis à jour pour cette session.",
+      "Se actualizó el tiempo de inactividad de esta sesión.",
+    ],
     mfa: [
       "Authenticator app",
       "Application d’authentification",
@@ -275,7 +292,7 @@
     ).join("");
   }
 
-  function open({ icon, esc, onClose, onSignOut }) {
+  function open({ icon, esc, onClose, onSignOut, onMemberAction }) {
     if (document.getElementById("atlas-security")) return;
     const dialog = document.createElement("dialog");
     dialog.id = "atlas-security";
@@ -366,7 +383,9 @@
       if (busy || closed) return;
       busy = true;
       dialog.setAttribute("aria-busy", "true");
-      const controls = dialog.querySelectorAll("input:enabled,button:enabled");
+      const controls = dialog.querySelectorAll(
+        "input:enabled,button:enabled,select:enabled",
+      );
       for (const c of controls) c.disabled = true;
       status("waiting");
       try {
@@ -396,21 +415,80 @@
       }
     }
 
+    const idlePath = onMemberAction ? "member-idle" : "idle";
     async function refresh() {
-      const current = await post("sessions");
-      if (!Array.isArray(current.sessions) || typeof current.salt !== "string")
+      const current = await post(onMemberAction ? idlePath : "sessions");
+      if (
+        onMemberAction
+          ? !current.idle
+          : !Array.isArray(current.sessions) || typeof current.salt !== "string"
+      )
         throw Error();
       summary = current;
       home();
     }
+    function idleControl() {
+      if (!summary.idle) return "";
+      const { minutes, maximum } = summary.idle;
+      const defaults = maximum
+        ? t("idleMax") + " · " + maximum + " min"
+        : t("idleOff");
+      const choices = [
+        ...new Set([1, 5, 15, 30, 60, 120, 240, 480, 1440, minutes]),
+      ]
+        .filter(
+          (n) =>
+            Number.isInteger(n) &&
+            n > 0 &&
+            (!maximum || n < maximum || n === minutes),
+        )
+        .sort((a, b) => a - b);
+      return `<section class="as-idle"><label for="security-idle">${esc(t("idle"))}</label>
+        <select id="security-idle" aria-describedby="security-idle-hint" ${choices.length ? "" : "disabled"}>
+        <option value="0">${esc(defaults)}</option>${choices
+          .map(
+            (n) =>
+              `<option value="${n}" ${n === minutes ? "selected" : ""}>${n % 60 === 0 ? n / 60 + " h" : n + " min"}</option>`,
+          )
+          .join("")}</select>
+        <small id="security-idle-hint">${esc(t("idleHint"))}</small></section>`;
+    }
+    dialog.onchange = async (e) => {
+      const select = e.target;
+      if (select.id !== "security-idle" || busy || closed) return;
+      const minutes = Number(select.value);
+      await perform(async () => {
+        const updated = await post(idlePath, { minutes });
+        if (!updated.idle || !Number.isSafeInteger(updated.expires))
+          throw Error();
+        summary.idle = updated.idle;
+        const current = summary.sessions?.find((s) => s.current);
+        if (current) current.expires = updated.expires;
+        home();
+        status("idleSaved");
+      });
+      if (!closed) {
+        const active = $("#security-idle");
+        active.value = String(summary.idle.minutes);
+        active.focus({ preventScroll: true });
+      }
+    };
     function home() {
+      const option = (id, glyph, detail = "") =>
+        `<button type="button" data-security="${id}" class="as-row">${icon(glyph, 19)}<span>${esc(t(id))}${detail ? `<small>${esc(detail)}</small>` : ""}</span>${icon("right", 16)}</button>`;
+      if (onMemberAction)
+        return frame(
+          "home",
+          "title",
+          option("password", "lock") +
+            option("mfa", "li:shield-check") +
+            idleControl(),
+        );
       const sessions = [...summary.sessions].sort(
         (a, b) =>
           Number(b.current) - Number(a.current) || b.created - a.created,
       );
       const others = sessions.some((s) => !s.current);
-      const option = (id, glyph, detail = "") =>
-        `<button type="button" data-security="${id}" class="as-row">${icon(glyph, 19)}<span>${esc(t(id))}${detail ? `<small>${esc(detail)}</small>` : ""}</span>${icon("right", 16)}</button>`;
       const list = sessions
         .map(
           (s) =>
@@ -424,6 +502,7 @@
         ${option("password", "lock")}
         ${option("mfa", "li:shield-check", summary.mfaEnabled ? t("active") : t("inactive"))}
         ${option("recovery", "li:key-round", summary.recoveryExpires ? expires(summary.recoveryExpires) : t("inactive"))}
+        ${idleControl()}
         <section>
           <div class="as-heading"><h3>${esc(t("sessions"))} <span>${sessions.length}</span></h3>${mini("refresh", "refresh")}</div>
           <ul>${list}</ul>
@@ -593,6 +672,10 @@
       const control = e.target.closest("[data-security]");
       if (!control || closed || busy) return;
       const command = control.dataset.security;
+      if (onMemberAction && ["password", "mfa"].includes(command)) {
+        dispose();
+        return onMemberAction(command);
+      }
       switch (command) {
         case "close":
           return leave(true);

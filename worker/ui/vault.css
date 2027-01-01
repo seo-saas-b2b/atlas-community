@@ -1,0 +1,242 @@
+#atlas-vault {
+  width: min(94vw, 458px);
+  max-width: 100vw;
+  max-height: 92dvh;
+  background: var(--bg);
+  padding: 0;
+  color: var(--ink);
+  font-size: 14px;
+  overflow: auto;
+  border-radius: 16px;
+}
+#atlas-vault[open] {
+  display: flex;
+  flex-direction: column;
+}
+#atlas-vault
+  :is(.av-bar, .av-foot, .av-row, .av-tools, .av-bar strong, .av-files > div) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+#atlas-vault :is(.av-bar, .av-foot) {
+  padding: 10px 18px;
+  justify-content: space-between;
+  flex: none;
+}
+#atlas-vault .av-bar {
+  border-bottom: 1px solid var(--line);
+  min-height: 54px;
+}
+#atlas-vault .av-bar strong svg {
+  color: var(--accent);
+}
+#atlas-vault .av-foot {
+  border-top: 1px solid var(--line);
+  min-height: 48px;
+  color: var(--muted);
+  font-size: 13px;
+}
+#atlas-vault .av-foot:not(:has(button)):has(.av-status:empty) {
+  display: none;
+}
+#atlas-vault .av-error {
+  color: var(--danger);
+}
+#atlas-vault .av-form {
+  display: grid;
+  gap: 15px;
+  padding: 24px;
+  min-width: 0;
+}
+#atlas-vault .av-form > * {
+  min-width: 0;
+}
+#atlas-vault h2 {
+  margin: 0;
+  line-height: 1.2;
+  font-size: 23px;
+  letter-spacing: -0.03em;
+}
+#atlas-vault p {
+  margin: 0;
+  color: var(--muted);
+  line-height: 1.5;
+}
+#atlas-vault .av-tip {
+  font-size: 13px;
+  background: var(--surface);
+  padding: 12px;
+  border-radius: 8px;
+}
+#atlas-vault .av-row {
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+#atlas-vault label {
+  font-weight: 550;
+  display: grid;
+  gap: 6px;
+}
+#atlas-vault :is(input:not([hidden]), textarea) {
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  width: 100%;
+  min-width: 0;
+  padding: 10px;
+  font-size: 16px;
+  font-weight: 400;
+}
+#atlas-vault :is(input, textarea):focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+#atlas-vault [hidden] {
+  display: none;
+}
+#atlas-vault[data-view="editor"] {
+  width: min(95vw, 940px);
+  height: min(740px, 90dvh);
+}
+#atlas-vault .av-pane {
+  overflow: auto;
+  min-height: 0;
+  flex: 1;
+}
+#atlas-vault[data-view="editor"] .av-pane {
+  display: grid;
+  grid-template-columns: 244px minmax(0, 1fr);
+}
+#atlas-vault .av-rail,
+#atlas-vault .av-doc {
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  overflow: auto;
+}
+#atlas-vault .av-rail {
+  padding: 14px;
+  background: var(--surface);
+  border-right: 1px solid var(--line);
+}
+#atlas-vault .av-list {
+  flex: 1;
+  overflow: auto;
+  min-height: 70px;
+  color: var(--muted);
+}
+#atlas-vault .av-list button {
+  display: block;
+  width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+}
+#atlas-vault .av-list [aria-pressed="true"] {
+  color: var(--accent);
+  background: var(--soft);
+}
+#atlas-vault small {
+  line-height: 1.45;
+  color: var(--muted);
+  font-size: 12px;
+}
+#atlas-vault .av-doc {
+  padding: 22px 26px;
+}
+#atlas-vault .av-doc :is(input.av-title, textarea.av-body) {
+  border: 0;
+  resize: none;
+  padding: 6px;
+  outline: none;
+}
+#atlas-vault .av-doc input.av-title {
+  font-size: 26px;
+  font-weight: 650;
+  letter-spacing: -0.03em;
+}
+#atlas-vault textarea.av-body {
+  line-height: 1.65;
+  min-height: 120px;
+  flex: 1;
+}
+#atlas-vault .av-empty {
+  margin: auto;
+  display: grid;
+  justify-items: center;
+  gap: 18px;
+  color: var(--muted);
+}
+#atlas-vault .av-mobile {
+  display: none;
+}
+#atlas-vault .av-tools {
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+  flex-wrap: wrap;
+}
+#atlas-vault .av-square {
+  justify-content: center;
+  min-width: 34px;
+}
+#atlas-vault [data-vault="delete"] {
+  margin-left: auto;
+  color: var(--danger);
+}
+#atlas-vault .av-files {
+  max-height: 23%;
+  overflow: auto;
+  flex-shrink: 0;
+}
+#atlas-vault [data-file] {
+  flex: 1;
+  display: block;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--accent);
+}
+@media (max-width: 680px) {
+  #atlas-vault[data-view="editor"] {
+    width: 100%;
+    height: 100dvh;
+    max-height: 100dvh;
+    border: 0;
+    border-radius: 0;
+    padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
+  }
+  #atlas-vault[data-view="editor"] .av-pane {
+    display: flex;
+  }
+  #atlas-vault[data-note="no"] .av-doc,
+  #atlas-vault[data-note="yes"] .av-rail {
+    display: none;
+  }
+  #atlas-vault .av-mobile {
+    display: block;
+  }
+  #atlas-vault :is(.av-doc, .av-rail) {
+    padding: 14px;
+    flex: 1;
+  }
+  #atlas-vault .av-bar,
+  #atlas-vault .av-foot {
+    padding: 8px 14px;
+  }
+  #atlas-vault .av-form {
+    padding: 18px;
+  }
+  #atlas-vault .act {
+    min-height: 39px;
+  }
+  #atlas-vault .av-tools {
+    gap: 4px;
+    font-size: 13px;
+  }
+}

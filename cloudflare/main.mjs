@@ -1,3 +1,4 @@
+import { vault } from "./vault.mjs";
 import { memberAuth, memberLogout, memberPrincipal } from "./members.mjs";
 import { imagePrivacy, imagesAllowed } from "./image-privacy.mjs";
 import { legacyProfile, legacyMedia } from "./legacy.mjs";
@@ -187,6 +188,8 @@ async function dispatch(request, env) {
   const principal = owner
     ? (legacy?.principal ?? ownerProfile(env))
     : collaborator;
+  if (signed && path === "/api/vault")
+    return vault(request, db, principal.uid, !!collaborator);
   if (signed && post && path === "/api/session")
     return Response.json({ userId: principal.uid });
   if (isAgent && (!/^Bearer [^\s]{24,256}$/i.test(apiKey) || !post))

@@ -31,6 +31,7 @@ There is no background synchronization with other workspaces or document provide
 | Feature | What leaves the installation |
 | --- | --- |
 | Account setup | The browser exchanges credentials with the Atlas host over the configured connection. The owner chooses how to deliver invitation codes. Authenticator setup stays between Atlas and the user’s chosen authenticator. |
+| Personal vault | Atlas receives an authenticated ciphertext envelope per account. The dedicated editor handles decryption and search in the browser. |
 | Ordinary page editing | The browser exchanges content with the selected application and database hosts. |
 | Notion ZIP | The browser previews the archive locally. The selected pages and referenced attachments go to the server once the import starts. |
 | Notion MCP | The user’s MCP client connects to both services. The agent sends selected items to an isolated staging job. The owner approves the exact preview in Atlas. |
@@ -39,7 +40,7 @@ There is no background synchronization with other workspaces or document provide
 | Calm with Gemini | After review, the Worker sends the prompt, edited excerpt and response language to Google. See [privacy controls](privacy.md) to disable built-in providers. |
 | MCP or REST | The operator’s chosen client receives the permitted results. Its own retention and model policies apply. |
 
-The installation key protects saved provider keys and authenticator secrets. Workspace contents and backups are not end-to-end encrypted. Operators with database access must be trusted. The app does not require Gemini, Unsplash or an external agent for ordinary editing.
+The installation key protects saved provider keys and authenticator secrets. Only the [personal vault](vault.md) and its encrypted transfers use end-to-end encryption. The database operator can read ordinary workspace content and its backups. Operators with database access must be trusted. The app does not require Gemini, Unsplash or an external agent for ordinary editing.
 
 ## Source guide
 
