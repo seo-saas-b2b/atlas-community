@@ -1,4 +1,4 @@
-# Atlas Community 0.4.0 security review
+# Atlas Community 0.4.1 security review
 
 **Release engineering self-review · 1 January 2027**
 
@@ -14,7 +14,7 @@ The review considered unauthorized web requests, overbroad agent permissions, st
 
 ## Controls and changes verified in source
 
-| Area | Behavior in 0.4.0 |
+| Area | Behavior in 0.4.1 |
 | --- | --- |
 | First use | Standard setup requires an empty database, binds it to a key fingerprint and consumes a one-time activation code. Repeating setup cannot reset the owner. |
 | Encrypted vault | Session-bound reads and writes recheck account identity, enforce a size limit and reject stale revisions. Only ciphertext and envelope metadata enter the vault table. The client handles encryption, search, rotation and note transfer. |

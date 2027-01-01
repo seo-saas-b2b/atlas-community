@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.1
+
+- Define built-in database properties with explicit string keys so the Cloudflare editor can validate the compiled Worker without reporting invalid key types. The stored schema, identifiers and option colors stay unchanged.
+- Type-check the exact JavaScript bundle in the release pipeline before running integration tests.
+- Document how to validate the login page from Cloudflare while keeping embedded sign-in screens blocked.
+
+No additional database migration or passphrase change is needed when updating from 0.4.0.
+
 ## 0.4.0
 
 Atlas now has an [encrypted vault](docs/vault.md) for each signed-in account. Existing pages, team access and agent grants stay unchanged.

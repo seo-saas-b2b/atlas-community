@@ -1,6 +1,6 @@
 # Security policy
 
-Atlas Community 0.4.0 supports one owner and individually authenticated members. Fixes target the latest source revision. The project has not had an independent security audit. Start with fictional data and verify the deployment and restore process on your own infrastructure.
+Atlas Community 0.4.1 supports one owner and individually authenticated members. Fixes target the latest source revision. The project has not had an independent security audit. Start with fictional data and verify the deployment and restore process on your own infrastructure.
 
 Configure [privacy controls](docs/privacy.md) before enabling external services. Read the [release security review](docs/security-review.md) for the controls checked, limits and remaining work.
 

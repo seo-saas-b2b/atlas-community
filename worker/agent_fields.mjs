@@ -33,40 +33,33 @@ export const fail = (message, status = 400) => {
 };
 const choices = new Set(["select", "multi_select", "status"]);
 const defaults = [
-  ["title", "Nom", "text"],
-  [
-    "status",
-    "Statut",
-    "status",
-    [
-      ["À faire", "gray"],
-      ["En cours", "blue"],
-      ["En revue", "yellow"],
-      ["Terminé", "green"],
-      ["Sans statut", "default"],
+  { id: "title", name: "Nom", type: "text" },
+  {
+    id: "status",
+    name: "Statut",
+    type: "status",
+    options: [
+      { name: "À faire", color: "gray" },
+      { name: "En cours", color: "blue" },
+      { name: "En revue", color: "yellow" },
+      { name: "Terminé", color: "green" },
+      { name: "Sans statut", color: "default" },
     ],
-  ],
-  [
-    "priority",
-    "Priorité",
-    "select",
-    [
-      ["Haute", "red"],
-      ["Moyenne", "orange"],
-      ["Basse", "blue"],
-      ["Non définie", "default"],
+  },
+  {
+    id: "priority",
+    name: "Priorité",
+    type: "select",
+    options: [
+      { name: "Haute", color: "red" },
+      { name: "Moyenne", color: "orange" },
+      { name: "Basse", color: "blue" },
+      { name: "Non définie", color: "default" },
     ],
-  ],
-  ["due", "Échéance", "date"],
-  ["assignee", "Responsable", "person"],
-].map(([id, name, type, options]) => ({
-  id,
-  name,
-  type,
-  ...(Array.isArray(options)
-    ? { options: options.map(([name, color]) => ({ name, color })) }
-    : {}),
-}));
+  },
+  { id: "due", name: "Échéance", type: "date" },
+  { id: "assignee", name: "Responsable", type: "person" },
+];
 const builtIn = new Set(defaults.map((f) => f.id));
 const internal = new Set([
   "__proto__",

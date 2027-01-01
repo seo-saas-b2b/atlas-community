@@ -18,7 +18,7 @@ const $ = (s) => document.querySelector(s),
     ),
   id = () => crypto.randomUUID();
 const params = new URLSearchParams(location.hash.slice(1));
-const communityVersion = document.documentElement.dataset.version || "0.4.0";
+const communityVersion = document.documentElement.dataset.version || "0.4.1";
 const shared = false; // Public views are disabled on private installations.
 let me,
   w,

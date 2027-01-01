@@ -1,6 +1,6 @@
 {
   "name": "atlas-community-workspace",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "private": true,
   "description": "A self-hosted team workspace for pages, databases and scoped AI agents.",
   "license": "MIT",
@@ -18,7 +18,8 @@
     "deploy": "node scripts/atlas.mjs deploy",
     "test": "node --test --test-concurrency=4 worker/*.test.mjs cloudflare/*.test.mjs scripts/*.test.mjs",
     "smoke": "node scripts/smoke.mjs",
-    "check": "npm run build && npm test && npm run smoke && node scripts/release-check.mjs",
+    "check:worker": "tsc --allowJs --checkJs --noEmit --target esnext --module esnext --lib esnext,webworker,webworker.iterable --skipLibCheck dist/worker.mjs",
+    "check": "npm run build && npm run check:worker && npm test && npm run smoke && node scripts/release-check.mjs",
     "serve": "node scripts/serve.mjs",
     "vercel:prepare": "npm run build && node scripts/vercel.mjs",
     "release:prepare": "node scripts/release.mjs",
@@ -38,6 +39,7 @@
     "playwright-core": "1.66.1",
     "qrcode": "1.5.4",
     "sharp": "0.35.5",
+    "typescript": "5.8.3",
     "wrangler": "4.177.0"
   },
   "overrides": {
