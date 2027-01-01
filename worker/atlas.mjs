@@ -272,9 +272,10 @@ export async function atlas(req, env) {
         "SELECT hash,pid FROM grants WHERE wid=? AND kind IN ('share','invite','request','agent') AND pid IS NOT NULL",
         s.id,
       );
-      const expired = grants.filter(
-        (g) => !data.pages.some((p) => !p.deleted && p.id === g.pid),
-      );
+      const liveIds = grants.length
+        ? new Set(data.pages.filter((p) => !p.deleted).map((p) => p.id))
+        : undefined;
+      const expired = grants.filter((g) => !liveIds.has(g.pid));
       if (expired.length)
         await db.batch(
           expired.map((g) => stmt("DELETE FROM grants WHERE hash=?", g.hash)),
@@ -898,12 +899,36 @@ export async function atlas(req, env) {
         ),
       );
     if (a === "unkey") {
-      await run(
-        "DELETE FROM grants WHERE wid=? AND hash=? AND kind='agent'",
+      // Only remove grants displayed at confirmation time. A new token issued
+      // concurrently in another tab must survive. No member or import grants.
+      const hashes = b.hashes === undefined ? [b.hash] : b.hashes;
+      if (
+        !Array.isArray(hashes) ||
+        !hashes.length ||
+        hashes.length > 1000 ||
+        hashes.some(
+          (hash) =>
+            typeof hash !== "string" || !/^[A-Za-z0-9+/]{43}=$/.test(hash),
+        )
+      )
+        error("Jeton invalide");
+      const revoked = await run(
+        "DELETE FROM grants WHERE wid=? AND kind='agent' AND hash IN (SELECT value FROM json_each(?)) AND EXISTS (SELECT 1 FROM atlas_sessions WHERE hash=? AND expires>?)",
         s.id,
-        b.hash,
+        JSON.stringify(hashes),
+        env.ownerSession ?? null,
+        Date.now(),
       );
-      return json({ ok: true });
+      if (
+        !revoked.meta.changes &&
+        !(await one(
+          "SELECT 1 AS active FROM atlas_sessions WHERE hash=? AND expires>?",
+          env.ownerSession ?? null,
+          Date.now(),
+        ))
+      )
+        error("Please sign in again.", 401);
+      return json({ ok: true, revoked: revoked.meta.changes });
     }
     if (a === "agent") {
       const { days = 7, pageId: pid = null } = b;

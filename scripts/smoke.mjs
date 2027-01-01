@@ -2,7 +2,7 @@ import { syntheticVault, testLegacy } from "./legacy-smoke.mjs";
 import { testVercel } from "./libsql-smoke.mjs";
 import { checkArchiveImport } from "./archive-smoke.mjs";
 import { checkMcpImport } from "./mcp-import-smoke.mjs";
-import { readPages } from "./read-pages.mjs";
+import { readPages, checkConnection } from "./read-pages.mjs";
 // Run the actual compiled Worker against disposable D1 storage, with no external requests.
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, cpSync } from "node:fs";
@@ -169,6 +169,11 @@ try {
     32,
     "sha256",
   ).toString("hex");
+  for (const route of ["/v1/mcp", "/mcp"]) {
+    const unsupported = await request(route, undefined, {}, 405);
+    assert.equal(unsupported.headers.get("allow"), "POST");
+    assert.equal(unsupported.headers.get("cache-control"), "private, no-store");
+  }
   await request("/app.js", undefined, {}, 401);
   await request("/vault.js", undefined, {}, 401);
   await request("/api/vault", { account: "owner" }, {}, 401);
@@ -342,6 +347,14 @@ try {
     discovery.result.tools.every((tool) => !tool.name.includes("vault")),
   );
   assert.ok(!Object.keys(spec.paths).some((path) => path.includes("vault")));
+  const checkGrant = (token) =>
+    checkConnection(origin, token, (url, opts) => mf.dispatchFetch(url, opts));
+  assert.deepEqual(await checkGrant(token.token), {
+    version: release,
+    protocol: "2026-07-28",
+    readTools: 6,
+    writeTools: 0,
+  });
   const listed = await mcp(headers, "list_pages");
   const example = await readPages(origin, token.token, (url, opts) =>
     mf.dispatchFetch(url, opts),
@@ -362,9 +375,31 @@ try {
     headers,
     403,
   );
-  await checkMcpImport({ api, request, json, mcp, auth, reader: headers });
+  await checkMcpImport({
+    api,
+    request,
+    json,
+    mcp,
+    auth,
+    reader: headers,
+    checkGrant,
+  });
   const [entry] = await api("keys");
-  await api("unkey", { hash: entry.hash });
+  const concurrent = await api("agent", {
+    label: "Concurrent",
+    role: "viewer",
+  });
+  const result = await api("unkey", { hashes: [entry.hash] });
+  assert.equal(result.revoked, 1);
+  const remaining = await api("keys");
+  assert.equal(remaining.length, 1);
+  assert.equal(remaining[0].label, "Concurrent");
+  await request(
+    "/v1/list_pages",
+    {},
+    { authorization: "Bearer " + concurrent.token },
+  );
+  await api("unkey", { hash: remaining[0].hash });
   await request("/v1/list_pages", {}, headers, 401);
   assert.equal((await api("load")).version, after.version);
   console.log(

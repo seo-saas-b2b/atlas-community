@@ -9,6 +9,7 @@ export async function checkMcpImport({
   mcp,
   auth,
   reader,
+  checkGrant,
 }) {
   const account = () => json("/api/me", {}, auth);
   const original = await api("load");
@@ -90,6 +91,9 @@ export async function checkMcpImport({
   assert.ok(workspaceId && !priorIds.includes(workspaceId));
   const bearer = ({ token }) => ({ authorization: "Bearer " + token });
   const initial = bearer(job);
+  const scope = await checkGrant(job.token);
+  assert.equal(scope.readTools, 2);
+  assert.equal(scope.writeTools, 2);
   assert.deepEqual(await toolNames(initial), [
     "notion_commit",
     "notion_preview",

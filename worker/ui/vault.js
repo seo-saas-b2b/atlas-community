@@ -174,6 +174,7 @@
       msg = "",
       query = "",
       lastHidden = 0,
+      lockDue = false,
       lockTimer,
       transfer;
     const listeners = new AbortController();
@@ -190,6 +191,8 @@
       transfer = null;
       record = null;
       query = "";
+      for (const field of dlg.querySelectorAll("input,textarea"))
+        field.value = "";
       dlg.replaceChildren();
       dlg.close();
       dlg.remove();
@@ -367,6 +370,7 @@
         return true;
       })().finally(() => {
         writing = null;
+        lockIfReady();
       });
       return writing;
     }
@@ -541,6 +545,7 @@
       } finally {
         busy = false;
         if (submit) submit.disabled = false;
+        lockIfReady();
       }
     }
     dlg.addEventListener("submit", (e) => {
@@ -615,8 +620,12 @@
     );
     // The app covers the screen immediately and checks identity on resume.
     // Discard the key after a minute in the background only once writes finish.
+    function lockIfReady() {
+      if (lockDue && !dirty && !writing && !busy) destroy();
+    }
     function lockBackground() {
-      if (!dirty && !writing && !busy) destroy();
+      lockDue = true;
+      lockIfReady();
     }
     document.addEventListener(
       "visibilitychange",

@@ -1,0 +1,155 @@
+#modal:has(.agent-hub) {
+  width: min(490px, 96vw);
+}
+#modal .agent-hub {
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+#modal .agent-hub small,
+.agent-space {
+  display: block;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.45;
+}
+#modal .agent-hub .agent-space {
+  display: inline;
+  margin-left: 5px;
+}
+#modal .agent-hub .agent-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 3px;
+  padding: 4px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  margin: 6px 0 14px;
+}
+.agent-tabs button {
+  font-weight: 550;
+  font-size: 14px;
+  color: var(--muted);
+  border-radius: 7px;
+  padding: 7px 2px;
+  min-height: 34px;
+}
+.agent-tabs button:hover {
+  background: var(--hover);
+}
+.agent-tabs button[aria-pressed="true"] {
+  background: var(--raised);
+  color: var(--ink);
+  box-shadow: 0 1px 5px #0002;
+}
+#modal .agent-hub .endpoint {
+  background: var(--surface);
+}
+#modal .agent-hub .endpoint code {
+  color: var(--ink);
+  font-size: 13px;
+}
+#modal .agent-hub .endpoint > div,
+#modal .agent-token > div {
+  min-width: 0;
+}
+#modal .agent-hub .agent-guide summary {
+  color: var(--accent);
+  padding: 6px 0;
+  font-weight: 550;
+}
+#modal .agent-hub .agent-guide pre {
+  font-size: 12px;
+  max-height: 200px;
+  overflow: auto;
+  tab-size: 2;
+}
+#modal .agent-hub label {
+  font-size: 14px;
+  font-weight: 550;
+}
+#modal .agent-hub :is(select, input) {
+  font-weight: 400;
+  min-height: 38px;
+  margin-block: 4px;
+}
+#modal .agent-hub .agent-buttons {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 165px), 1fr));
+  gap: 8px;
+  margin-top: 12px;
+}
+#modal .agent-buttons button,
+#modal .agent-hub .act.blue {
+  justify-content: center;
+  text-align: center;
+  min-height: 42px;
+}
+#modal .agent-buttons button:disabled {
+  opacity: 0.6;
+}
+#modal .agent-hub #scope-note {
+  color: var(--muted);
+  font-size: 13px;
+}
+#modal .agent-hub .agent-boundary {
+  border-top: 1px solid var(--line);
+  margin-top: 14px;
+  padding-top: 12px;
+}
+#modal .agent-hub .agent-role {
+  color: var(--accent);
+  font-weight: 550;
+}
+#modal .agent-hub .agent-role.write,
+#modal .agent-hub .agent-bulk {
+  color: var(--danger);
+}
+#modal .agent-hub .act.small {
+  min-width: 36px;
+  min-height: 36px;
+  justify-content: center;
+}
+#modal .agent-hub .agent-checks {
+  list-style: none;
+  padding: 0;
+  margin: 6px 0;
+}
+#modal .agent-hub .agent-checks li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-bottom: 1px solid var(--line);
+  padding: 7px 2px;
+}
+#modal .agent-hub .agent-checks strong {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--accent);
+}
+#modal .agent-hub #token-result,
+#modal .agent-hub #agent-copy {
+  font-size: 14px;
+  color: var(--accent);
+}
+@media (max-width: 780px) {
+  #modal:has(.agent-hub) {
+    width: 100%;
+    margin-bottom: 0;
+  }
+  #modal .agent-hub .act,
+  #modal .agent-hub .agent-tabs button,
+  #modal .agent-hub .act.small,
+  #modal .agent-hub :is(select, input) {
+    min-height: 44px;
+  }
+  #modal .agent-hub .act.small {
+    min-width: 44px;
+  }
+  #modal .agent-hub :is(select, input) {
+    font-size: 16px;
+  }
+  #modal .agent-hub .agent-buttons {
+    grid-template-columns: 1fr;
+  }
+}

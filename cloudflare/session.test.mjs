@@ -4,7 +4,13 @@ import { randomBytes } from "node:crypto";
 import { createClient } from "@libsql/client";
 import { openSQLite } from "../scripts/sqlite.mjs";
 import { libsqlDatabase } from "../scripts/libsql.mjs";
-import { auth, digest, signedIn } from "./auth.mjs";
+import {
+  auth,
+  cookieHash,
+  digest,
+  documentContext,
+  signedIn,
+} from "./auth.mjs";
 import { bootstrap, ownerProfile } from "./bootstrap.mjs";
 import { memberAuth, memberPrincipal } from "./members.mjs";
 import {
@@ -56,6 +62,32 @@ async function fixture(t, minutes) {
     signedIn(request("/api/" + path, cookie, {}, headers), db, minutes);
   return { db, cookie, present, password, team, account };
 }
+
+test("A browser document binds to one session without exposing credentials or granting access", async (t) => {
+  const { db, cookie, password, account } = await fixture(t);
+  const req = request("/api/session", cookie);
+  const context = await documentContext(req);
+  assert.ok(/^[a-f0-9]{32}$/.test(context));
+  assert.ok(!(await cookieHash(req)).includes(context));
+  assert.ok(!cookie.includes(context));
+  assert.equal(await documentContext(request("/api/me", cookie)), context);
+  assert.equal(await documentContext(request("/api/me", "")), null);
+  assert.equal(
+    await documentContext(request("/api/me", cookie + "; " + cookie)),
+    null,
+  );
+  assert.equal(
+    await signedIn(
+      request("/api/me", "", {}, { "X-Atlas-Document": context }),
+      db,
+    ),
+    false,
+  );
+  const fresh = cookieOf(await account("login", cookie, { password }));
+  assert.ok(context !== (await documentContext(request("/api/me", fresh))));
+  assert.equal(await signedIn(req, db), false);
+  assert.equal(await signedIn(request("/api/me", fresh), db), true);
+});
 
 test("Browser idle policy accepts whole minutes between 1 and 1440 and defaults safely", () => {
   for (const n of ["1", 10, "1440"])

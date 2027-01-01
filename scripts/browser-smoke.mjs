@@ -87,6 +87,115 @@ async function fits(page, selector) {
 }
 const action = (page, name) => page.click(`[data-security="${name}"]`);
 const submit = (page) => page.click("#atlas-security button[type=submit]");
+async function agentFlow(page, mobile) {
+  step("Set up MCP, confirm read access and revoke synthetic grants");
+  await page.click('.home-tips [data-a="agents"]');
+  const hub = page.locator("#modal .agent-hub");
+  await hub.waitFor();
+  await fits(page, "#modal");
+  assert.equal(await page.inputValue("#agent-scope"), "one");
+  assert.equal(await page.inputValue("#keyscope"), "home");
+  assert.equal(await page.inputValue("#keydays"), "7");
+  assert.equal(await hub.locator('[data-v="editor"]').isVisible(), false);
+  await page.click(".agent-guide summary");
+  for (const kind of ["codex", "vscode", "stdio", "http", "rest"]) {
+    await page.selectOption("#agent-client", kind);
+    const config = await page.textContent(".agent-example pre");
+    assert.ok(config.includes(origin));
+    if (kind === "vscode")
+      assert.equal(JSON.parse(config).inputs[0].password, true);
+    if (kind === "codex")
+      assert.ok(config.includes('bearer_token_env_var = "ATLAS_TOKEN"'));
+    if (kind === "stdio")
+      assert.ok(
+        JSON.parse(config).mcpServers.atlas.args[0].endsWith("mcp-stdio.mjs"),
+      );
+    await fits(page, "#modal");
+  }
+  await page.click(".agent-guide summary");
+  const calls = [];
+  const onRequest = (r) => {
+    if (r.url() === origin + "/v1/mcp") {
+      const h = r.headers();
+      calls.push([
+        r.postDataJSON().method,
+        h["mcp-method"],
+        h["mcp-name"] || "",
+        !!h["x-atlas-document"],
+      ]);
+    }
+  };
+  page.on("request", onRequest);
+  const connect = async (name) => {
+    await page.fill("#keylabel", name);
+    await page.click('[data-a="key"][data-v="viewer"]');
+    await page.waitForSelector("#agent-secret");
+    await fits(page, "#modal");
+    assert.equal(await page.inputValue("#link"), "");
+    await page.click("#token-show");
+    const header = await page.inputValue("#link");
+    assert.ok(/^Bearer [a-z0-9-]{72}$/.test(header));
+    secrets.push(header.slice(7));
+    await page.click("#token-show");
+    assert.equal(await page.inputValue("#link"), "");
+    const state = await page.evaluate(() =>
+      JSON.stringify([
+        document.body.innerHTML,
+        { ...localStorage },
+        { ...sessionStorage },
+        location.href,
+      ]),
+    );
+    assert.ok(!state.includes(header.slice(7)));
+    await page.click("#test-access");
+    await page
+      .locator("#token-result")
+      .getByText("MCP read verified")
+      .waitFor();
+    assert.equal(
+      await page.textContent(".agent-checks li:nth-child(2) strong"),
+      "6",
+    );
+    assert.equal(
+      await page.textContent(".agent-checks li:nth-child(3) strong"),
+      "Can view",
+    );
+    await page.click('#modal [data-a="return"]');
+    await hub
+      .locator('[data-pane="access"] .agent-token')
+      .filter({ hasText: name })
+      .waitFor();
+    assert.equal(await page.locator("#agent-secret").count(), 0);
+    return header;
+  };
+  const first = await connect("Fictional research");
+  page.off("request", onRequest);
+  assert.deepEqual(calls, [
+    ["server/discover", "server/discover", "", false],
+    ["tools/list", "tools/list", "", false],
+    ["tools/call", "tools/call", "list_pages", false],
+  ]);
+  if (!mobile) {
+    await page.click('[data-tab="connect"]');
+    await page.selectOption("#agent-scope", "all");
+    assert.equal(await hub.locator('[data-v="editor"]').isVisible(), true);
+    await connect("Fictional reports");
+    page.once("dialog", (dialog) => dialog.accept());
+    await page.click(".agent-bulk");
+  } else {
+    page.once("dialog", (dialog) => dialog.accept());
+    await page.click('[data-a="unkey"]');
+  }
+  await page.getByText("No active connections").waitFor();
+  const after = await page.request.post(origin + "/v1/list_pages", {
+    headers: { authorization: first },
+    data: { limit: 1 },
+  });
+  assert.equal(after.status(), 401);
+  await page.click('#modal [data-a="close"]');
+  await page.waitForSelector("#modal", { state: "hidden" });
+}
+
 async function settings(page) {
   if (page.viewportSize().width < 700)
     await page.click('main > header [data-a="menu"]');
@@ -130,6 +239,7 @@ try {
     replacement = password(),
     updated = password();
   await signIn(desktop, initial, activation);
+  await agentFlow(desktop, false);
   step("Import a selected folder and verify fictional Notion content");
   await desktop.click('.home-tips [data-a="notion-import"]');
   await desktop.setInputFiles("#iw-file", {
@@ -152,6 +262,7 @@ try {
   step("Sign in on a narrow dark screen and revoke that session");
   const phone = await client(true);
   await signIn(phone, initial);
+  await agentFlow(phone, true);
   step("Review an external request on mobile without contacting a provider");
   const outbound = [];
   await phone.route("**/api/calm", async (route) => {

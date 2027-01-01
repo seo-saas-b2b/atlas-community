@@ -4,9 +4,9 @@
 
 **Keep project notes, tasks and an AI agent’s source material in one workspace. Choose exactly which page or database the agent can read.**
 
-[Notion import](docs/notion.md) · [Install](#choose-an-installation) · [Releases](docs/releases.md) · [Agent quickstart](docs/agents.md) · [Architecture](docs/architecture.md) · [Account recovery](docs/account.md) · [Backups](docs/backup.md) · [Security](SECURITY.md)
+[Notion import](docs/notion.md) · [Install](#choose-an-installation) · [Releases](docs/releases.md) · [Agent quickstart](docs/agents.md) · [Production review](docs/production-review.md) · [Architecture](docs/architecture.md) · [Account recovery](docs/account.md) · [Backups](docs/backup.md) · [Security](SECURITY.md)
 
-**0.4.1 · MIT · Private team workspaces · English by default**
+**0.5.0 · MIT · Private team workspaces · English by default**
 
 A client brief sits next to internal pricing. An assistant needs the brief to produce a summary. In Atlas, issue a seven-day read token for that one page, check the response and revoke it after delivery. A database token also includes its records. Other pages stay outside that token’s scope.
 
@@ -85,8 +85,8 @@ Set a dedicated HTTPS origin and run `ATLAS_ORIGIN=https://atlas.example.com doc
 | Move from Notion | Local ZIP preview, private teamspaces, checkpoints, verification and an optional agent-assisted import |
 | Write a brief | Rich text, slash commands, nested checklists, columns, images, files, block copy and paste |
 | Track delivery | Tables, boards, lists, calendars, galleries, templates, formulas, grouping, CSV and bulk changes |
-| Find and recover work | Search, favorites, recent items, teamspace organization, page and record history |
-| Connect an agent | 12 operations over MCP and REST, OpenAPI, expiring read scopes, revocation and version checks |
+| Find and recover work | Keyboard search with filters for pages, databases and records, favorites, recent items, teamspace organization, page and record history |
+| Connect an agent | MCP over HTTP or stdio, 12 operations over MCP and REST, OpenAPI, expiring scopes and group revocation |
 | Protect access | Individual accounts, optional authenticator MFA, session revocation, owner recovery and verified backups for Node and SQLite |
 | Work across devices | Responsive editor, light and dark themes, English by default, French and Spanish in settings |
 
@@ -94,7 +94,7 @@ External images start blocked. Review what Calm sends to Gemini, enable optional
 
 ## Test a connection
 
-Choose **Settings → Agents & apps** in the account menu. Select a page, choose **Read**, then use the built-in read test. The [agent guide](docs/agents.md) includes a runnable MCP example and a REST request.
+Choose **Settings → Agents & apps** in the account menu. Select a page, choose **Create read token**, then **Test read access**. The [agent guide](docs/agents.md) covers Codex, VS Code, other HTTP clients and the local stdio adapter. To check a token without reading documents, run `node scripts/read-pages.mjs --check` with the environment variables in the guide.
 
 ```sh
 npm run check

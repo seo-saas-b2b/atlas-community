@@ -187,6 +187,12 @@ test("The invite dialog escapes identity data, masks the code, handles revocatio
   const input = q("#member-code");
   assert.equal(input.type, "password");
   assert.ok(input.value === code);
+  q("[data-member=reveal]").click();
+  assert.equal(input.type, "text");
+  Object.defineProperty(w.document, "hidden", { value: true });
+  w.document.dispatchEvent(new w.Event("visibilitychange"));
+  assert.equal(input.type, "password");
+  assert.equal(q("[data-member=reveal]").textContent, "Show");
   assert.equal(w.localStorage.length, 0);
   assert.ok(!q("body").innerHTML.includes(code));
   q("[data-member=done]").click();

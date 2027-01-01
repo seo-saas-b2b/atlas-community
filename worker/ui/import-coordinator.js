@@ -162,7 +162,10 @@
       });
       const response = await fetch("/api/importFile?" + params, {
         method: "POST",
+        mode: "same-origin",
+        redirect: "error",
         headers: {
+          ...window.AtlasDocumentHeaders,
           "X-Atlas-Upload": "1",
           "X-Atlas-File-Name": encodeURIComponent(f.name),
           "Content-Type": f.file.type || "application/octet-stream",

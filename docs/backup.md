@@ -2,7 +2,7 @@
 
 [README](../README.md) · [Self-hosting](self-host.md) · [Security](../SECURITY.md)
 
-These Atlas Community 0.4.1 commands use built-in Node.js libraries for the [Node.js and SQLite server](self-host.md). They also support activated installations using the earlier 0.1.1 schema. For [Cloudflare Workers and D1](deploy.md) or [Vercel and Turso libSQL](vercel.md), use your database provider’s backup and restore procedure. The local development emulator has a different layout.
+These Atlas Community 0.5.0 commands use built-in Node.js libraries for the [Node.js and SQLite server](self-host.md). They also support activated installations using the earlier 0.1.1 schema. For [Cloudflare Workers and D1](deploy.md) or [Vercel and Turso libSQL](vercel.md), use your database provider’s backup and restore procedure. The local development emulator has a different layout.
 
 **Keep two things safe.** The backup folder contains private workspace content in clear text. The original `atlas.key` file lives separately. You need both to restore. Keep a second copy of the key in separate protected storage before relying on the backup. Store the backup on an encrypted volume outside your Git checkout. Never put either item into source control, tickets or CI artifacts.
 

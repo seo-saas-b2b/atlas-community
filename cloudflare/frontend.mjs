@@ -1,4 +1,4 @@
-import { buildSync } from "esbuild";
+import { buildSync, transformSync } from "esbuild";
 import { fileURLToPath } from "node:url";
 import { readFileSync } from "node:fs";
 const read = (file) =>
@@ -32,10 +32,10 @@ function localQRCode() {
   return qr;
 }
 export function frontend() {
-  return {
+  const files = {
     "/index.html": read("index.html"),
     "/app.js": read("app.js"),
-    "/vault.js": concatenate(["vault-crypto.js","vault.js"]),
+    "/vault.js": concatenate(["vault-crypto.js", "vault.js"]),
     "/theme.js": read("theme.js"),
     "/record.css": read("record.css"),
     "/picker.css": read("picker.css"),
@@ -54,6 +54,7 @@ export function frontend() {
       "security.css",
       "members.css",
       "vault.css",
+      "agent-setup.css",
     ]),
     "/db.css": concatenate([
       "db.css",
@@ -85,6 +86,7 @@ export function frontend() {
       "i18n-picker.js",
       "i18n-db.js",
       "i18n-app.js",
+      "agent-setup.js",
       "i18n-sharing.js",
       "i18n-discussion.js",
       "i18n-history.js",
@@ -139,4 +141,27 @@ export function frontend() {
       "};",
     ]),
   };
+  // Keep the original cascade order. A single authenticated stylesheet avoids
+  // four session checks on every launch, including a legacy profile read per file.
+  const styles = [
+    "/style.css",
+    "/editor.css",
+    "/db.css",
+    "/record.css",
+    "/picker.css",
+  ];
+  files["/style.css"] = styles.map((name) => files[name]).join("\n");
+  for (const name of styles.slice(1)) delete files[name];
+  for (const [name, source] of Object.entries(files)) {
+    if (name.endsWith(".html")) continue;
+    // Keep global names and script boundaries: the editor is loaded as classic JS.
+    files[name] = transformSync(source, {
+      loader: name.endsWith(".css") ? "css" : "js",
+      minifyWhitespace: true,
+      legalComments: "inline",
+      target: "es2022",
+      charset: "utf8",
+    }).code;
+  }
+  return files;
 }

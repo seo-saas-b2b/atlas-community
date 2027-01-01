@@ -6,7 +6,8 @@
 
 - Atlas starts each sign-in with external images blocked. Use **Settings → External images** to allow remote HTTPS images and Unsplash in the current browser session. An image host can receive your IP address and the requested URL. Upload trusted images directly to keep requests on the Atlas host. Switching the preference off cannot recall a request already sent.
 - Before sending a request in Calm, review the prompt and the text going to Google Gemini. Edit either field, clear the reference text or mask detected email addresses. Review the result manually. The mask can miss addresses and does not remove names, phone numbers, secrets or other identifying details. Cancel to send nothing. For database autofill, edit the row excerpt before choosing **Generate**.
-- A hidden workspace is covered. When you return, Atlas checks the signed-in identity before revealing it. If the check fails because the network is down, reconnect and retry. This is a visual precaution. It cannot prevent screenshots, protect an unlocked device or erase browser memory. Sign out on shared devices.
+- Atlas covers a hidden workspace, conceals its tab title and masks revealed recovery and invitation codes. When you return, Atlas checks the session before revealing the editor. If the network is down, reconnect and retry. This visual precaution cannot prevent screenshots, protect an unlocked device or erase browser history. Sign out on shared devices.
+- Save edits in every tab before signing out or changing accounts. Within the same browser, supported tabs notify each other to recheck the session. A tab with an earlier session cannot submit edits using the new session. Unsaved edits in older tabs may be lost. Other devices and suspended tabs may continue to show previously loaded content until they reconnect and recheck access.
 - Idle sign-out starts off unless the administrator sets a limit. Use **Settings → Security → Sign out after inactivity** to choose a shorter timeout on a shared device. Your choice applies to tabs in the same browser session and resets at your next sign-in. Every session ends within 14 days. Background sync and media requests alone do not count as activity. Enable an [authenticator](account.md) for your account.
 
 ## For operators
@@ -22,7 +23,9 @@ The provider switch does not remove previously stored credentials. Delete unwant
 
 Give each agent a short-lived, page-specific read token when possible. Agent responses omit internal comments, attachment storage locations and uploader metadata. Authorized document text, property values, filenames and links can still contain personal information. Revoke unused tokens independently of signing out. Check the recipient's storage and model policies before granting access.
 
-Avoid logging cookies, authorization headers, request bodies, upload name headers and query strings. Current clients send filenames in the `X-Atlas-File-Name` header. Older clients may include filenames in URLs. Limit log retention and restrict access to logs and backups. The [encrypted vault](vault.md) protects its own notes and attachments end to end. The database operator can read ordinary workspace content.
+Preserve the `X-Atlas-Document` header when forwarding browser requests. The current editor uses it to detect a session change between loading a document and submitting an action. This marker grants no access. Older clients and proxies that omit the header continue to use normal session checks without this additional protection.
+
+Avoid logging cookies, authorization headers, document markers, request bodies, upload name headers and query strings. Current clients send filenames in the `X-Atlas-File-Name` header. Older clients may include filenames in URLs. Limit log retention and restrict access to logs and backups. The [encrypted vault](vault.md) protects its own notes and attachments end to end. The database operator can read ordinary workspace content.
 
 ## Upgrading an existing installation
 

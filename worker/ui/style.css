@@ -877,9 +877,6 @@ dialog::backdrop {
   #modal .act:not(.small) {
     min-height: 43px;
   }
-  #modal:has(#query) {
-    height: 85dvh;
-  }
 }
 @media (max-width: 360px) {
   main > header {
@@ -1545,3 +1542,138 @@ aside .settings-entry > svg:last-child {
 #modal .connection #scope-note {display:block;line-height:1.45}
 #modal .connection .line:has([data-a="key"]) {margin:12px 0}
 #modal .connection input#link {font-family:ui-monospace,monospace}
+
+/* Search controls stay put while the current result set scrolls. */
+#modal[open]:has(> .aq-panel) {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  height: min(580px, 80dvh);
+  width: min(570px, 94vw);
+  padding: 14px 14px 0;
+}
+#modal:has(> .aq-panel) .modal-title {
+  margin-bottom: 4px;
+}
+.aq-panel {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1;
+}
+#modal #query {
+  flex: none;
+  padding: 11px 12px;
+  margin: 4px 0 8px;
+  font-size: 16px;
+  background: var(--surface);
+}
+.aq-filters {
+  display: flex;
+  gap: 3px;
+  flex-shrink: 0;
+  overflow: auto;
+  padding: 3px;
+  scrollbar-width: thin;
+}
+.aq-filters button {
+  white-space: nowrap;
+  font-size: 13px;
+  line-height: 1.3;
+  font-weight: 500;
+  color: var(--muted);
+  padding: 7px 10px;
+  border-radius: 7px;
+}
+.aq-filters button:hover {
+  background: var(--hover);
+}
+.aq-filters [aria-pressed="true"],
+.aq-filters [aria-pressed="true"]:hover,
+#modal #aq-list [aria-selected="true"] {
+  background: var(--soft);
+  color: var(--accent);
+}
+#results {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  border-top: 1px solid var(--line);
+  padding: 5px 2px;
+  margin: 6px -2px 0;
+}
+#modal #results .result-item {
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 8px;
+}
+#modal #results .result-item > svg:last-child {
+  margin-left: auto;
+}
+#modal #results .result-item > span:first-of-type,
+#modal #results .result-item small {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+#modal #results .result-item small {
+  margin-top: 1px;
+}
+#modal #results .al-more {
+  color: var(--accent);
+  justify-content: center;
+}
+#modal #results p {
+  text-align: center;
+  margin-top: 32px;
+}
+.aq-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex: none;
+  border-top: 1px solid var(--line);
+  gap: 6px;
+  padding: 5px 0 5px 6px;
+  color: var(--muted);
+  min-height: 46px;
+}
+.aq-foot kbd {
+  margin: 0;
+  white-space: nowrap;
+}
+#modal .aq-foot .al-ask {
+  flex: none;
+  width: auto;
+  margin: 0;
+  gap: 5px;
+  color: var(--ink);
+  font-size: 13px;
+}
+@media (max-width: 780px), (pointer: coarse) {
+  #modal[open]:has(> .aq-panel) {
+    inset: 3dvh 0 auto;
+    height: 94dvh;
+    max-height: min(94dvh, calc(var(--aq-viewport, 100dvh) - 6dvh));
+    overflow: auto;
+    width: 100%;
+    padding: 8px 10px max(4px, env(safe-area-inset-bottom));
+    border-radius: 16px;
+    border-bottom: 1px solid var(--line);
+  }
+  #modal:has(> .aq-panel) .modal-title .small,
+  .aq-filters button {
+    min-height: 40px;
+  }
+  .aq-filters button {
+    padding-inline: 8px;
+  }
+}
+@media (max-width: 540px), (pointer: coarse) {
+  .aq-foot kbd {
+    display: none;
+  }
+}

@@ -1,37 +1,59 @@
-# Let an agent read one project
+# Connect an agent
 
-[README](../README.md) · [Data flows](architecture.md)
+[README](../README.md) · [Data flows](architecture.md) · [Release checks](production-review.md)
 
-Create a sample database and one record. From the account menu, open **Settings → Agents & apps**. Create a connection for that database, choose **Read**, select seven days and copy the token once. Use **Verify read access** to inspect the scope. Treat any copy of a token as a credential.
+## Give an assistant one document
 
-## Choose a scope
+1. Open a sample page as the installation owner. Go to **Settings → Agents & apps → Connect**.
+2. Name the client and project. Leave **One page or database** selected. Confirm the page name and identifier. If the picker has many pages, type part of a name to narrow the list.
+3. Choose 1, 7, 30 or 90 days. The default is seven days. Select **Create read token**.
+4. Choose **Test read access**. Atlas checks discovery, allowed tools and a read of up to two page summaries. A single-page token must return just that page. The panel shows counts and scope without displaying page names. This check stays on the installation.
+5. Copy the token once into the client’s secret store. Use the raw token when a client supplies the Bearer prefix. **Reveal token** temporarily shows the complete header value. A revealed value is hidden after 30 seconds or on backgrounding. Returning to the previous panel discards the token. Clear any clipboard history if appropriate.
+6. In **Client setup**, choose the client and copy the template. The template contains no credential. Merge it with the existing client configuration. Keep each project’s token separate.
+7. Test a read in the agent using fictional data. Open **Access** to review scopes in expiration order. Revoking a grant ends future requests through both MCP and REST. Batch revocation affects only the listed tokens in this workspace, even if a different tab creates another token before confirmation.
 
 | Scope | Effective access |
 | --- | --- |
 | Page | Read the selected page, excluding parent pages and child pages |
 | Database | Read the selected database, its schema and visible records |
-| Workspace reader | Read the workspace projection available to an agent, subject to access restrictions |
-| Workspace editor | Write eligible pages and records. Choose only for a trusted integration. |
+| Workspace reader | Read eligible workspace content, subject to access restrictions |
+| Workspace editor | Six additional operations can change eligible pages, records and properties. This requires explicit confirmation. |
 
-Durations are 1, 7, 30 and 90 days. The browser defaults to 7 days. A token has no implicit team membership. Use one token per integration. A scope limits access to a page, not individual columns. Put sensitive fields in a separate restricted database.
+A token has no implicit team membership. A database grant includes all readable columns. Keep private fields in a separate restricted database. Agent grants exclude the personal vault. Credentials cannot recall copies already saved by a client.
 
-## MCP over HTTP
+## MCP clients
 
-Point an HTTP MCP client that supports bearer headers at `https://YOUR-WORKER.YOUR-SUBDOMAIN.workers.dev/v1/mcp`. Supply `Authorization: Bearer <token>` through its secret store. Atlas responds with JSON and supports tools over POST. Clients requiring OAuth discovery, a separate SSE server or stdio need an adapter.
+Use `https://YOUR-HOST/v1/mcp`. The dashboard already fills in your installation’s origin. Use HTTPS for all remote installations. Local development on loopback also accepts HTTP.
 
-Run the included [Node example](../scripts/read-pages.mjs) against a local installation. In Bash, enter the token at the hidden prompt. For production, change only `ATLAS_URL` to the exact HTTPS origin.
+| Client | Setup |
+| --- | --- |
+| [Codex](https://developers.openai.com/codex/mcp/) | Merge the TOML block into `config.toml`. Supply `ATLAS_TOKEN` to the process launching Codex. |
+| [VS Code](https://code.visualstudio.com/docs/agents/reference/mcp-configuration) | Merge the `inputs` and `servers` entries in `mcp.json`. Enter the raw token at the password prompt. |
+| Other HTTP clients | Use the HTTP template only if the client supports bearer headers. Adapt the placeholder to the client’s secret syntax. |
+| Local stdio clients | Launch `node` with the absolute path to [scripts/mcp-stdio.mjs](../scripts/mcp-stdio.mjs) as the sole argument. Pass `ATLAS_URL` and `ATLAS_TOKEN` through the local process environment. Use the origin only, without `/v1/mcp` or a trailing slash. |
+| OAuth-only clients | Native OAuth registration and account discovery are unavailable. Use a supported client. |
+
+The stdio adapter runs on Node.js 24 without extra packages. It forwards calls to one configured Atlas origin, refuses redirects, caps replies at 4 MiB and allows eight simultaneous calls. Each call times out after 15 seconds. Use smaller pages of results if a reply is too large. Cancelling or timing out does not undo a write. Read the current version before retrying. Never put tokens on the command line or in project files.
+
+### Check the connection without reading any content
+
+Use a disposable reader in a Bash terminal and keep the two scripts together in `scripts/`. The hidden prompt keeps the raw value out of your shell history.
 
 ```bash
 export ATLAS_URL=http://127.0.0.1:8787
 read -rs -p "Atlas token: " ATLAS_TOKEN
 echo
 export ATLAS_TOKEN
-node scripts/read-pages.mjs
+node scripts/read-pages.mjs --check
 ```
 
-The script checks tool discovery and lists up to ten visible pages through MCP. With the database token above, you should see just that database. Titles may be confidential. Do not copy output into public issues.
+The check calls `server/discover`, `ping` and `tools/list`. Expect six read tools and zero write tools for a reader, six of each for an editor, or two of each for a dedicated [Notion import](notion.md) token. Discovery confirms transport and tool scope. It cannot confirm whether a selected page is still readable. To verify actual access, `node scripts/read-pages.mjs` lists up to ten visible titles and IDs. Keep this output private.
 
-For a migration, use the [dedicated import connection](notion.md). Its four tools have a separate credential and cannot be called using an ordinary workspace grant.
+### Transport
+
+Atlas supports [Streamable HTTP](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http) POST with JSON replies and [stdio](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/stdio) through the adapter. Use a client that supports the 2026-07-28 protocol, or the 2025-11-25, 2025-06-18 or 2025-03-26 handshake. Preserve `Authorization`, `MCP-Protocol-Version`, `Mcp-Method` and `Mcp-Name` on the reverse proxy. Keep them out of analytics and log redaction exceptions. The server validates the modern routing headers against the JSON-RPC message. There is no separate SSE subscription, prompts catalog or resources server. GET to the MCP endpoint returns 405 by design.
+
+If a client fails, check the exact HTTPS origin first. HTTP 401 usually calls for a new grant. A page may also become unavailable after a permissions change. For HTTP 400 check that the proxy preserves mirrored protocol headers. An MCP tool error can be carried in a successful HTTP response. Check both JSON-RPC errors and `result.isError`.
 
 ## REST
 
@@ -44,6 +66,7 @@ printf 'Authorization: Bearer %s\n' "$ATLAS_TOKEN" |
 unset ATLAS_TOKEN
 ```
 
+
 Open `/openapi.json` on your instance for request schemas. The two transports share the same operation names.
 
 | Usage | Operations |
@@ -55,5 +78,3 @@ Open `/openapi.json` on your instance for request schemas. The two transports sh
 | Change fields | `create_property`, `update_property` |
 
 Read the current schema and use field IDs. Set `compact: true` for lighter row lists. For writes, pass the current `ifVersion`. On a conflict, read again and reconcile before retrying. An update supplying `text` replaces the body with plain text. Omit it for a rename. Omit `notes` to preserve a rich record body.
-
-In **Active connections**, revoke the test token and repeat the example. It should fail with HTTP 401. A valid read token cannot write. An out-of-scope page is unavailable even when its ID is known.

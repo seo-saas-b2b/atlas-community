@@ -112,6 +112,10 @@ function requestTarget(req, config) {
   for (const name of [
     "host",
     "origin",
+    "accept",
+    "mcp-protocol-version",
+    "mcp-method",
+    "mcp-name",
     "authorization",
     "cookie",
     "content-type",
@@ -120,6 +124,7 @@ function requestTarget(req, config) {
     "x-atlas-upload",
     "x-atlas-file-name",
     "x-atlas-activity",
+    "x-atlas-document",
     "x-atlas-remote-images",
   ])
     if (head[name]?.length > 1) reject(400);
@@ -177,6 +182,10 @@ function handler(config, worker, bindings, forgetCode) {
       const url = requestTarget(req, config);
       const headers = new Headers();
       for (const name of [
+        "accept",
+        "mcp-protocol-version",
+        "mcp-method",
+        "mcp-name",
         "authorization",
         "content-type",
         "cookie",
@@ -185,6 +194,7 @@ function handler(config, worker, bindings, forgetCode) {
         "x-atlas-upload",
         "x-atlas-file-name",
         "x-atlas-activity",
+        "x-atlas-document",
         "x-atlas-remote-images",
       ]) {
         if (req.headers[name] !== undefined)

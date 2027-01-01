@@ -1,8 +1,10 @@
-# Atlas Community 0.4.1 security review
+# Atlas Community 0.5.0 security review
 
 **Release engineering self-review · 1 January 2027**
 
 **Recommendation** — Start with a private installation and fictional accounts. Before adding confidential records, test account recovery, member offboarding and a restore on your chosen platform. For disclosure and support, see [Security](../SECURITY.md).
+
+See the [production review](production-review.md) for user journeys, measured performance and remaining operator checks.
 
 ## Trust model
 
@@ -14,7 +16,7 @@ The review considered unauthorized web requests, overbroad agent permissions, st
 
 ## Controls and changes verified in source
 
-| Area | Behavior in 0.4.1 |
+| Area | Behavior in 0.5.0 |
 | --- | --- |
 | First use | Standard setup requires an empty database, binds it to a key fingerprint and consumes a one-time activation code. Repeating setup cannot reset the owner. |
 | Encrypted vault | Session-bound reads and writes recheck account identity, enforce a size limit and reject stale revisions. Only ciphertext and envelope metadata enter the vault table. The client handles encryption, search, rotation and note transfer. |
@@ -29,6 +31,14 @@ The review considered unauthorized web requests, overbroad agent permissions, st
 | Agent reads and writes | Read-only discovery omits write tools. Direct record lookup, search and lists exclude deleted and archived rows. Atlas rechecks grants and workspace revisions after reading a snapshot and verifies editor privileges again when saving. |
 | Request limits | JSON and agent handlers count streamed bytes even without `Content-Length`. Login, normal agent requests and migration batches have separate limits. |
 | Existing installations | The optional `legacy-v18` profile verifies the active owner, membership and snapshot metadata before opening an existing installation. Legacy media requires the owner session. Only files with a WebP signature display inline. |
+
+## Release-specific controls
+
+The browser includes a per-session document precondition on authenticated UI requests. A document from an earlier login cannot use that precondition with a replacement session. Broadcast notifications contain no account identifier and only trigger a server check. Older tabs and API callers that omit this extra header retain the standard cookie and origin checks. Reload all tabs after upgrading.
+
+New connection templates contain placeholders. The token stays in browser memory until the creation panel closes. Manual reveal is temporary. Clipboard history and browser extensions remain under device control. The agent check uses its own bearer grant without the browser cookie. Group revocation matches the confirmed hashes, workspace and grant type, and rechecks the owner session at deletion time. New connections made in another tab are unaffected.
+
+The HTTP and stdio transport tests cover metadata, header matching, limited tool catalogs, notifications and bounded transport sizes. The local adapter uses one configured origin and rejects redirects. See [agent setup](agents.md) for limits and support.
 
 ## Import approval and retention
 

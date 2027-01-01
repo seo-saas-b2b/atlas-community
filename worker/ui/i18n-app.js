@@ -355,15 +355,20 @@ window.AtlasI18n.register({
   ],
   "Nom de l’agent": ["Agent name", "Nombre del agente"],
   Recherche: ["Search", "Buscar"],
+  Tout: ["All", "Todo"],
+  Fiches: ["Records", "Registros"],
+  "Type de résultat": ["Result type", "Tipo de resultado"],
+  Résultats: ["Results", "Resultados"],
+  "Résultats · {0}": ["Results · {0}", "Resultados · {0}"],
+  "↑↓ Parcourir · ↵ Ouvrir": [
+    "↑↓ Navigate · ↵ Open",
+    "↑↓ Navegar · ↵ Abrir",
+  ],
   "Rechercher une page, une fiche, un tag…": [
     "Search pages, records and tags…",
     "Buscar páginas, registros y etiquetas…",
   ],
   "Aucune page": ["No pages", "Sin páginas"],
-  "résultats · précisez votre recherche": [
-    "results · refine your search",
-    "resultados · precisa tu búsqueda",
-  ],
   "Recherche dans les contenus…": [
     "Searching content…",
     "Buscando en el contenido…",

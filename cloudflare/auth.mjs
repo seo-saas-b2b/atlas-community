@@ -112,7 +112,7 @@ export function cookie(url, value, seconds) {
   };
 }
 
-export async function cookieHash(request) {
+function cookieToken(request) {
   const name = cookieName(new URL(request.url));
   const tokens = (request.headers.get("cookie") || "")
     .split(";")
@@ -120,7 +120,22 @@ export async function cookieHash(request) {
     .filter((item) => item.startsWith(name + "="));
   if (tokens.length !== 1) return null;
   const token = tokens[0].slice(name.length + 1);
-  return digestFormat.test(token) ? digest(token) : null;
+  return digestFormat.test(token) ? token : null;
+}
+
+export async function cookieHash(request) {
+  const token = cookieToken(request);
+  return token ? digest(token) : null;
+}
+
+// A document can outlive its cookie when another tab changes accounts. Give
+// it a separate, non-authorizing precondition, never the session or DB hash.
+// No extra database reads. Request authentication remains mandatory.
+export async function documentContext(request) {
+  const token = cookieToken(request);
+  return token
+    ? (await digest("atlas-document:v1:" + token)).slice(0, 32)
+    : null;
 }
 
 export async function signedIn(request, db, idleMinutes) {

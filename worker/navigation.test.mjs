@@ -12,6 +12,7 @@ const modules = [
   "i18n",
   "i18n-app",
   "i18n-library",
+  "i18n-teamspaces",
   "icons",
   "clean",
   "row-content",
@@ -153,13 +154,148 @@ test("Row links are reindexed on change. Search defers titles until typing, keep
   type("cafe");
   assert.match(q("#results").textContent, /Café note/);
   type("saffron");
-  for (let i = 0; i < 100 && q("#results [role=status]"); i++)
+  for (let i = 0; i < 100 && q('#results [aria-busy="true"]'); i++)
     await new Promise((resolve) => setTimeout(resolve, 10));
   assert.equal(all("#results [data-a=task]").length, 1);
   assert.match(q("#results").textContent, /Café note/);
   assert.doesNotMatch(q("#results").textContent, /deleted|archived|hidden/);
   type("Page 125");
   assert.deepEqual(ids(), ["p125"]);
+});
+
+function palette(window, q) {
+  // Controllable task queue makes cancellation and focus tests deterministic.
+  const queue = [];
+  Object.defineProperty(window, "scheduler", {
+    value: { postTask: (fn) => queue.push(fn) },
+  });
+  window.fixture.search();
+  const query = q("#query"),
+    list = q("#aq-list");
+  return {
+    query,
+    list,
+    type(value) {
+      query.value = value;
+      query.dispatchEvent(new window.Event("input", { bubbles: true }));
+    },
+    finish() {
+      while (queue.length) queue.shift()();
+      if (list.isConnected)
+        assert.equal(list.getAttribute("aria-busy"), "false");
+    },
+    key(name, isComposing = false) {
+      query.dispatchEvent(
+        new window.KeyboardEvent("keydown", {
+          key: name,
+          isComposing,
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+    },
+  };
+}
+
+test("Search keeps focus on the query and preserves keyboard selection as content matches arrive", (t) => {
+  const { window, q, calls } = ui(t, [
+    { id: "prefix", title: "Cafe plan" },
+    { id: "exact", title: "Café" },
+    { id: "inside", title: "Other cafe" },
+    { id: "body", title: "Brief", html: "<p>Open café</p>" },
+  ]);
+  const { query, list, type, key, finish } = palette(window, q);
+  type("cafe");
+  assert.equal(query.getAttribute("role"), "combobox");
+  assert.equal(query.getAttribute("aria-controls"), list.id);
+  assert.equal(list.getAttribute("role"), "listbox");
+  assert.equal(list.getAttribute("aria-busy"), "true");
+  assert.deepEqual(
+    [...list.children].map((x) => x.dataset.v),
+    ["exact", "prefix", "inside"],
+  );
+  key("ArrowDown");
+  key("ArrowDown");
+  const selected = q('[aria-selected="true"]');
+  assert.equal(selected.dataset.v, "prefix");
+  assert.equal(window.document.activeElement, query);
+  finish();
+  assert.equal(list.children.length, 4);
+  assert.equal(q('[aria-selected="true"]'), selected);
+  assert.equal(query.getAttribute("aria-activedescendant"), selected.id);
+  const clicks = [];
+  list.addEventListener("click", (e) => {
+    e.stopPropagation();
+    clicks.push(e.target.dataset.v);
+  });
+  key("Enter", true);
+  assert.deepEqual(clicks, []);
+  key("Enter");
+  key("ArrowUp");
+  key("Enter");
+  assert.deepEqual(clicks, ["prefix", "exact"]);
+  type("no matches");
+  finish();
+  key("Enter");
+  assert.equal(query.hasAttribute("aria-activedescendant"), false);
+  assert.equal(q("#results p").hidden, false);
+  assert.deepEqual(clicks, ["prefix", "exact"]);
+  assert.deepEqual(calls, [["/api/inbox", { id: "sample", badge: true }]]);
+});
+
+test("Scope filters, records beyond the old cap and asynchronous queries honor the current projection", (t) => {
+  const rows = Array.from({ length: 142 }, (_, i) => ({
+    id: "r" + i,
+    title: "Project " + i,
+  }));
+  rows.at(-1).attachments = [{ name: "invoice.pdf" }];
+  rows.push({ id: "old", title: "Old project", atlasArchived: true });
+  const doc = { id: "public", title: "Public project" };
+  const { window, q, all, set } = ui(t, [
+    doc,
+    { id: "db", title: "Projects", db: { rows } },
+  ]);
+  window.AtlasI18n.use("es", false);
+  const { query, list, type, key, finish } = palette(window, q);
+  const filter = (kind) => q(`[data-kind="${kind}"]`).click();
+  assert.equal(q('[data-kind="row"]').textContent, "Registros");
+  type("invoice");
+  type("Project");
+  filter("page");
+  finish();
+  assert.equal(query.value, "Project");
+  assert.equal(list.children.length, 1);
+  assert.equal(list.firstElementChild.dataset.v, "public");
+  filter("db");
+  finish();
+  assert.equal(list.children.length, 1);
+  assert.equal(list.firstElementChild.dataset.v, "db");
+  filter("row");
+  finish();
+  assert.match(q(".aq-foot").textContent, /Resultados · 142/);
+  const first = list.firstElementChild;
+  for (let i = 0; i < 25; i++) key("ArrowDown");
+  assert.equal(q('[aria-selected="true"]').dataset.v, '["db","r24"]');
+  assert.equal(list.firstElementChild, first);
+  q("#results .al-more").click();
+  assert.equal(q("#results .al-more").hidden, true);
+  assert.equal(all("[role=option]").length, rows.length - 1);
+  assert.equal(list.lastElementChild.dataset.v, '["db","r141"]');
+  type("invoice");
+  finish();
+  assert.equal(list.children.length, 1);
+  assert.equal(list.firstElementChild.dataset.v, '["db","r141"]');
+  type("Project 14");
+  filter("all");
+  assert.equal(list.getAttribute("aria-busy"), "true");
+  set([doc], doc.id, { role: "guest" });
+  assert.equal(q("#modal").open, false);
+  assert.equal(q("#results"), null);
+  window.fixture.search();
+  finish();
+  assert.equal(q("#aq-list").children.length, 1);
+  assert.equal(q("#aq-list").firstElementChild.dataset.v, "public");
+  assert.doesNotMatch(q("#results").textContent, /Projects|Project 141/);
 });
 
 async function inbox(t) {

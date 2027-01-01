@@ -20,7 +20,7 @@ const pages = ids.map((id, i) => ({
 const rows = Array.from({ length: 6000 }, (_, i) => ({
   id: "row-" + i,
   title: "Delivery " + i,
-  notesHTML: "<p>Example delivery</p>",
+  notesHTML: `<p>Example delivery ${i} · ${i === 5999 ? "Café Saffron" : "Standard"}</p>`,
 }));
 pages.push({
   id: "records",
@@ -97,14 +97,15 @@ try {
   await page.waitForSelector("#body.notion-editor", { timeout: 15000 });
   const measurements = await page.evaluate(async () => {
     // Force style and layout after each action. No network or animation time.
-    const timings = async (run) => {
+    const timings = async (run, prepare) => {
       const ms = [];
       for (let i = 0; i < 9; i++) {
         document.querySelector("#modal").close();
+        prepare?.();
         await new Promise((resolve) => requestAnimationFrame(resolve));
         document.body.getBoundingClientRect();
         const start = performance.now();
-        run(i);
+        await run(i);
         document.body.getBoundingClientRect();
         if (i >= 2) ms.push(performance.now() - start);
       }
@@ -112,16 +113,53 @@ try {
     };
     const open = await timings((i) => openPage("page-" + i));
     const treeRows = document.querySelectorAll("aside [data-node]").length;
-    const search = await timings(() => {
+    const openSearch = () => {
       const selector =
         innerWidth <= 780 ? "main [data-a=search]" : "aside [data-a=search]";
       document.querySelector(selector).click();
-    });
+    };
+    const search = await timings(openSearch);
     const suggestions = document.querySelectorAll(
       "#results [data-a=go]",
     ).length;
-    return { open, search, treeRows, suggestions };
+    const type = (value) => {
+      const input = document.querySelector("#query");
+      input.value = value;
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      document.querySelector("#results").getBoundingClientRect();
+    };
+    // Measure input + style/layout in a fresh dialog, then six quick refinements.
+    const title = await timings(() => type("Delivery"), openSearch);
+    const refine = await timings(
+      () => {
+        for (const q of [
+          "Del",
+          "Deli",
+          "Delivery",
+          "Delivery 5",
+          "Delivery 59",
+          "Delivery 5999",
+        ])
+          type(q);
+      },
+      () => {
+        openSearch();
+        type("De");
+      },
+    );
+    // Wall time includes yielding to the browser while searching every note.
+    const content = await timings(async () => {
+      type("cafe saffron");
+      const start = performance.now();
+      while (!document.querySelector("#results [data-a=task]")) {
+        if (performance.now() - start > 10000) throw Error("Missing body hit");
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+      }
+    }, openSearch);
+    return { open, search, treeRows, suggestions, title, refine, content };
   });
+  assert.ok(measurements.suggestions > 0, "Empty search palette");
+  assert.equal(await page.locator("#query:focus").count(), 1);
   await page.fill("#query", "Delivery 5999");
   await page
     .getByText("Delivery 5999", { exact: false })
@@ -137,6 +175,9 @@ try {
       samples: 7,
       medianOpenPageMs: measurements.open,
       medianOpenSearchMs: measurements.search,
+      medianFirstTitleInputMs: measurements.title,
+      medianSixRefinementsMs: measurements.refine,
+      medianLateBodyHitMs: measurements.content,
       sidebarRows: measurements.treeRows,
       initialSuggestions: measurements.suggestions,
     }),

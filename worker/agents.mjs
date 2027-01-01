@@ -12,13 +12,8 @@ import {
   readDatabase,
   newRow,
 } from "./agent_fields.mjs";
-import {
-  tools,
-  protocols,
-  release,
-  openAPI,
-  validateArgs,
-} from "./agent_contract.mjs";
+import { openAPI, validateArgs } from "./agent_contract.mjs";
+import { mcp, rpcError } from "./mcp-transport.mjs";
 const text = (v, max = 20000) => String(v ?? "").slice(0, max);
 const clean = (v) => text(v).replace(/<[^>]*>/g, "");
 // A page grant is not a storage credential. Exclude upload IDs, URLs,
@@ -38,7 +33,8 @@ function attachmentSummaries(files) {
       const type = file.type.split(";", 1)[0].trim();
       if (/^[\w.+-]{1,64}\/[\w.+-]{1,128}$/.test(type)) item.type = type;
     }
-    if (Number.isSafeInteger(file.size) && file.size >= 0) item.size = file.size;
+    if (Number.isSafeInteger(file.size) && file.size >= 0)
+      item.size = file.size;
     result.push(item);
   }
   return result;
@@ -64,7 +60,7 @@ async function execute(ctx, name, args = {}) {
   const pages = state.data.pages.filter((p) => !p.deleted);
   // Read operations, including direct card lookup and mention resolution,
   // all see the same visible rows. Preserve the full tree on editor saves.
-  if (!write) {
+  if (!write && name !== "list_pages") {
     for (const [index, page] of pages.entries()) {
       if (!Array.isArray(page.db?.rows)) continue;
       pages[index] = { ...page, db: readDatabase(page.db) };
@@ -133,15 +129,17 @@ async function execute(ctx, name, args = {}) {
     return pages.slice(offset, offset + (args.limit ?? 100)).map(summary);
   if (name === "search") {
     const q = text(args.query, 200).toLowerCase();
-    return pages
-      .filter(
-        (p) =>
-          text(p.title).toLowerCase().includes(q) ||
-          bodyText(p).toLowerCase().includes(q) ||
-          p.db?.rows?.some((r) => rowMatches(p, r, q)),
+    const matches = [];
+    for (const p of pages) {
+      if (
+        text(p.title).toLowerCase().includes(q) ||
+        bodyText(p).toLowerCase().includes(q) ||
+        p.db?.rows?.some((r) => rowMatches(p, r, q))
       )
-      .slice(0, 50)
-      .map(summary);
+        matches.push(summary(p));
+      if (matches.length === 50) break;
+    }
+    return matches;
   }
   if (name === "get_schema") {
     const p = page();
@@ -205,7 +203,9 @@ async function execute(ctx, name, args = {}) {
       const fields = {
         ...rowFields(p.db, r),
         ...(typeof r.emoji === "string" ? { emoji: publicIcon(r.emoji) } : {}),
-        ...(typeof r.background === "string" ? { background: r.background } : {}),
+        ...(typeof r.background === "string"
+          ? { background: r.background }
+          : {}),
       };
       if (args.compact) return fields;
       const body = cardText(r);
@@ -296,91 +296,31 @@ export async function agents(request, ctx) {
     const url = new URL(request.url);
     if (url.pathname === "/openapi.json") return json(openAPI(url.origin));
     const rpc = url.pathname === "/mcp" || url.pathname === "/v1/mcp";
-    if (request.method !== "POST")
-      return json({ error: "Method not allowed." }, 405);
+    const origin = request.headers.get("Origin");
+    if (origin !== null && origin !== url.origin)
+      return json({ error: "Origin not allowed." }, 403);
+    if (request.method !== "POST") {
+      const result = json({ error: "Method not allowed." }, 405);
+      result.headers.set("Allow", "POST");
+      return result;
+    }
     const raw = await boundedText(request, ctx.migration ? 850000 : 100000);
     let body;
     try {
       body = JSON.parse(raw);
     } catch {
-      if (rpc)
-        return json(
-          {
-            jsonrpc: "2.0",
-            id: null,
-            error: { code: -32700, message: "Invalid JSON." },
-          },
-          400,
-        );
+      if (rpc) return rpcError(undefined, -32700, "Invalid JSON.");
       fail("Invalid JSON.");
     }
-    if (rpc) {
-      if (!body || body.jsonrpc !== "2.0" || typeof body.method !== "string")
-        return json(
-          {
-            jsonrpc: "2.0",
-            id: body?.id ?? null,
-            error: { code: -32600, message: "Invalid request." },
-          },
-          400,
-        );
-      if (body.method.startsWith("notifications/"))
-        return new Response(null, { status: 202 });
-      let result;
-      if (body.method === "server/discover")
-        result = {
-          supportedVersions: protocols,
-          capabilities: { tools: {} },
-        };
-      else if (body.method === "initialize")
-        result = {
-          protocolVersion: protocols.includes(body.params?.protocolVersion)
-            ? body.params.protocolVersion
-            : protocols[0],
-          capabilities: { tools: {} },
-          serverInfo: { name: "atlas", version: release },
-        };
-      else if (body.method === "ping") result = {};
-      else if (body.method === "tools/list")
-        result = {
-          tools:
-            ctx.migration?.tools ??
-            (ctx.role === "editor"
-              ? tools
-              : tools.filter((tool) => tool.annotations.readOnlyHint === true)),
-        };
-      else if (body.method === "tools/call") {
-        try {
-          const value = ctx.migration
-            ? await ctx.migration.call(
-                body.params?.name,
-                body.params?.arguments ?? {},
-              )
-            : await execute(ctx, body.params?.name, body.params?.arguments);
-          result = { content: [{ type: "text", text: JSON.stringify(value) }] };
-        } catch (e) {
-          result = {
-            isError: true,
-            content: [
-              { type: "text", text: e.status ? e.message : "Internal error." },
-            ],
-          };
-        }
-      } else
-        return json({
-          jsonrpc: "2.0",
-          id: body.id ?? null,
-          error: { code: -32601, message: "Unknown method." },
-        });
-      return json({ jsonrpc: "2.0", id: body.id ?? null, result });
-    }
+    if (rpc) return await mcp(request, body, ctx, execute);
     if (url.pathname.startsWith("/v1/"))
       return json(await execute(ctx, url.pathname.slice(4), body));
     return json({ error: "Resource not found." }, 404);
   } catch (e) {
+    const clientError = e?.status >= 400 && e.status < 500;
     return json(
-      { error: e.status ? e.message : "Internal error." },
-      e.status || 500,
+      { error: clientError ? e.message : "Internal error." },
+      clientError || e?.status === 503 ? e.status : 500,
     );
   }
 }

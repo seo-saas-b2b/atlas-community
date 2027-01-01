@@ -363,6 +363,11 @@
           });
           if (response.status === 200) {
             form.reset();
+            try {
+              const signal = new BroadcastChannel("atlas-session");
+              signal.postMessage("recheck");
+              signal.close();
+            } catch {}
             if(recovering){
               busy = false;
               selectMode(false, false);

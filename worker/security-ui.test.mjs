@@ -257,6 +257,53 @@ test("Stale requests and errors never surface as session details or private cred
   assert.ok(!q("#atlas-security"));
 });
 
+test("Hidden tabs mask recovery codes and session termination clears them", async (t) => {
+  const { w, q, click, submit } = await setup(t);
+  await click("recovery");
+  q("#security-current").value = current;
+  await submit();
+  const field = q("#security-code");
+  await click("reveal");
+  assert.equal(field.type, "text");
+  Object.defineProperty(w.document, "hidden", { value: true });
+  w.document.dispatchEvent(new w.Event("visibilitychange"));
+  assert.equal(field.type, "password");
+  assert.equal(q("[data-security=reveal]").textContent, "Show code");
+  w.dispatchEvent(new w.Event("atlas-session-end"));
+  assert.equal(field.value, "");
+  assert.equal(q("#atlas-security"), null);
+});
+
+test("Expired owner setup removes both authenticator key and QR code", async (t) => {
+  const { w, q, click, submit } = await setup(t);
+  let expire;
+  w.setTimeout = (fn) => {
+    expire = fn;
+  };
+  w.AtlasQR = async (canvas) => {
+    canvas.width = 136;
+  };
+  w.fetch = async () =>
+    Response.json({
+      ok: true,
+      secret: "A".repeat(32),
+      uri: "otpauth://totp/Atlas:test",
+      expires: Date.now() + 600000,
+    });
+  await click("mfa");
+  q("#security-current").value = current;
+  await submit();
+  const key = q("#security-key"),
+    canvas = q("#security-qr");
+  assert.equal(key.textContent.length, 32);
+  assert.equal(canvas.width, 136);
+  expire();
+  assert.equal(key.textContent, "");
+  assert.equal(canvas.width, 0);
+  assert.equal(q("#security-key"), null);
+  assert.ok(q("[data-security=mfa]"));
+});
+
 test("Idle sign-out is optional, uses the current session and restores the previous choice on error", async (t) => {
   const { w, q, calls, state, chooseIdle } = await setup(t, "fr");
   assert.equal(

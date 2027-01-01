@@ -364,3 +364,43 @@ test("An in-flight owner request cannot issue credentials after session revocati
     0,
   );
 });
+
+test("Bulk revocation only retires the confirmed agent list for the current workspace", async (t) => {
+  const { db, api, send, id } = await setup(t);
+  const grant = (options = {}) =>
+    api(owner, "agent", { role: "viewer", ...options });
+  const reader = await grant({ pageId: "home" });
+  const editor = await grant({ role: "editor" });
+  const shown = (await api(owner, "keys")).map((k) => k.hash);
+  assert.equal(shown.length, 2);
+  const later = await grant();
+  const other = await api(owner, "create", {
+    name: "Other",
+    data: { pages: [{ id: "start", title: "Start" }] },
+  });
+  const elsewhere = await grant({ id: other.id });
+  const [unrelated] = await api(owner, "keys", { id: other.id });
+  const foreign = Buffer.alloc(32, 3).toString("base64");
+  db.prepare(
+    "INSERT INTO grants(hash,kind,wid,role,expires) VALUES(?, 'invite', ?, 'viewer', ?)",
+  ).run(foreign, id, Date.now() + 60000);
+  await api(owner, "unkey", { hashes: [shown[0], null] }, 400);
+  const out = await api(owner, "unkey", {
+    hashes: [...shown, foreign, unrelated.hash],
+  });
+  assert.equal(out.revoked, 2);
+  for (const grant of [reader, editor])
+    await send(null, "/v1/list_pages", {}, 401, grant.token);
+  for (const grant of [later, elsewhere])
+    await send(null, "/v1/list_pages", {}, 200, grant.token);
+  assert.equal(
+    db
+      .prepare("SELECT count(*) AS n FROM grants WHERE kind='invite' AND wid=?")
+      .get(id).n,
+    1,
+  );
+  const [left] = await api(owner, "keys");
+  db.exec("DELETE FROM atlas_sessions");
+  await api(owner, "unkey", { hash: left.hash }, 401);
+  assert.equal((await api(owner, "keys")).length, 1);
+});

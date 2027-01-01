@@ -1,0 +1,585 @@
+// Client templates contain placeholders only. No generated credential enters
+// a URL, a stored preference, an HTML attribute or a configuration file.
+(() => {
+  "use strict";
+  const protocol = "2026-07-28";
+  const t = window.AtlasI18n.t;
+  window.AtlasI18n.register({
+    "Importer depuis Notion": ["Import from Notion", "Importar desde Notion"],
+    Connexion: ["Connect", "Conectar"],
+    "Accès actifs": ["Access", "Accesos"],
+    Applications: ["Apps", "Aplicaciones"],
+    "Client MCP": ["MCP client", "Cliente MCP"],
+    "Autre client HTTP": ["Other HTTP client", "Otro cliente HTTP"],
+    "Rechercher une page ou une base": [
+      "Find a page or database",
+      "Buscar página o base",
+    ],
+    "Plus de 80 résultats. Précisez la recherche.": [
+      "Over 80 matches. Narrow your search.",
+      "Más de 80 resultados. Afina la búsqueda.",
+    ],
+    "Portée de l’accès": ["Access scope", "Alcance del acceso"],
+    "Une page ou base": ["One page or database", "Una página o base"],
+    "Tout l’espace": ["Whole workspace", "Todo el espacio"],
+    "Créer un jeton de lecture": [
+      "Create read token",
+      "Crear token de lectura",
+    ],
+    "Créer un jeton d’édition": ["Create edit token", "Crear token de edición"],
+    "Choisissez une portée et une durée. Utilisez un jeton différent par agent.":
+      [
+        "Choose a scope and duration. Use one token per agent.",
+        "Elige el acceso y la duración. Usa un token por agente.",
+      ],
+    "Copiez le jeton maintenant. Atlas ne le réaffichera pas.": [
+      "Copy this token now. Atlas won’t show it again.",
+      "Copia el token ahora. Atlas no volverá a mostrarlo.",
+    ],
+    "Afficher le jeton": ["Reveal token", "Mostrar token"],
+    "Masquer le jeton": ["Hide token", "Ocultar token"],
+    "Configuration du client": ["Client setup", "Configuración del cliente"],
+    "Ajoutez ce bloc à config.toml et définissez ATLAS_TOKEN dans l’environnement de Codex.":
+      [
+        "Add this block to config.toml and set ATLAS_TOKEN in the Codex environment.",
+        "Añade este bloque a config.toml y define ATLAS_TOKEN en el entorno de Codex.",
+      ],
+    "Ajoutez cette configuration à mcp.json. Saisissez le jeton seul à l’invite.":
+      [
+        "Merge into mcp.json. Enter the raw token when prompted.",
+        "Combina esta configuración en mcp.json. Introduce solo el token cuando se solicite.",
+      ],
+    "Exemple HTTP. Adaptez la référence à ATLAS_TOKEN au gestionnaire de secrets du client.":
+      [
+        "HTTP example. Adapt the ATLAS_TOKEN reference to your client’s secret store.",
+        "Ejemplo HTTP. Adapta la referencia ATLAS_TOKEN al gestor de secretos de tu cliente.",
+      ],
+    "Utilisez le chemin absolu du dépôt local et fournissez ATLAS_TOKEN au processus Node.js.":
+      [
+        "Use the absolute path to the local repository and provide ATLAS_TOKEN to the Node.js process.",
+        "Usa la ruta absoluta del repositorio local y proporciona ATLAS_TOKEN al proceso Node.js.",
+      ],
+    "Définissez ATLAS_TOKEN dans le terminal. Cette requête lit au plus cinq titres.":
+      [
+        "Set ATLAS_TOKEN in your shell. This request reads up to five titles.",
+        "Define ATLAS_TOKEN en la terminal. Esta petición lee hasta cinco títulos.",
+      ],
+    Découverte: ["Discovery", "Detección"],
+    Outils: ["Tools", "Herramientas"],
+    Portée: ["Scope", "Alcance"],
+    "Révoquer les {0} accès affichés": [
+      "Revoke {0} listed connections",
+      "Revocar las {0} conexiones mostradas",
+    ],
+    "Révoquer les {0} jetons affichés pour cet espace ? Les agents concernés devront se reconnecter.":
+      [
+        "Revoke the {0} listed tokens for this workspace? Those agents will need new tokens.",
+        "¿Revocar los {0} tokens mostrados de este espacio? Esos agentes necesitarán nuevos tokens.",
+      ],
+    "Accès en écriture": ["Can write", "Puede escribir"],
+    "Sans accès au coffre chiffré. L’import Notion utilise un jeton distinct.":
+      [
+        "No access to the encrypted vault. Notion import uses a separate token.",
+        "Sin acceso a la bóveda cifrada. La importación de Notion usa otro token.",
+      ],
+  });
+
+  function templates(origin) {
+    const url = origin + "/v1/mcp";
+    const json = (obj) => JSON.stringify(obj, null, 2);
+    return {
+      codex: [
+        "Codex",
+        "Ajoutez ce bloc à config.toml et définissez ATLAS_TOKEN dans l’environnement de Codex.",
+        "[mcp_servers.atlas]\nurl = " +
+          JSON.stringify(url) +
+          '\nbearer_token_env_var = "ATLAS_TOKEN"',
+      ],
+      vscode: [
+        "VS Code",
+        "Ajoutez cette configuration à mcp.json. Saisissez le jeton seul à l’invite.",
+        json({
+          inputs: [
+            {
+              id: "atlas-token",
+              type: "promptString",
+              description: "Atlas token",
+              password: true,
+            },
+          ],
+          servers: {
+            atlas: {
+              type: "http",
+              url,
+              headers: { Authorization: "Bearer ${input:atlas-token}" },
+            },
+          },
+        }),
+      ],
+      http: [
+        t("Autre client HTTP"),
+        "Exemple HTTP. Adaptez la référence à ATLAS_TOKEN au gestionnaire de secrets du client.",
+        json({
+          mcpServers: {
+            atlas: {
+              type: "http",
+              url,
+              headers: { Authorization: "Bearer ${ATLAS_TOKEN}" },
+            },
+          },
+        }),
+      ],
+      stdio: [
+        "MCP · stdio",
+        "Utilisez le chemin absolu du dépôt local et fournissez ATLAS_TOKEN au processus Node.js.",
+        json({
+          mcpServers: {
+            atlas: {
+              command: "node",
+              args: ["/path/to/atlas-community/scripts/mcp-stdio.mjs"],
+              env: { ATLAS_URL: origin },
+            },
+          },
+        }),
+      ],
+      rest: [
+        "REST · curl",
+        "Définissez ATLAS_TOKEN dans le terminal. Cette requête lit au plus cinq titres.",
+        "printf 'Authorization: Bearer %s\\n' \"$ATLAS_TOKEN\" | \\\n  curl -fsS -H @- -H 'Content-Type: application/json' \\\n  --data '{\"limit\":5}' " +
+          JSON.stringify(origin + "/v1/list_pages"),
+      ],
+    };
+  }
+  function settings(esc) {
+    const options = templates(location.origin);
+    return `<details class="agent-guide"><summary>${t("Configuration du client")}</summary>
+      <label>${t("Client MCP")}<select id="agent-client" data-native>${Object.entries(
+        options,
+      )
+        .map(([id, [name]]) => `<option value="${id}">${esc(name)}</option>`)
+        .join("")}</select></label>
+      <div class="agent-example"></div></details>`;
+  }
+  function attachSettings(root, esc, mini) {
+    const select = root.querySelector("#agent-client");
+    const options = templates(location.origin);
+    const render = () => {
+      const [, hint, config] = options[select.value];
+      root.querySelector(".agent-example").innerHTML =
+        `<div class="line"><small>${esc(t(hint))}</small>${mini("copy-url", "copy", t("Copier la configuration"), config)}</div><pre dir="ltr">${esc(config)}</pre>`;
+    };
+    select.onchange = render;
+    render();
+  }
+
+  function accessChoices(w, pages) {
+    const excluded = new Set([
+      ...(w.restricted || []),
+      ...(w.restrictedRoots || []),
+      ...(w.privatePageIds || []),
+    ]);
+    const byId = new Map(pages.map((x) => [x.id, x]));
+    const allowed = new Map();
+    for (const page of pages) {
+      let x = page;
+      for (let depth = 0; depth <= 80; depth++) {
+        if (!x || x.deleted || excluded.has(x.id)) break;
+        if (!x.parent) {
+          allowed.set(page.id, page);
+          break;
+        }
+        x = byId.get(x.parent);
+      }
+    }
+    return allowed;
+  }
+
+  function connect({
+    w,
+    pages,
+    p,
+    keys,
+    box,
+    btn,
+    mini,
+    esc,
+    me,
+    modal,
+    revoke,
+    start,
+  }) {
+    const eligible = accessChoices(w, pages);
+    const everyone = t("Toutes les pages autorisées de cet espace");
+    const titleOf = (x) =>
+      x ? x.title || t("Sans titre") : t("Page indisponible");
+    const origin = location.origin;
+    const endpoint = (caption, path) =>
+      `<div class="endpoint"><div><b>${caption}</b><code>${esc(origin + path)}</code></div>${mini("copy-url", "copy", t("Copier ") + caption, origin + path)}</div>`;
+    const byExpiry = [...keys].sort((a, b) => a.expires - b.expires);
+    const label = (x) => {
+      const parent = eligible.get(x.parent);
+      return (
+        (parent ? titleOf(parent) + " / " : "") +
+        titleOf(x) +
+        " · " +
+        x.id.slice(-6)
+      );
+    };
+    const tabs = {
+      connect: t("Connexion"),
+      access: t("Accès actifs") + " (" + keys.length + ")",
+      apps: t("Applications"),
+    };
+    box(
+      t("Agents et applications"),
+      `<div class="connection agent-hub">
+      <div class="agent-tabs" role="group" aria-label="${esc(t("Agents et applications"))}">${Object.entries(
+        tabs,
+      )
+        .map(
+          ([id, caption]) =>
+            `<button type="button" data-tab="${id}">${esc(caption)}</button>`,
+        )
+        .join("")}</div>
+      <section data-pane="connect">
+        ${endpoint(t("MCP par HTTP"), "/v1/mcp")}
+        ${settings(esc)}
+        <hr><strong>${t("Nouvelle connexion")}</strong> <span class="agent-space">${esc(w.name)}</span>
+        <small>${t("Choisissez une portée et une durée. Utilisez un jeton différent par agent.")}</small>
+        <label>${t("Application ou agent")}<input id="keylabel" maxlength="80" autocomplete="off" placeholder="${t("Nom, projet ou usage")}"></label>
+        <label>${t("Portée de l’accès")}<select data-native id="agent-scope"><option value="one">${t("Une page ou base")}</option><option value="all">${t("Tout l’espace")}</option></select></label>
+        <div id="agent-picker">
+          ${eligible.size > 12 ? `<input type="search" autocomplete="off" aria-label="${t("Rechercher une page ou une base")}" placeholder="${t("Rechercher une page ou une base")}" id="agent-filter">` : ""}
+          <select data-native aria-label="${t("Accès limité à")}" id="keyscope"></select>
+          <small id="agent-limit" role="status"></small>
+        </div>
+        <small id="scope-note" aria-live="polite"></small>
+        <label>${t("Durée de l’accès")}<select data-native id="keydays">${[
+          1, 7, 30, 90,
+        ]
+          .map(
+            (days) =>
+              `<option value="${days}" ${days === 7 ? "selected" : ""}>${days === 1 ? t("1 jour") : t("{0} jours", days)}</option>`,
+          )
+          .join("")}</select></label>
+        <div class="agent-buttons">${btn("key", "book", t("Créer un jeton de lecture"), "viewer", "blue")}${btn("key", "pen", t("Créer un jeton d’édition"), "editor")}</div>
+      </section>
+      <section data-pane="access" hidden>
+        <div class="conn-heading">${esc(w.name)}</div>
+        ${
+          byExpiry
+            .map(
+              (k) =>
+                `<div class="line agent-token"><div><strong>${esc(k.label)}</strong><small>${esc(k.pid ? titleOf(eligible.get(k.pid)) : everyone)}</small>
+          <small><span class="agent-role ${k.role === "editor" ? "write" : ""}">${k.role === "editor" ? t("Accès en écriture") : t("Lecture")}</span> · ${t("expire le")} ${esc(new Date(k.expires).toLocaleString(window.AtlasI18n.locale, { dateStyle: "medium", timeStyle: "short" }))}</small></div>
+          ${mini("unkey", "trash", t("Révoquer") + " · " + k.label, k.hash)}</div>`,
+            )
+            .join("") || `<small>${t("Aucune connexion active")}</small>`
+        }
+        ${keys.length > 1 && keys.length <= 1000 ? `<button type="button" class="act agent-bulk">${t("Révoquer les {0} accès affichés", keys.length)}</button>` : ""}
+      </section>
+      <section data-pane="apps" hidden>
+        ${btn("prefs", "bolt", me.gemini ? t("Gemini connecté") : t("Configurer Gemini"), "", "nest")}
+        ${btn("unsplash-settings", "li:image", "Unsplash", "", "nest")}
+        ${btn("notion-import", "book", t("Importer depuis Notion"), "", "nest")}
+        <hr>${endpoint(t("API REST · POST"), "/v1/")}
+        <a class="act" href="/openapi.json" target="_blank" rel="noopener noreferrer">${t("Spécification OpenAPI")}</a>
+      </section>
+      <small class="agent-boundary">${t("Sans accès au coffre chiffré. L’import Notion utilise un jeton distinct.")}</small>
+    </div>`,
+    );
+    const root = modal.querySelector(".agent-hub");
+    const get = (s) => root.querySelector(s);
+    attachSettings(root, esc, mini);
+    function open(id) {
+      for (const pane of root.querySelectorAll("[data-pane]"))
+        pane.hidden = pane.dataset.pane !== id;
+      for (const tab of root.querySelectorAll("[data-tab]"))
+        tab.setAttribute("aria-pressed", String(tab.dataset.tab === id));
+      modal.scrollTop = 0;
+    }
+    for (const tab of root.querySelectorAll("[data-tab]"))
+      tab.onclick = () => open(tab.dataset.tab);
+    open(start || "connect");
+    const bulk = get(".agent-bulk");
+    if (bulk)
+      bulk.onclick = async () => {
+        if (
+          !confirm(
+            t(
+              "Révoquer les {0} jetons affichés pour cet espace ? Les agents concernés devront se reconnecter.",
+              keys.length,
+            ),
+          )
+        )
+          return;
+        bulk.disabled = true;
+        try {
+          await revoke(keys.map((k) => k.hash));
+        } finally {
+          bulk.disabled = false;
+        }
+      };
+    const type = get("#agent-scope"),
+      scope = get("#keyscope"),
+      filter = get("#agent-filter");
+    const summary = () => {
+      const editing = get('[data-v="editor"]');
+      const all = type.value === "all";
+      const chosen = eligible.get(scope.value);
+      editing.disabled = editing.hidden = !all;
+      get('[data-v="viewer"]').disabled = !all && !chosen;
+      get("#scope-note").textContent = all
+        ? t("Les pages restreintes sont exclues.")
+        : !chosen
+          ? t("Choisir une page ou une base")
+          : chosen.db
+            ? t(
+                "Toutes les fiches de cette base seront accessibles en lecture. Les sous-pages restent privées.",
+              )
+            : t("Lecture de cette page uniquement, sans ses sous-pages.");
+    };
+    function populate() {
+      const all = type.value === "all";
+      get("#agent-picker").hidden = all;
+      if (all) scope.replaceChildren(new Option(everyone, ""));
+      else {
+        const q = filter?.value.trim().toLocaleLowerCase() || "";
+        const current = !q && eligible.get(p?.id);
+        const options = [];
+        if (current) options.push(new Option(label(current), current.id));
+        for (const x of eligible.values()) {
+          if (current === x) continue;
+          const name = label(x);
+          if (!q || name.toLocaleLowerCase().includes(q))
+            options.push(new Option(name, x.id));
+          if (options.length > 80) break;
+        }
+        get("#agent-limit").textContent =
+          options.length > 80
+            ? t("Plus de 80 résultats. Précisez la recherche.")
+            : "";
+        if (!current) {
+          const placeholder = new Option(
+            options.length
+              ? t("Choisir une page ou une base")
+              : t("Aucun résultat"),
+            "-",
+          );
+          placeholder.disabled = true;
+          options.unshift(placeholder);
+        }
+        scope.replaceChildren(...options.slice(0, current ? 80 : 81));
+        scope.selectedIndex = 0;
+      }
+      summary();
+    }
+    type.onchange = populate;
+    scope.onchange = summary;
+    if (filter) filter.oninput = populate;
+    populate();
+  }
+  async function check(token, pageId, role, progress, signal) {
+    let n = 0;
+    const prefix = "io.modelcontextprotocol/";
+    async function call(method, params = {}) {
+      const id = ++n;
+      const response = await fetch("/v1/mcp", {
+        method: "POST",
+        mode: "same-origin",
+        credentials: "omit",
+        redirect: "error",
+        cache: "no-store",
+        referrerPolicy: "no-referrer",
+        signal,
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json, text/event-stream",
+          Authorization: "Bearer " + token,
+          "MCP-Protocol-Version": protocol,
+          "Mcp-Method": method,
+          ...(method === "tools/call" ? { "Mcp-Name": params.name } : {}),
+        },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id,
+          method,
+          params: {
+            ...params,
+            _meta: {
+              [prefix + "protocolVersion"]: protocol,
+              [prefix + "clientCapabilities"]: {},
+            },
+          },
+        }),
+      });
+      if (!response.ok) throw Error();
+      const reply = await response.json();
+      const result = reply?.result;
+      if (
+        reply?.jsonrpc !== "2.0" ||
+        reply.id !== id ||
+        reply.error ||
+        result?.resultType !== "complete" ||
+        result.isError ||
+        result._meta?.[prefix + "serverInfo"]?.name !== "atlas"
+      )
+        throw Error();
+      return result;
+    }
+    const server = await call("server/discover");
+    if (
+      !server.supportedVersions?.includes(protocol) ||
+      !server.capabilities?.tools
+    )
+      throw Error();
+    progress(0, protocol);
+    const { tools } = await call("tools/list");
+    if (
+      !Array.isArray(tools) ||
+      !tools.some(
+        (x) => x.name === "list_pages" && x.annotations?.readOnlyHint === true,
+      ) ||
+      !tools.every((x) => typeof x.annotations?.readOnlyHint === "boolean") ||
+      tools.some((x) => !x.annotations.readOnlyHint) !== (role === "editor")
+    )
+      throw Error();
+    progress(1, tools.length);
+    const { content } = await call("tools/call", {
+      name: "list_pages",
+      arguments: { limit: 2 },
+    });
+    const found = JSON.parse(content[0].text);
+    if (
+      !Array.isArray(found) ||
+      (pageId && (found.length !== 1 || found[0].id !== pageId))
+    )
+      throw Error();
+    progress(2, t(role === "editor" ? "Accès en écriture" : "Lecture"));
+  }
+
+  function showToken({ token, pageId, role, box, esc, mini, ico, modal }) {
+    const steps = ["Découverte", "Outils", "Portée"];
+    box(
+      t("Jeton d’accès"),
+      `<div class="connection agent-hub" id="agent-secret">
+      <p>${t("Copiez le jeton maintenant. Atlas ne le réaffichera pas.")}</p>
+      <button type="button" class="act blue" id="token-only">${ico("copy")}${t("Copier le jeton seul")}</button>
+      <button type="button" class="act" id="token-header">${ico("copy")}${t("Copier avec Bearer")}</button>
+      <button type="button" class="act" aria-expanded="false" id="token-show">${t("Afficher le jeton")}</button>
+      <input hidden readonly aria-label="${t("Jeton d’accès")}" autocomplete="off" spellcheck="false" id="link">
+      <div role="status" id="agent-copy"></div>
+      ${settings(esc)}
+      <hr><button class="act" id="test-access">${ico("check")}${t("Vérifier en lecture")}</button>
+      <ol class="agent-checks">${steps.map((step) => `<li>${t(step)} <strong>—</strong></li>`).join("")}</ol>
+      <div id="token-result" role="status"></div>
+    </div>`,
+    );
+    const pane = modal.querySelector("#agent-secret");
+    attachSettings(pane, esc, mini);
+    const get = (s) => pane.querySelector(s);
+    const field = get("#link"),
+      output = get("#token-result"),
+      copyResult = get("#agent-copy");
+    const toggle = get("#token-show");
+    const controller = new AbortController();
+    let timer;
+    function display(visible) {
+      clearTimeout(timer);
+      field.value = visible ? "Bearer " + token : "";
+      field.hidden = !visible;
+      toggle.setAttribute("aria-expanded", String(visible));
+      toggle.textContent = t(
+        visible ? "Masquer le jeton" : "Afficher le jeton",
+      );
+      if (visible) timer = setTimeout(() => display(false), 30000);
+    }
+    toggle.onclick = () => {
+      if (token) display(field.hidden);
+    };
+    document.addEventListener(
+      "visibilitychange",
+      () => {
+        if (document.hidden) display(false);
+      },
+      { signal: controller.signal },
+    );
+    window.addEventListener("pagehide", () => display(false), {
+      signal: controller.signal,
+    });
+    // Drop access to the token on return, dismiss, sign out or panel replacement.
+    const removal = new MutationObserver(() => {
+      if (pane.isConnected && modal.open) return;
+      display(false);
+      token = "";
+      controller.abort();
+      removal.disconnect();
+    });
+    removal.observe(modal, {
+      childList: true,
+      attributes: true,
+      attributeFilter: ["open"],
+    });
+    removal.observe(document.body, { childList: true });
+    async function copy(header) {
+      if (!token) return;
+      try {
+        await navigator.clipboard.writeText(header ? "Bearer " + token : token);
+        display(false);
+        copyResult.textContent = t("Jeton copié");
+      } catch {
+        if (!token || document.hidden) return;
+        display(true);
+        field.focus();
+        field.setSelectionRange(header ? 0 : 7, field.value.length);
+        copyResult.textContent = t(
+          "Copie indisponible. Sélectionnez le jeton manuellement.",
+        );
+      }
+    }
+    get("#token-only").onclick = () => copy(false);
+    get("#token-header").onclick = () => copy(true);
+    get("#test-access").onclick = async (e) => {
+      const button = e.currentTarget;
+      if (!token || button.disabled) return;
+      button.disabled = true;
+      const rows = pane.querySelectorAll("li strong");
+      for (const row of rows) row.textContent = "—";
+      let stage = 0;
+      output.textContent = t("Vérification en cours…");
+      const abort = new AbortController();
+      const cancel = () => abort.abort();
+      controller.signal.addEventListener("abort", cancel, { once: true });
+      const timeout = setTimeout(cancel, 15000);
+      try {
+        await check(
+          token,
+          pageId,
+          role,
+          (step, value) => {
+            rows[step].textContent = String(value);
+            stage = step + 1;
+          },
+          abort.signal,
+        );
+        output.textContent = t("Lecture MCP vérifiée");
+      } catch {
+        output.textContent =
+          t(steps[stage]) +
+          " · " +
+          t("Lecture impossible. Vérifiez la portée et la validité du jeton.");
+      } finally {
+        clearTimeout(timeout);
+        controller.signal.removeEventListener("abort", cancel);
+        button.disabled = false;
+      }
+    };
+  }
+  window.AtlasAgentSetup = {
+    connect,
+    templates,
+    showToken,
+    check,
+    accessChoices,
+  };
+})();

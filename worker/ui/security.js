@@ -323,7 +323,13 @@
       message.classList.toggle("as-error", err);
       message.textContent = key ? t(key) : "";
     };
+    let expiryTimer;
     const reset = () => {
+      clearTimeout(expiryTimer);
+      const secret = $("#security-key");
+      if (secret) secret.textContent = "";
+      const canvas = $("#security-qr");
+      if (canvas) canvas.width = 0;
       for (const field of body.querySelectorAll("input")) field.value = "";
       body.replaceChildren();
     };
@@ -337,6 +343,15 @@
       title.focus({ preventScroll: true });
     }
     let setupPassword;
+    function conceal() {
+      if (!document.hidden) return;
+      const code = $("#security-code");
+      if (code) {
+        code.type = "password";
+        $("[data-security=reveal]").textContent = t("reveal");
+      }
+      if ($("details")) $("details").open = false;
+    }
     function dispose() {
       setupPassword = undefined;
       if (closed) return;
@@ -344,6 +359,8 @@
       reset();
       summary = null;
       removeEventListener("pagehide", dispose);
+      removeEventListener("atlas-session-end", dispose);
+      document.removeEventListener("visibilitychange", conceal);
       if (dialog.open) dialog.close();
       dialog.remove();
     }
@@ -370,7 +387,10 @@
         redirect: "error",
         referrerPolicy: "origin",
         cache: "no-store",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          ...window.AtlasDocumentHeaders,
+          "Content-Type": "application/json",
+        },
         body: JSON.stringify(payload),
       });
       if (!response.ok)
@@ -552,6 +572,22 @@
       } catch {
         canvas.remove();
         if (!closed) $("details").open = true;
+      }
+      if (!closed) {
+        const expire = () => {
+          if (closed || screen !== "mfa-enable") return;
+          if (busy) {
+            expiryTimer = setTimeout(expire, 1000);
+            return;
+          }
+          setupPassword = undefined;
+          home();
+          status("restart", true);
+        };
+        expiryTimer = setTimeout(
+          expire,
+          Math.max(1, Math.min(600000, reply.expires - Date.now())),
+        );
       }
     }
     function form(id) {
@@ -739,6 +775,8 @@
     };
     dialog.onclose = dispose;
     addEventListener("pagehide", dispose, { once: true });
+    addEventListener("atlas-session-end", dispose, { once: true });
+    document.addEventListener("visibilitychange", conceal);
     dialog.showModal();
     frame("home", "title", "");
     perform(refresh);

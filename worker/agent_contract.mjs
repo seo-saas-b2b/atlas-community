@@ -227,7 +227,7 @@ export function validateArgs(name, args) {
   return !tool.annotations.readOnlyHint;
 }
 
-export const release = "0.4.1";
+export const release = "0.5.0";
 export const protocols = [
   "2026-07-28",
   "2025-11-25",

@@ -1,0 +1,55 @@
+# Production review · Atlas Community 0.5.0
+
+**1 January 2027 · Engineering review**
+
+**Decision**  A small team can pilot this build on a private installation with representative, non-sensitive records. Keep client-critical workflows on their existing system until the operator checks below are complete. The test evidence covers the shared software. Each deployment keeps its own storage, identity, proxy, backups and access policies.
+
+## What was reviewed
+
+The engineering pass used fictional owners, collaborators, agent grants, content, media and imports on disposable installations. It covers the shared browsing and editing flows, legacy profile support, the desktop and narrow-screen interfaces, MCP, REST and deployment packaging. It does not include an intrusion test, external security certification, formal accessibility conformance assessment, long-running production load or a hosted disaster recovery exercise.
+
+| Area | Evidence and result | Remaining work |
+| --- | --- | --- |
+| Identity and sessions | Chromium verified that a sign-out closes private content in another tab. A stale document cannot sign out a newly authenticated session. Automated tests cover owner recovery, second factors, idle limits and role changes. | Reload existing tabs. Enroll each person in MFA. Offline devices can retain previously displayed content. |
+| Permission boundaries | Scope tests cover restricted parents, members, teamspaces, archived records and agent reads. The owner can revoke a displayed group of tokens without deleting grants created concurrently elsewhere. | Independently review actual assignments. An editor grant can write across eligible workspace pages. No per-column access control exists. |
+| Private content | The vault covers notes and small files. Mobile sync, rotation, local search and stale writes were tested. Browser checks cover remote image consent and a simulated outbound AI review. | Regular pages, uploads and backups remain readable to operators. Vault copies cannot be recalled. No external AI provider received customer data in these checks. |
+| Saving, recovery and migration | Optimistic version checks, conflicts, backup validation, restoration on disposable data and replay of the import flow were exercised. Tests cover a previously activated v18 installation. | Establish scheduled backups and test recovery into an isolated copy using the actual host's tooling. Define recovery objectives with the team. |
+| Search and navigation | Title matches appear before content hits. Results can be filtered by page, database or record. Arrow navigation, narrow layouts, virtual keyboard sizing and access changes have regression coverage. | Check iOS Safari and Android on real devices, especially input composition and the virtual keyboard. |
+| Editing and databases | Test suites cover block editing, forms, clipboard, CSV, formulas, calendar, gallery, filters, sorts, templates, discussion and history. | Run a representative, anonymized agency project with large attachments. Concurrent changes use version reconciliation. Live character-by-character co-editing is outside this release. |
+| Agent setup | Chromium verified secret-free examples, a real local read with a synthetic credential and both single and group revocation. A Node child process exercised stdio against a loopback service. The CLI checks server metadata without opening documents. | Confirm each target client against a sample page. OAuth-only clients and separate SSE subscriptions are unsupported. |
+| Delivery | Type-check the compiled Worker, verify package sources, run the dependency advisory check, build the Vercel adapter and compare archive checksums. | Review production settings and role separation after each release. The Vercel adapter remains experimental. |
+
+See the [security review](security-review.md), [agent setup guide](agents.md), [data flows](architecture.md), [vault limits](vault.md) and [release procedure](releases.md).
+
+## Measured changes
+
+These timings measure browser work on local synthetic data. They exclude the network, D1 latency and actual phone hardware. Run `npm run benchmark` and `npm run benchmark -- --mobile`. Use the same 0.5.0 benchmark script against the earlier source when comparing versions. The dataset includes 2,401 pages and 6,000 records. Each value is the median of three run medians with seven measured samples per run in Chromium 158.
+
+| Operation | Desktop 0.4.1 → 0.5.0 | Mobile viewport, dark theme 0.4.1 → 0.5.0 |
+| --- | --- | --- |
+| Initial title query | 6.2 → 2.5 ms | 5.2 → 2.7 ms |
+| Six rapid query changes | 18.4 → 6.4 ms | 20.5 → 6.8 ms |
+| Match in final record body | 36.9 → 17.3 ms | 38.0 → 17.4 ms |
+| Open search | 4.0 → 4.7 ms | 3.6 → 3.7 ms |
+| Open a page | 7.7 → 7.8 ms | 5.0 → 4.8 ms |
+
+The extra filters cost a fraction of a millisecond on opening. Most savings come from reusing indexed text within the active dialog, yielding while scanning bodies and keeping visible results stable. Closing or changing workspace discards the search projection. The authenticated page requests four initial scripts and styles, down from eight. The uncompressed total fell from approximately 1.52 MB to 1.16 MB. This excludes the HTML, dynamic workspace data, images and on-demand vault module.
+
+## Before handling sensitive production records
+
+1. **Owner** — Check individual memberships, review every editor grant, use a unique login credential and enable two-step verification. Keep recovery material off the application host.
+2. **Operator** — Verify the production origin, independent database, private file access and proxy header handling. Keep request bodies, secrets and authentication headers out of logs. Check latency, errors and storage growth using aggregate data only.
+3. **Operator** — Recover a backup into an isolated installation, record actual restore time, verify a sample document, permissions and attachment, then confirm that stale access is unavailable. Never run this drill over the only live copy.
+4. **Team lead** — Complete the mobile editing, reconnect, conflicting-save, limited-agent and offboarding journeys on a fictional workspace. Keep a rollback revision and record the operating owner for each service.
+5. **Independent reviewer** — Commission an independent assessment of the deployed application and hosting controls before expanding access. Retest any changes and record residual risks.
+
+## Product priorities after this release
+
+| Priority | User need | Acceptance criterion |
+| --- | --- | --- |
+| 1 | Know that work survives an outage | Owner can see the last verified backup and restore drill dates, with an alert when overdue. |
+| 1 | Delegate edits to one project | Permit scoped database edits without workspace-wide writes. Make the effective rights preview identical to server enforcement. |
+| 1 | Diagnose a connection without reading documents | Add owner-visible last-use and expiry notices per grant with limited retention and no page titles, prompts or tokens. |
+| 2 | Finish work during a weak connection | Show pending changes per page and permit an explicit encrypted draft export before switching devices. |
+| 2 | Support more agent clients | Add a reviewed OAuth authorization flow for clients that cannot supply bearer headers. Include clear consent, expiry and revocation. |
+| 2 | Make mobile work predictable | Test native keyboards and assistive technologies on physical devices. Keep primary actions visible at large text sizes. |

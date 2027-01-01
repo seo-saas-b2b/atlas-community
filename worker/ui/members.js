@@ -332,12 +332,23 @@
       body.scrollTop = 0;
       q("h2").focus({ preventScroll: true });
     }
+    function conceal() {
+      if (!document.hidden) return;
+      const field = q("#member-code");
+      if (field) {
+        field.type = "password";
+        q("[data-member=reveal]").textContent = t("reveal");
+      }
+      if (q("details")) q("details").open = false;
+    }
     function dispose() {
       if (closed) return;
       closed = true;
       reset();
       invites = [];
       removeEventListener("pagehide", dispose);
+      removeEventListener("atlas-session-end", dispose);
+      document.removeEventListener("visibilitychange", conceal);
       if (dialog.open) dialog.close();
       dialog.remove();
     }
@@ -356,7 +367,10 @@
         credentials: "same-origin",
         redirect: "error",
         cache: "no-store",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          ...window.AtlasDocumentHeaders,
+          "Content-Type": "application/json",
+        },
         body: JSON.stringify(data),
         signal: AbortSignal.timeout?.(20000),
       });
@@ -631,6 +645,8 @@
     });
     dialog.addEventListener("close", dispose);
     addEventListener("pagehide", dispose, { once: true });
+    addEventListener("atlas-session-end", dispose, { once: true });
+    document.addEventListener("visibilitychange", conceal);
     dialog.showModal();
     if (member) {
       frame(factor ? "mfa" : "password", "");

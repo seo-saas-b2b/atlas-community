@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.5.0
+
+- Filter search by page, database or record. Navigate from the keyboard, load more results and keep typing while Atlas checks document bodies. The editor now loads four initial script and stylesheet files instead of eight.
+- Open **Settings → Agents & apps** to copy client setup examples, verify discovery and read permissions, and revoke selected workspace connections together. Access tokens stay hidden until explicitly revealed.
+- Connect through MCP Streamable HTTP or the new Node.js stdio adapter. Check tool scope with `node scripts/read-pages.mjs --check` without fetching page data. Existing REST operations and 2025 MCP clients remain supported.
+- Bind authenticated UI actions to the tab’s session. Hide sensitive titles and setup codes when tabs are backgrounded. Recheck other tabs after login or sign-out. Idle sign-out remains optional.
+
+Reload all open tabs after upgrading. Preserve the installation key, database and proxy headers. No new setup, invitations or token rotation are required. The personal vault remains separate from workspace data. Review [production readiness](docs/production-review.md) and [agent setup](docs/agents.md) before onboarding a team.
+
 ## 0.4.1
 
 - Define built-in database properties with explicit string keys so the Cloudflare editor can validate the compiled Worker without reporting invalid key types. The stored schema, identifiers and option colors stay unchanged.

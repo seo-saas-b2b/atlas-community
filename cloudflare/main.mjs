@@ -9,6 +9,7 @@ import { openAPI, release } from "../worker/agent_contract.mjs";
 import {
   auth,
   cookieHash,
+  documentContext,
   loginState,
   secureOrigin,
   signedIn,
@@ -84,7 +85,7 @@ const signIn = ({ public_salt, activating }, origin) => {
   );
 };
 const cache = new Map();
-async function asset(path, origin = "", imageMode = "off") {
+async function asset(path, origin = "", imageMode = "off", context = "") {
   if (!cache.has(path)) {
     const compressed = decodeBase64(assets[path]);
     const text = await new Response(
@@ -99,6 +100,7 @@ async function asset(path, origin = "", imageMode = "off") {
       ? cache
           .get(path)
           .replaceAll("https://atlas-origin.invalid", origin)
+          .replace("%%ATLAS_DOCUMENT%%", context)
           .replace(
             'name="atlas-remote-images" content="off"',
             'name="atlas-remote-images" content="' + imageMode + '"',
@@ -129,6 +131,9 @@ async function dispatch(request, env) {
       version: release,
       runtime: env.ATLAS_RUNTIME ?? "Cloudflare Workers",
     });
+  const mcp = path === "/v1/mcp" || path === "/mcp";
+  if (mcp && request.method !== "POST")
+    return new Response(null, { status: 405, headers: { Allow: "POST" } });
   if (!db) return deny(503);
   const post = request.method === "POST",
     get = request.method === "GET",
@@ -151,7 +156,21 @@ async function dispatch(request, env) {
     !["none", "same-origin"].includes(site)
   )
     return deny(403);
+  // Reject invalid agent envelopes before reading a profile or provisioning storage.
+  const apiKey = request.headers.get("Authorization");
+  if (agent && (!post || !/^Bearer [^\s]{24,256}$/i.test(apiKey || "")))
+    return deny();
+  const isAgent = agent;
   const idle = env.ATLAS_SESSION_IDLE_MINUTES;
+  // Only authenticated UI clients send this optional precondition. A stale
+  // document must not perform an action with a newer tab's cookie.
+  if (
+    post &&
+    !agent &&
+    request.headers.has("x-atlas-document") &&
+    request.headers.get("x-atlas-document") !== (await documentContext(request))
+  )
+    return deny();
   const localOnly = String(env.ATLAS_LOCAL_ONLY ?? "0") !== "0";
   if (localOnly && path === "/api/calm") return deny(403);
   if (env.ATLAS_PROFILE && env.ATLAS_PROFILE !== "legacy-v18") return deny(503);
@@ -159,9 +178,6 @@ async function dispatch(request, env) {
     env.ATLAS_PROFILE === "legacy-v18" ? await legacyProfile(db, env) : null;
   if (!legacy) await bootstrap(db, env);
   const bucket = d1Bucket(db);
-  const apiKey = request.headers.get("Authorization");
-  if (agent && !apiKey) return deny();
-  const isAgent = agent && !!apiKey;
   if (path.startsWith("/_atlas/member-"))
     return memberAuth(
       request,
@@ -192,8 +208,6 @@ async function dispatch(request, env) {
     return vault(request, db, principal.uid, !!collaborator);
   if (signed && post && path === "/api/session")
     return Response.json({ userId: principal.uid });
-  if (isAgent && (!/^Bearer [^\s]{24,256}$/i.test(apiKey) || !post))
-    return deny();
   if (signed && post && path === "/api/imagePrivacy")
     return localOnly ? deny(403) : imagePrivacy(request);
   if (signed && get) {
@@ -202,6 +216,7 @@ async function dispatch(request, env) {
         "/index.html",
         u.origin,
         localOnly ? "locked" : (await imagesAllowed(request)) ? "on" : "off",
+        await documentContext(request),
       );
     if (owner && legacy && path.startsWith("/media/atlas-src"))
       return (await legacyMedia(db, bucket, path)) || deny(404);
@@ -230,6 +245,16 @@ async function dispatch(request, env) {
     if (request.headers.has(name)) h.set(name, request.headers.get(name));
   }
   if (isAgent) h.set("Authorization", apiKey);
+  if (mcp) {
+    for (const name of [
+      "accept",
+      "mcp-protocol-version",
+      "mcp-method",
+      "mcp-name",
+    ]) {
+      if (request.headers.has(name)) h.set(name, request.headers.get(name));
+    }
+  }
   const bindings = {
     DB: db,
     BUCKET: bucket,
@@ -239,6 +264,7 @@ async function dispatch(request, env) {
       owner &&
       [
         "/api/agent",
+        "/api/unkey",
         "/api/importStart",
         "/api/importRotate",
         "/api/importApprove",
