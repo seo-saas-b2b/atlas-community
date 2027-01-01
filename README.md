@@ -102,7 +102,17 @@ npm run check
 
 This builds the Worker, tests the editor and API, starts a disposable D1 installation, activates a fictional owner, saves and reloads content, checks agent boundaries and restores a copy of the test database. It also checks the source tree for common packaging mistakes. No cloud credentials are used.
 
-For the optional browser test, install Chromium with `node_modules/.bin/playwright-core install chromium --only-shell`, then run `npm run test:browser`. Or set `ATLAS_CHROMIUM` to an existing Chromium executable. This starts an isolated local server, imports fictional data, checks invitations, changes roles, revokes a mobile session, tests both authenticators and recovers the owner account.
+### Browser checks
+
+The browser suite uses temporary local installations and fictional accounts. It checks invitations, authenticator enrollment, account recovery, vault sync, revocation and read-only agent access. On a dark touch screen it opens a link to a child page, signs in, edits the title and verifies it after a reload. The test server checks that the browser sends the expected origin.
+
+```sh
+node_modules/.bin/playwright-core install chromium webkit --only-shell
+npm run test:browser
+ATLAS_TEST_BROWSER=webkit npm run test:browser
+```
+
+Use `ATLAS_CHROMIUM` or `ATLAS_WEBKIT` to point to a compatible existing Playwright executable. To measure navigation with the same engine selection, run `npm run benchmark -- --mobile`. These checks emulate a phone viewport and touch input. A physical iPhone remains useful for checking keyboard behavior, autofill and backgrounding.
 
 ## Scope of this release
 

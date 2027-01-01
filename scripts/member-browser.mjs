@@ -5,7 +5,7 @@ import { randomBytes, randomInt } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { chromium } from "playwright-core";
+import { launchBrowser } from "./test-browser.mjs";
 import { atlasServer, serverConfig } from "./serve.mjs";
 import { authenticator } from "./browser-authenticator.mjs";
 
@@ -113,10 +113,7 @@ try {
   server = app.server;
   server.listen(config.port, config.bind);
   await once(server, "listening");
-  browser = await chromium.launch({
-    executablePath: process.env.ATLAS_CHROMIUM || undefined,
-    headless: true,
-  });
+  browser = await launchBrowser();
   step("Create a single-use viewer invitation");
   const owner = await client(false);
   await owner.fill("#code", readFileSync(app.activation, "utf8").trim());

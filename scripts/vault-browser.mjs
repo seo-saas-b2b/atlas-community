@@ -6,7 +6,7 @@ import { randomBytes, randomInt } from "node:crypto";
 import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { chromium } from "playwright-core";
+import { launchBrowser } from "./test-browser.mjs";
 import { atlasServer, serverConfig } from "./serve.mjs";
 
 const dataDir = mkdtempSync(join(tmpdir(), "atlas-vault-"));
@@ -192,10 +192,7 @@ try {
   server = app.server;
   server.listen(config.port, config.bind);
   await once(server, "listening");
-  browser = await chromium.launch({
-    executablePath: process.env.ATLAS_CHROMIUM || undefined,
-    headless: true,
-  });
+  browser = await launchBrowser();
   const desktop = await client(
     false,
     readFileSync(app.activation, "utf8").trim(),

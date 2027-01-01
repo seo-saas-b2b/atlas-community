@@ -6,7 +6,7 @@ import { randomBytes, randomInt } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { chromium } from "playwright-core";
+import { launchBrowser } from "./test-browser.mjs";
 import { atlasServer, serverConfig } from "./serve.mjs";
 
 const dataDir = mkdtempSync(join(tmpdir(), "atlas-sessions-"));
@@ -46,6 +46,105 @@ async function signOut(page) {
   await page.click('footer [data-a="account"]');
   await page.click('[data-a="logout"]');
   await page.waitForSelector("#submit:enabled");
+}
+
+async function mobileLink(desktop) {
+  // A child page distinguishes deliberate navigation from a fallback to Home.
+  const saved = desktop.waitForResponse(
+    (r) => r.url() === origin + "/api/save" && r.status() === 200,
+  );
+  await desktop.click('.home-tips [data-a="meeting"]');
+  await saved;
+  const link = desktop.url();
+  let title = await desktop.inputValue("#title");
+  const params = new URLSearchParams(new URL(link).hash.slice(1));
+  assert.ok(params.get("page") && params.get("page") !== "home");
+  assert.equal(params.get("space"), "workspace");
+  assert.ok(title && title !== "Home");
+
+  // Use a fresh cookie jar and the browser's unmodified network stack.
+  // Observe only the expected paths, status and Origin match at loopback.
+  const phone = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    isMobile: true,
+    hasTouch: true,
+    colorScheme: "dark",
+    serviceWorkers: "block",
+  });
+  const calls = [];
+  const startup = ["/api/me", "/api/load"];
+  const login = "/_atlas/login";
+  function observe(req, res) {
+    const path = req.url;
+    if (
+      req.method !== "POST" ||
+      (path !== login && path !== "/api/save" && !startup.includes(path))
+    )
+      return;
+    const sameOrigin = req.headers.origin === origin;
+    res.once("finish", () => calls.push([path, sameOrigin, res.statusCode]));
+  }
+  server.on("request", observe);
+  try {
+    const page = await phone.newPage();
+    page.setDefaultTimeout(12000);
+    page.on("pageerror", () => errors.push("mobile startup"));
+    page.on("request", (req) => {
+      const url = new URL(req.url());
+      if (url.origin !== origin && !["data:", "blob:"].includes(url.protocol))
+        errors.push("external");
+    });
+    async function checkEditor(expected) {
+      await page.waitForSelector("#body.notion-editor");
+      assert.deepEqual(
+        calls.splice(0),
+        expected.map((path) => [path, true, 200]),
+      );
+      assert.equal(page.url(), link);
+      assert.equal(await page.inputValue("#title"), title);
+      assert.equal(await page.getAttribute("html", "data-theme"), "dark");
+      assert.equal(await page.locator(".startup-error").count(), 0);
+      assert.ok(
+        await page.evaluate(() => {
+          const root = document.documentElement;
+          if (root.scrollWidth > root.clientWidth + 1) return false;
+          return ["main > header", "#title", "#body"].every((selector) => {
+            const el = document.querySelector(selector);
+            const box = el.getBoundingClientRect();
+            return (
+              box.width > 0 &&
+              box.height > 0 &&
+              box.top >= -1 &&
+              box.top < innerHeight &&
+              box.left >= -1 &&
+              box.right <= innerWidth + 1 &&
+              el.scrollWidth <= el.clientWidth + 1
+            );
+          });
+        }),
+        "The linked page should open within the mobile viewport",
+      );
+    }
+    await page.goto(link);
+    await page.fill("#password", password);
+    await page.tap("#submit");
+    await checkEditor([login, ...startup]);
+    // Verify an actual edit survives a reload instead of testing the URL alone.
+    const write = page.waitForResponse((r) => r.url() === origin + "/api/save");
+    title = "Réunion de projet";
+    await page.tap("#title");
+    await page.fill("#title", title);
+    const result = await write;
+    assert.equal(result.status(), 200);
+    await result.finished();
+    assert.deepEqual(calls.splice(0), [["/api/save", true, 200]]);
+    await page.bringToFront();
+    await page.reload();
+    await checkEditor(startup);
+  } finally {
+    server.off("request", observe);
+    await phone.close();
+  }
 }
 
 async function recoverStartup(path) {
@@ -116,10 +215,7 @@ try {
   const activation = readFileSync(app.activation, "utf8").trim();
   server.listen(config.port, config.bind);
   await once(server, "listening");
-  browser = await chromium.launch({
-    executablePath: process.env.ATLAS_CHROMIUM || undefined,
-    headless: true,
-  });
+  browser = await launchBrowser();
   context = await browser.newContext({ serviceWorkers: "block" });
   await context.route("**/*", (route) => {
     const req = route.request(),
@@ -186,6 +282,10 @@ try {
     JSON.stringify([{ ...localStorage }, { ...sessionStorage }, location.href]),
   );
   assert.ok(![original, current, latest].some((id) => state.includes(id)));
+  console.log(
+    "• Sign in on a touch screen, edit a linked page and reload in dark mode",
+  );
+  await mobileLink(first);
   console.log("• Retry a denied startup once and preserve the signed-in link");
   await recoverStartup("/api/me");
   await recoverStartup("/api/load");

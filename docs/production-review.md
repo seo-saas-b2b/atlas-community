@@ -27,6 +27,12 @@ The engineering pass used fictional owners, collaborators, agent grants, content
 
 See the [security review](security-review.md), [agent setup guide](agents.md), [data flows](architecture.md), [vault limits](vault.md) and [release procedure](releases.md).
 
+## Mobile sign-in and recovery · 2 January 2027
+
+The 0.5.3 Worker downloaded from the GitHub release was checked on isolated loopback installations. Chromium 158 and Playwright WebKit 27.2 opened a child-page link in a fresh touch context at 390 × 844 in dark mode. Both signed in, saved a title containing accented characters and reloaded the correct page. The server observed the correct Origin and a successful response for sign-in, account lookup, workspace load and save. The header, title and editor fit the viewport.
+
+Separate tests simulated a 403 during account lookup or workspace loading and verified that manual retry preserved the link. These results cover the published software with fictional accounts. They cannot establish that a particular production account or a physical iPhone works. Repeat the [browser checks](../README.md#browser-checks) after a change to login, request headers or session handling.
+
 ## Measured changes from 0.5.2 to 0.5.3
 
 | Operation | 0.5.2 | 0.5.3 |

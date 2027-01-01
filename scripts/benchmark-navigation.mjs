@@ -1,10 +1,10 @@
-// Synthetic, local Chromium benchmark of the shared Community and legacy UI.
+// Synthetic, local browser benchmark of the shared Community and legacy UI.
 // No Atlas installation, saved credentials or external network requests.
 // Run with node scripts/benchmark-navigation.mjs [--mobile]. To compare
 // old and new builds, run the same script from both checked-out revisions.
-// Set ATLAS_CHROMIUM when using an existing local browser executable.
+// Set ATLAS_TEST_BROWSER=webkit for the WebKit version of the same benchmark.
 import assert from "node:assert/strict";
-import { chromium } from "playwright-core";
+import { launchBrowser } from "./test-browser.mjs";
 import { frontend } from "../cloudflare/frontend.mjs";
 
 const origin = "https://atlas.test";
@@ -56,9 +56,7 @@ const replies = {
   "/api/inbox": { items: [], requests: [] },
   "/api/seen": { readers: [] },
 };
-const browser = await chromium.launch({
-  executablePath: process.env.ATLAS_CHROMIUM || undefined,
-});
+const browser = await launchBrowser({ quiet: true });
 try {
   const mobile = process.argv.includes("--mobile");
   const viewport = mobile
@@ -168,6 +166,7 @@ try {
   assert.deepEqual(errors, []);
   console.log(
     JSON.stringify({
+      engine: browser.browserType().name(),
       browser: browser.version(),
       viewport,
       pages: pages.length,

@@ -76,8 +76,12 @@ jobs:
       - run: npm ci
       - run: npm audit --audit-level=high
       - run: npm run check
-      - run: node_modules/.bin/playwright-core install --with-deps chromium --only-shell
+      - run: node_modules/.bin/playwright-core install --with-deps chromium webkit --only-shell
       - run: npm run test:browser
+      - name: Check WebKit before packaging
+        run: npm run test:browser
+        env:
+          ATLAS_TEST_BROWSER: webkit
       - run: npm run vercel:prepare
       - name: Package the reviewed source and tested Worker
         id: package

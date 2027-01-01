@@ -5,7 +5,7 @@ import { randomBytes, randomInt } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { chromium } from "playwright-core";
+import { launchBrowser } from "./test-browser.mjs";
 import { atlasServer, serverConfig } from "./serve.mjs";
 import { exampleArchive } from "./notion-fixture.mjs";
 
@@ -230,10 +230,7 @@ try {
   secrets.push(activation);
   server.listen(config.port, config.bind);
   await once(server, "listening");
-  browser = await chromium.launch({
-    headless: true,
-    executablePath: process.env.ATLAS_CHROMIUM || undefined,
-  });
+  browser = await launchBrowser();
   const desktop = await client();
   const initial = password(),
     replacement = password(),
@@ -403,7 +400,7 @@ try {
   await verifySignedOut(phone);
   assert.deepEqual(errors, []);
   assert.deepEqual(attempts, []);
-  console.log("OK · Chromium desktop and mobile, no external requests");
+  console.log("OK · Desktop and mobile, no external requests");
 } catch (error) {
   let message = stage + "\n" + error.message + "\n" + errors.join("\n");
   for (const secret of secrets)

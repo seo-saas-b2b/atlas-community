@@ -61,8 +61,9 @@ git pull --ff-only origin main
 git status --short
 npm ci
 npm run check
-node_modules/.bin/playwright-core install chromium --only-shell
+node_modules/.bin/playwright-core install chromium webkit --only-shell
 npm run test:browser
+ATLAS_TEST_BROWSER=webkit npm run test:browser
 tag="v$(node -p 'require("./package.json").version')"
 git tag -a "$tag" -m "Atlas Community $tag"
 npm run release:prepare -- "$tag"

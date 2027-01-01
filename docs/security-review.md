@@ -60,11 +60,12 @@ From a clean checkout, use Node.js 24.15 or a newer 24.x release. The checks use
 npm ci
 npm audit --audit-level=high
 npm run check
-node_modules/.bin/playwright-core install chromium --only-shell
+node_modules/.bin/playwright-core install chromium webkit --only-shell
 npm run test:browser
+ATLAS_TEST_BROWSER=webkit npm run test:browser
 ```
 
-Set `ATLAS_CHROMIUM` to an existing local executable to skip the Chromium download. Review the following checks before each release.
+Use `ATLAS_CHROMIUM` or `ATLAS_WEBKIT` to select an existing compatible executable for the corresponding engine. Review the following checks before each release.
 
 - [Vault cryptography](../worker/vault-crypto.test.mjs), [access controls](../cloudflare/vault.test.mjs) and [two-device browser checks](../scripts/vault-browser.mjs) cover wrong credentials, authenticated metadata, file handling, account isolation, phrase rotation and conflict recovery.
 - [Idle timeouts](../cloudflare/session.test.mjs) cover session migration and expiration. [Browser privacy](../worker/screen-privacy.test.mjs), [image controls](../worker/image-privacy.test.mjs) and [agent responses](../worker/agent-privacy.test.mjs) cover the outbound data changes.
@@ -72,7 +73,8 @@ Set `ATLAS_CHROMIUM` to an existing local executable to skip the Chromium downlo
 - [Member tests](../cloudflare/members.test.mjs) cover workspace boundaries, invitation replacement, simultaneous claims, role changes, revocation and re-invitation with a fresh identity.
 - [Owner authenticator tests](../cloudflare/totp.test.mjs) and [member authenticator tests](../cloudflare/member-factor.test.mjs) cover enrollment, verification and replay protection.
 - [Backup tests](../scripts/backup.test.mjs) cover damaged data, wrong keys, private file handling, credential removal and restoration to a fresh directory.
-- [Browser checks](../scripts/browser-smoke.mjs) use a disposable workspace in Chromium, including a dark mobile viewport, a selective Notion ZIP import, a second session, authenticator enrollment, a downloaded recovery code and a password change.
+- [Browser checks](../scripts/browser-smoke.mjs) use a disposable workspace in Chromium and WebKit, including a dark mobile viewport, a selective Notion ZIP import, a second session, authenticator enrollment, a downloaded recovery code and a password change.
+- [Session checks](../scripts/session-browser.mjs) observe the origin and response status at a local server during touch sign-in, loading, saving and reloading. A separate simulated denial checks that retry keeps the link and requires a user action.
 - [Worker smoke tests](../scripts/smoke.mjs) exercise Miniflare with local D1, activation, isolation, uploads, agent permissions and an offline restore.
 - [Import tests](../scripts/mcp-import-smoke.mjs) cover missing approval, stale receipts, revocation, discard and repeat commits.
 - [Node and SQLite tests](../scripts/sqlite.test.mjs) exercise the local HTTP server, transaction rollback and persistence.
