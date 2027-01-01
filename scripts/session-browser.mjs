@@ -48,6 +48,68 @@ async function signOut(page) {
   await page.waitForSelector("#submit:enabled");
 }
 
+async function recoverStartup(path) {
+  const page = await context.newPage();
+  page.setDefaultTimeout(12000);
+  page.on("pageerror", () => errors.push("startup"));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ colorScheme: "dark" });
+  const link = origin + "/?check=retry#page=home&space=workspace";
+  const calls = [];
+  page.on("request", (req) => {
+    if (req.method() === "POST") calls.push(new URL(req.url()).pathname);
+  });
+  // Chromium may send an Origin even when a different engine would send null.
+  // Check the actual fetch options without retaining bodies or credentials.
+  await page.addInitScript(() => {
+    const send = window.fetch;
+    window.startupPolicies = [];
+    window.fetch = (url, init) => {
+      if (url === "/api/me" || url === "/api/load")
+        window.startupPolicies.push([url, init.mode, init.referrerPolicy]);
+      return send(url, init);
+    };
+  });
+  const expected = [
+    ["/api/me", "same-origin", "origin"],
+    ["/api/load", "same-origin", "origin"],
+  ];
+  const before = path === "/api/me" ? expected.slice(0, 1) : expected;
+  await page.route(
+    origin + path,
+    (route) => route.fulfill({ status: 403, json: { error: "Unavailable" } }),
+    { times: 1 },
+  );
+  await page.clock.install();
+  await page.goto(link);
+  const retry = page.locator('.startup-error button[data-a="reload"]');
+  await retry.waitFor();
+  assert.ok((await page.innerText(".startup-error")).includes("HTTP 403"));
+  assert.equal(await page.locator("#body").count(), 0);
+  assert.ok(
+    await page
+      .locator(".startup-error")
+      .evaluate((el) => el.scrollWidth <= el.clientWidth),
+  );
+  await page.clock.fastForward(11000);
+  assert.equal(page.url(), link);
+  assert.deepEqual(
+    calls,
+    before.map(([url]) => url),
+  );
+  assert.deepEqual(await page.evaluate(() => window.startupPolicies), before);
+  await retry.click();
+  await page.waitForSelector("#body.notion-editor");
+  assert.equal(page.url(), link);
+  assert.equal(await page.locator(".startup-error").count(), 0);
+  assert.deepEqual(await page.evaluate(() => window.startupPolicies), expected);
+  assert.deepEqual(
+    calls.filter((path) => !["/api/seen", "/api/inbox"].includes(path)),
+    [...before, ...expected].map(([url]) => url),
+  );
+  await page.close();
+}
+
 try {
   const app = await atlasServer(config);
   server = app.server;
@@ -124,6 +186,9 @@ try {
     JSON.stringify([{ ...localStorage }, { ...sessionStorage }, location.href]),
   );
   assert.ok(![original, current, latest].some((id) => state.includes(id)));
+  console.log("• Retry a denied startup once and preserve the signed-in link");
+  await recoverStartup("/api/me");
+  await recoverStartup("/api/load");
   assert.deepEqual(errors, []);
   console.log(
     "OK · Session preconditions, cross-tab identity and private view cleanup",

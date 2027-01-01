@@ -2,7 +2,7 @@
 
 [README](../README.md) · [Security policy](../SECURITY.md) · [Node backups](backup.md)
 
-Atlas Community 0.5.1 has one installation owner. Each collaborator signs in with an individual member account. A person's password and authenticator apply across their workspaces on this installation. The owner chooses each member's role separately per workspace.
+Atlas Community 0.5.2 has one installation owner. Each collaborator signs in with an individual member account. A person's password and authenticator apply across their workspaces on this installation. The owner chooses each member's role separately per workspace.
 
 Open the account menu at the bottom of the sidebar to reach **Settings**. On a phone, open the sidebar first.
 
@@ -51,6 +51,10 @@ Keep the single-use owner recovery code separate from your password and authenti
 Recovery signs out the owner and all members, cancels pending invitations and revokes agent and migration credentials, including pending MCP approvals. Existing memberships and members' enrolled authenticators remain. Review access, replace necessary invitations and reconnect trusted agents. Review unfinished imports before approving them again.
 
 Recovery requires a valid code created in advance. The activation file cannot unlock an activated account. A [verified Node backup](backup.md) still requires the password and any authenticator in use at backup time.
+
+## If the workspace does not open
+
+If a previous version shows “Unavailable · Home” after sign-in, reload the tab to load version 0.5.2 or later. **Retry** keeps the page link. **Back to home** opens the workspace without that link. If HTTP 403 persists, open the configured Atlas address directly in your browser. Tell the operator the status and version shown. Keep passwords, cookies and recovery codes private. Operators should check the configured origin and proxy forwarding before changing account settings.
 
 ## Sessions and credentials
 

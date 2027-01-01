@@ -163,6 +163,7 @@
       const response = await fetch("/api/importFile?" + params, {
         method: "POST",
         mode: "same-origin",
+        referrerPolicy: "origin",
         redirect: "error",
         headers: {
           ...window.AtlasDocumentHeaders,

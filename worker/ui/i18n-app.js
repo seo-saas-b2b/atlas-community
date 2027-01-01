@@ -255,7 +255,18 @@ window.AtlasI18n.register({
     "Page unavailable in this workspace.",
     "La página no está disponible en este espacio.",
   ],
-  " · Accueil": [" · Home", " · Inicio"],
+  "Impossible d’ouvrir l’espace de travail": [
+    "Couldn’t open the workspace",
+    "No se pudo abrir el espacio de trabajo",
+  ],
+  "La requête a été refusée. Ouvrez Atlas directement dans votre navigateur, puis réessayez.": [
+    "The request was blocked. Open Atlas directly in your browser and try again.",
+    "Se bloqueó la solicitud. Abre Atlas directamente en tu navegador y vuelve a intentarlo.",
+  ],
+  "Réessayez dans un instant. Si le problème persiste, contactez l’administrateur.": [
+    "Try again in a moment. If the problem continues, contact your administrator.",
+    "Vuelve a intentarlo en un momento. Si el problema continúa, ponte en contacto con tu administrador.",
+  ],
   "Mise à jour disponible": ["Update available", "Actualización disponible"],
   "Synchronisation interrompue": ["Sync paused", "Sincronización en pausa"],
   "Choisissez un fichier de 1 octet à 25 Mo.": [

@@ -1,4 +1,4 @@
-# Atlas Community 0.5.1 security review
+# Atlas Community 0.5.2 security review
 
 **Release engineering self-review · 1 January 2027**
 
@@ -16,7 +16,7 @@ The review considered unauthorized web requests, overbroad agent permissions, st
 
 ## Controls and changes verified in source
 
-| Area | Behavior in 0.5.1 |
+| Area | Behavior in 0.5.2 |
 | --- | --- |
 | First use | Standard setup requires an empty database, binds it to a key fingerprint and consumes a one-time activation code. Repeating setup cannot reset the owner. |
 | Encrypted vault | Session-bound reads and writes recheck account identity, enforce a size limit and reject stale revisions. Only ciphertext and envelope metadata enter the vault table. The client handles encryption, search, rotation and note transfer. |
@@ -26,7 +26,7 @@ The review considered unauthorized web requests, overbroad agent permissions, st
 | Invitations | The owner issues a single-use code for one workspace, email and role. Codes expire after 24 hours. Reissuing a pending invitation replaces the code. Acceptance authenticates an existing account or assigns a new identity. Atlas sends no email or mailbox challenge. The owner must verify the recipient and deliver the code privately. |
 | Member access | The server checks active membership and restricts collaborator operations. Roles are viewer, commenter and editor. Changing access signs that member out. Removal clears team memberships and direct page grants in that workspace. Removing the last membership retires login credentials, including the authenticator. |
 | [SQLite backups](backup.md) | The installation key authenticates a manifest that includes the snapshot checksum. Restore checks file integrity and access metadata and requires a fresh directory. Active encrypted factors and memberships remain. Sessions, pending enrollment, invitations, recovery codes, agent grants and import credentials are excluded. Content is readable. Use encrypted storage. |
-| Browser requests | Atlas checks the configured origin and requires a matching origin for session writes. Private responses use `no-store`. Headers restrict framing, content sniffing, camera, microphone, location and payments. HSTS applies on HTTPS. |
+| Browser requests | The client explicitly sends only the origin as the referrer on same-origin POSTs, with redirects blocked. Other requests keep the document’s no-referrer default. Atlas checks the configured origin and requires a matching origin for session writes. Private responses use `no-store`. Headers restrict framing, content sniffing, camera, microphone, location and payments. HSTS applies on HTTPS. |
 | Agent permissions | Both MCP endpoints and REST require an explicit bearer credential. A browser session gives no fallback access. The default lifetime is seven days. Page tokens are read-only. Only a workspace editor token can write. Credential issuance and import approval recheck the owner session inside the database write. |
 | Agent reads and writes | Read-only discovery omits write tools. Direct record lookup, search and lists exclude deleted and archived rows. Atlas rechecks grants and workspace revisions after reading a snapshot and verifies editor privileges again when saving. |
 | Request limits | JSON and agent handlers count streamed bytes even without `Content-Length`. Login, normal agent requests and migration batches have separate limits. |

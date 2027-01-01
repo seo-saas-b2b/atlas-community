@@ -678,6 +678,36 @@ dialog::backdrop {
   max-width: 92vw;
   font-size: 14px;
 }
+.startup-error {
+  width: min(100%, 480px);
+  margin: auto;
+  padding: 28px 22px;
+  max-height: 100%;
+  overflow: auto;
+}
+.startup-error small,
+.startup-error p {
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.startup-error h1 {
+  margin: 8px 0;
+  font-size: 24px;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+  outline: none;
+}
+.startup-error div {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 20px;
+}
+.startup-error .act {
+  min-height: 44px;
+  padding: 8px 12px;
+  text-decoration: none;
+}
 .auth {
   width: 100%;
   overflow: auto;

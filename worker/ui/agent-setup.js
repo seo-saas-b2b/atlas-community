@@ -390,7 +390,7 @@
         credentials: "omit",
         redirect: "error",
         cache: "no-store",
-        referrerPolicy: "no-referrer",
+        referrerPolicy: "origin",
         signal,
         headers: {
           "Content-Type": "application/json",

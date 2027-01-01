@@ -1,6 +1,6 @@
 {
   "name": "atlas-community-workspace",
-  "version": "0.5.1",
+  "version": "0.5.2",
   "private": true,
   "description": "A self-hosted team workspace for pages, databases and scoped AI agents.",
   "license": "MIT",

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.2
+
+- Fix a sign-in failure that could leave the workspace on “Unavailable · Home”. Internal browser requests now send the Atlas origin consistently, even when the document suppresses referrers. Server origin checks and session controls are unchanged.
+- Apply the same rule to uploads, member management, imports, agent checks and sign-out. No document path is included in the referrer.
+- Show a translated recovery screen with the HTTP status when available. Retry preserves the requested page. Home opens the workspace without the link.
+
+Reload the existing tab once. No new password, activation or database migration is needed.
+
 ## 0.5.1
 
 - Make both UTF-8 decoder options explicit for the Cloudflare editor. Encoded MCP tool names must match the request exactly, including any leading byte order mark.

@@ -18,7 +18,7 @@ const $ = (s) => document.querySelector(s),
     ),
   id = () => crypto.randomUUID();
 const params = new URLSearchParams(location.hash.slice(1));
-const communityVersion = document.documentElement.dataset.version || "0.5.1";
+const communityVersion = document.documentElement.dataset.version || "0.5.2";
 const shared = false; // Public views are disabled on private installations.
 // Capture this document's session precondition once. Never send it to an
 // external site, an agent transport, persistent storage or another tab.
@@ -693,9 +693,12 @@ function exitWorkspace() {
 }
 async function api(a, data = {}) {
   if (sessionEnded) throw Error();
+  // This document blocks referrers by default. Keep Origin available on
+  // same-origin POSTs without passing page paths or allowing redirects.
   let r = await fetch("/api/" + a, {
       method: "POST",
       mode: "same-origin",
+      referrerPolicy: "origin",
       redirect: "error",
       signal: a === "session" ? AbortSignal.timeout?.(15000) : undefined,
       headers: {
@@ -709,7 +712,9 @@ async function api(a, data = {}) {
       },
       body: JSON.stringify(data),
     }),
-    x = await r.json();
+    x = await r.json().catch(() => {
+      throw Object.assign(Error(tr("Service indisponible")), { status: r.status });
+    });
   if (sessionEnded) throw Error();
   // Only an explicit owner-session rejection ends the workspace. A network
   // failure or a denied agent operation must leave the owner's draft intact.
@@ -921,7 +926,7 @@ async function start() {
   }
   if (params.has("join") || params.has("public")) {
     history.replaceState(null, "", location.pathname);
-    throw Error(window.AtlasMembers.t("disabledLink"));
+    throw Object.assign(Error(), { disabledLink: true });
   }
   if (
     params.has("page") &&
@@ -2318,6 +2323,7 @@ async function action(a, v, anchor = document.activeElement) {
         const response = await fetch("/_atlas/logout", {
           method: "POST",
           mode: "same-origin",
+          referrerPolicy: "origin",
           redirect: "error",
           headers: window.AtlasDocumentHeaders,
         });
@@ -2798,12 +2804,30 @@ let baseline = new Map(),
   awaitingMergedView = false;
 const snapshot = () => new Map(pages.map((x) => [x.id, JSON.stringify(x)]));
 start().catch((e) => {
-  root.textContent = i18n.error(e.message);
-  let a = document.createElement("a");
-  a.href = location.pathname;
-  a.textContent = tr(" · Accueil");
-  root.append(a);
-  a.onclick = () => location.reload();
+  if (sessionEnded) return;
+  // Never render transport errors or a partial workspace on the recovery screen.
+  w = p = null;
+  pages = [];
+  document.title = "Atlas";
+  const reason = e?.disabledLink
+    ? window.AtlasMembers.t("disabledLink")
+    : e?.status === 403
+      ? tr("La requête a été refusée. Ouvrez Atlas directement dans votre navigateur, puis réessayez.")
+      : navigator.onLine === false
+        ? tr("Impossible de se connecter. Vérifiez votre connexion Internet.")
+        : tr("Réessayez dans un instant. Si le problème persiste, contactez l’administrateur.");
+  const status = Number.isInteger(e?.status) && e.status >= 400 && e.status <= 599
+    ? " · HTTP " + e.status
+    : "";
+  root.innerHTML = `<section class="startup-error" aria-labelledby="startup-heading">
+    <small>Atlas v${esc(communityVersion)}${status}</small>
+    <h1 id="startup-heading" tabindex="-1">${esc(tr("Impossible d’ouvrir l’espace de travail"))}</h1>
+    <p role="alert">${esc(reason)}</p>
+    <div>${btn("reload", "refresh", tr("Réessayer"), "", "blue")}
+    ${location.hash ? '<a class="act" href="/">' + esc(tr("Retour à l’accueil")) + "</a>" : ""}
+    ${logoutButton()}</div>
+  </section>`;
+  $("#startup-heading").focus();
 });
 
 let polling = false;
@@ -2826,6 +2850,7 @@ function uploadFor(page) {
     const r = await fetch(url, {
       method: "POST",
       mode: "same-origin",
+      referrerPolicy: "origin",
       redirect: "error",
       headers: {
         ...window.AtlasDocumentHeaders,

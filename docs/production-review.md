@@ -1,4 +1,6 @@
-# Production review · Atlas Community 0.5.1
+# Production review · Atlas Community 0.5.2
+
+The 0.5.2 patch addresses startup requests sent with a null origin. Regression coverage includes a blocked startup request and retry on the same page. Desktop Chromium and mobile emulation do not establish native iOS compatibility.
 
 The 0.5.1 patch updates the MCP name decoder and adds a second Worker type check. The browser timings below compare 0.5.0 with 0.4.1. The patch leaves the search implementation unchanged.
 

@@ -364,6 +364,7 @@
       const response = await fetch("/_atlas/member-" + action, {
         method: "POST",
         mode: "same-origin",
+        referrerPolicy: "origin",
         credentials: "same-origin",
         redirect: "error",
         cache: "no-store",
