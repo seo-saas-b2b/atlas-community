@@ -33,6 +33,12 @@ The 0.5.3 Worker downloaded from the GitHub release was checked on isolated loop
 
 Separate tests simulated a 403 during account lookup or workspace loading and verified that manual retry preserved the link. These results cover the published software with fictional accounts. They cannot establish that a particular production account or a physical iPhone works. Repeat the [browser checks](../README.md#browser-checks) after a change to login, request headers or session handling.
 
+### iPhone Simulator
+
+The [Mobile Safari check](../scripts/ios-browser.mjs) creates a disposable workspace on the Mac's loopback interface with external providers disabled. After activation it opens a single-use local URL in a new iPhone Simulator. An in-memory test driver fills and submits the fictional owner's sign-in form. The app still handles password derivation, sign-in, cookies, workspace loading and page visibility. The server checks for Mobile Safari, the expected Origin and successful responses for all four requests. No credentials, screenshots or workspace content are uploaded.
+
+The test shuts down and deletes only its own simulator. Use `--check-fixture` to exercise the form driver locally in Playwright without starting an iPhone Simulator. That mode does not count as an iOS run. Neither mode checks a physical keyboard, Face ID or iCloud Keychain.
+
 ## Measured changes from 0.5.2 to 0.5.3
 
 | Operation | 0.5.2 | 0.5.3 |

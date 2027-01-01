@@ -3,7 +3,7 @@
 ## Unreleased
 
 - Exercise touch sign-in, a linked page edit, reload and startup recovery in Chromium and WebKit. Check browser request origins on a disposable local server. The same engine selection now works with the navigation benchmark.
-- Test WebKit on macOS in continuous integration and run both browser suites before release packaging. This update changes tests and documentation only.
+- Test WebKit on macOS and sign-in in Mobile Safari on iPhone Simulator in continuous integration and run both browser suites before release packaging. This update changes tests and documentation only.
 
 ## 0.5.3
 

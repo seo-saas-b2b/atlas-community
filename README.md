@@ -114,6 +114,8 @@ ATLAS_TEST_BROWSER=webkit npm run test:browser
 
 Use `ATLAS_CHROMIUM` or `ATLAS_WEBKIT` to point to a compatible existing Playwright executable. To measure navigation with the same engine selection, run `npm run benchmark -- --mobile`. These checks emulate a phone viewport and touch input. A physical iPhone remains useful for checking keyboard behavior, autofill and backgrounding.
 
+On a Mac with Xcode and an iOS Simulator runtime, run `ATLAS_TEST_BROWSER=webkit node scripts/ios-browser.mjs` after the build. The test creates its own temporary iPhone Simulator, opens Mobile Safari and checks the sign-in and workspace requests. The [test setup](docs/production-review.md#iphone-simulator) uses fictional credentials.
+
 ## Scope of this release
 
 - One owner per installation and individual member accounts. Anonymous page links and public sign-up are disabled.

@@ -29,8 +29,8 @@ jobs:
           npm run plan
 
   webkit:
-    name: WebKit on macOS
-    runs-on: macos-15
+    name: WebKit and iPhone Simulator
+    runs-on: macos-26
     timeout-minutes: 12
     env:
       ATLAS_TEST_BROWSER: webkit
@@ -47,3 +47,5 @@ jobs:
       - run: npm ci
       - run: node_modules/.bin/playwright-core install webkit
       - run: npm run test:browser
+      - name: Check sign-in in Mobile Safari on an isolated iPhone Simulator
+        run: node scripts/ios-browser.mjs
