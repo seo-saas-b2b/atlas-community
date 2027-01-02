@@ -24,7 +24,9 @@ function canCreate() {
   return canAdmin() || (!shared && w?.role === "editor");
 }
 function canContain(k) {
-  return k ? !!find(k) && canEdit(find(k)) : canCreate();
+  if (!k) return canCreate();
+  const target = find(k);
+  return !!target && target.atlasSealed !== 1 && canEdit(target);
 }
 function discussionButton() {
   if (shared) return "";
@@ -111,7 +113,8 @@ function restrictedChoices(teamId, show = box) {
       ) +
       "</p>" +
       btn("make-restricted", "page", tr("Page"), teamId) +
-      btn("database-restricted", "table", tr("Base de données"), teamId),
+      btn("database-restricted", "table", tr("Base de données"), teamId) +
+      (team ? "" : btn("make-sealed", "lock", tr("Page chiffrée"))),
   );
 }
 let accessPending = false;
@@ -137,7 +140,7 @@ async function refreshAccess() {
   else if (!modal.open) openPage(p?.id);
 }
 async function accessChange(action, body = {}, retry = true) {
-  if (accessPending || !(await flush()))
+  if ((typeof sealedPending === "function" && sealedPending()) || accessPending || !(await flush()))
     throw Error(tr("Réessayez dans un instant."));
   const current = w;
   accessPending = true;
@@ -154,6 +157,10 @@ async function accessChange(action, body = {}, retry = true) {
   } catch (e) {
     if (e.status === 409 && w === current && !dirty && !saving) {
       await refreshAccess();
+      if (action === "newSealed" && canCreate() && retry && w.id === current.id) {
+        accessPending = false;
+        return await accessChange(action, { version: w.version }, false);
+      }
       if (action === "teamSave" && !body.teamId && canAdmin() && retry) {
         accessPending = false;
         return await accessChange(action, body, false);
@@ -255,6 +262,7 @@ async function pollUpdates() {
       next.role !== w.role || next.accessVersion !== w.accessVersion;
     if (!policy && next.version === w.version && !awaitingMergedView) return;
     const busy = () =>
+      (typeof sealedCleanup !== "undefined" && (sealedCleanup?.dirty() || sealedCleanup?.unlocked?.())) ||
       dirty ||
       saving ||
       modal.open ||
@@ -275,6 +283,10 @@ async function pollUpdates() {
         fresh.role !== w.role ||
         Object.keys(w.roles || {}).some((k) => fresh.roles[k] !== w.roles[k]);
       if (permissionsChanged) {
+        if (p?.atlasSealed === 1 && typeof clearSealedView === "function") {
+          if (fresh.roles?.[p.id] === w.roles?.[p.id] && busy()) return;
+          clearSealedView();
+        }
         if (dirty || saving) {
           // Keep a draft only for a page the user still has access to.
           if (
@@ -335,6 +347,7 @@ async function pollUpdates() {
   } catch (e) {
     if (w !== current || sessionEnded) return;
     if ([401, 403, 404].includes(e.status)) {
+      if (typeof clearSealedView === "function") clearSealedView();
       if (shared) {
         root.textContent = i18n.error(e.message);
         modal.close();

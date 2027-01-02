@@ -407,7 +407,8 @@ function validateTree(original, merged, roles, workspaceRole, moved, trashed) {
       if (node.id === page.deleted) deleteRoot = true;
       if (!node.parent) break;
       node = merged.get(node.parent);
-      if (!node) denied();
+      // A plaintext child must never appear to inherit page encryption.
+      if (!node || node.atlasSealed === 1) denied();
       if (
         node.deleted &&
         !page.deleted &&
@@ -425,6 +426,7 @@ function validateTree(original, merged, roles, workspaceRole, moved, trashed) {
 }
 
 const policyFields = [
+  "atlasSealed",
   "acl",
   "roles",
   "role",
@@ -479,6 +481,12 @@ export function mergeScoped(original, proposed, roles, workspaceRole) {
       invalid();
     for (const key of policyFields)
       if (!same(before?.[key], page[key])) denied();
+    // Sealed content has a separate, revisioned path. Even an old client
+    // may only star, trash or restore the generic placeholder.
+    if (before?.atlasSealed === 1) {
+      for (const key of new Set([...Object.keys(before), ...Object.keys(page)]))
+        if (key !== "fav" && key !== "deleted" && !same(before[key], page[key])) denied();
+    }
     // A view's structure lock must also hold for direct saves and agent writes.
     // Owners can explicitly unlock it. Rows retain their current edit rights.
     if (workspaceRole !== "owner") {
@@ -526,6 +534,7 @@ export function agentTarget(data, acl, pid) {
   const pages = pageIndex(data);
   const chain = [];
   const target = pages.get(pid);
+  if (target?.atlasSealed === 1) denied();
   for (let page = target; ; page = pages.get(page.parent)) {
     if (!page || page.deleted || chain.length > 80) denied();
     if (

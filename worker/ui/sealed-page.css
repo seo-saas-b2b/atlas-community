@@ -1,0 +1,117 @@
+.asp-shell {
+  color: var(--ink);
+  background: var(--bg);
+  max-width: 900px;
+  margin: auto;
+  padding: 24px clamp(16px, 5vw, 56px);
+}
+.asp-header {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 24px;
+}
+.asp-status {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+.asp-gate,
+.asp-content {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.asp-gate label,
+.asp-title-label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.asp-gate label:has(.asp-confirm) {
+  flex-direction: row;
+  align-items: center;
+}
+.asp-shell input:not([type="checkbox"]),
+.asp-editor {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  color: var(--ink);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 10px;
+}
+.asp-code {
+  font-family: monospace;
+}
+.asp-editor {
+  min-height: 240px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.asp-editor:focus,
+.asp-shell input:focus {
+  outline: 2px solid var(--accent, #456ddc);
+  outline-offset: 1px;
+}
+.asp-shell button {
+  align-self: flex-start;
+  background: var(--hover);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 8px 12px;
+  cursor: pointer;
+}
+.asp-shell button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.asp-toolbar,
+.asp-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.asp-toolbar[hidden] {
+  display: none;
+}
+.asp-toolbar button {
+  min-width: 40px;
+}
+
+.asp-shell [data-asp="create"],
+.asp-shell [data-asp="unlock"],
+.asp-shell [data-asp="confirm"],
+.asp-shell [data-asp="save"] {
+  color: var(--bg);
+  background: var(--accent);
+  border-color: var(--accent);
+  font-weight: 600;
+}
+.asp-shell button:not(:disabled):hover {
+  border-color: var(--accent);
+}
+.asp-shell .asp-title-label .asp-title {
+  font-size: clamp(20px, 4vw, 30px);
+  font-weight: 650;
+  letter-spacing: -0.025em;
+}
+.asp-editor {
+  line-height: 1.6;
+}
+.asp-editor ul,
+.asp-editor ol {
+  padding-inline-start: 1.5em;
+}
+@media (max-width: 600px) {
+  .asp-shell input,
+  .asp-editor {
+    font-size: 16px;
+  }
+  .asp-shell button {
+    min-height: 44px;
+  }
+}

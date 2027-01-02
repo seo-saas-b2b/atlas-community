@@ -1,4 +1,5 @@
 window.AtlasI18n.register({
+  "Enregistrez ou abandonnez les modifications de la page chiffrée avant de continuer.": ["Save or discard the encrypted page changes before continuing.", "Guarda o descarta los cambios de la página cifrada antes de continuar."],
   "Aucune colonne partagée avec vous.": ["No columns have been shared with you.", "No hay columnas compartidas contigo."],
   "Extrait indisponible.": ["This view is unavailable.", "Esta vista no está disponible."],
   "Aucune ligne active.": ["No active rows.", "No hay filas activas."],

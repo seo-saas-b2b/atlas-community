@@ -205,3 +205,54 @@ test("large parts, empty restore, missing owners and baseline reductions", (t) =
   assert.equal(report.baseline_reductions.workspaces, 1);
   assert.doesNotMatch(out.stdout + out.stderr, /secret|private|example\.test/i);
 });
+
+test("offline recovery checks encrypted records without a key or disclosing values", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "atlas-sealed-restore-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const path = join(dir, "copy.sqlite");
+  const baseline = join(dir, "before.sqlite");
+  const ct = Buffer.alloc(48, 7).toString("base64");
+  for (const file of [path, baseline]) {
+    fixture(file);
+    const db = new DatabaseSync(file);
+    const bytes = gzipSync(
+      JSON.stringify({
+        pages: [{ id: "secret-page", title: "Encrypted page", atlasSealed: 1 }],
+      }),
+    );
+    db.prepare(
+      "UPDATE atlas_objects SET bytes=? WHERE name='snap/private-snapshot'",
+    ).run(bytes.length);
+    db.prepare(
+      "UPDATE atlas_parts SET payload=? WHERE generation='snap/private-snapshot'",
+    ).run(bytes.toString("base64"));
+    db.exec(
+      "CREATE TABLE atlas_sealed_pages(wid TEXT,pid TEXT,revision INTEGER,nonce TEXT,ciphertext TEXT,PRIMARY KEY(wid,pid))",
+    );
+    db.prepare(
+      "INSERT INTO atlas_sealed_pages VALUES('secret-workspace','secret-page',1,?,?)",
+    ).run(Buffer.alloc(12, 3).toString("base64"), ct);
+    db.close();
+  }
+  const good = run(path);
+  assert.equal(good.status, 0);
+  assert.equal(JSON.parse(good.stdout).current.encrypted_records, 1);
+  assert.ok(!good.stdout.includes(ct) && !good.stdout.includes("secret-page"));
+  const alter = (sql) => {
+    const db = new DatabaseSync(path);
+    db.exec(sql);
+    db.close();
+  };
+  alter("UPDATE atlas_sealed_pages SET nonce='bad'");
+  const broken = run(path);
+  assert.equal(broken.status, 1);
+  assert.equal(JSON.parse(broken.stdout).current.invalid_encrypted_records, 1);
+  alter("DROP TABLE atlas_sealed_pages");
+  assert.equal(run(path).status, 0);
+  const lost = run(path, "--baseline", baseline);
+  assert.equal(lost.status, 1);
+  assert.equal(
+    JSON.parse(lost.stdout).baseline_reductions.encrypted_records,
+    1,
+  );
+});

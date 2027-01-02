@@ -748,3 +748,152 @@ test("Column excerpts recheck membership, grant and session after loading the sn
   await view(403);
   assert.deepEqual(await list(), { items: [] });
 });
+
+test("Encrypted pages enforce separate membership, snapshots and revision checks", async (t) => {
+  const { api, id, send, db, bucket, objects, mcp } = await fixture(t);
+  const member = {
+    member: true,
+    session: "member-session",
+    uid: "recipient",
+    email: "member@example.test",
+  };
+  const run = (sql, ...args) =>
+    db
+      .prepare(sql)
+      .bind(...args)
+      .run();
+  await db
+    .prepare(
+      "CREATE TABLE atlas_member_sessions(hash TEXT PRIMARY KEY,uid TEXT,expires INTEGER)",
+    )
+    .run();
+  await run(
+    "INSERT INTO members(wid,uid,role) VALUES(?,?,'viewer')",
+    id,
+    member.uid,
+  );
+  await run(
+    "INSERT INTO atlas_member_sessions VALUES(?,?,4102444800000)",
+    member.session,
+    member.uid,
+  );
+  const { pageId } = await api("newSealed", { version: 1, accessVersion: 0 });
+  const page = { pageId };
+  const first = {
+    ...page,
+    revision: 0,
+    nonce: Buffer.alloc(12, 1).toString("base64"),
+    ciphertext: Buffer.alloc(78, 2).toString("base64"),
+  };
+  const second = {
+    ...first,
+    revision: 1,
+    nonce: Buffer.alloc(12, 3).toString("base64"),
+  };
+  const recipient = (action, body, status) =>
+    send("/api/" + action, { id, ...body }, { principal: member, status });
+  await recipient("sealedRead", page, 403);
+  await api("sealedRead", { pageId: "tasks" }, 403);
+  assert.deepEqual(await api("sealedRead", page), { revision: 0 });
+  await api("sealedWrite", { ...first, key: "not-an-input" }, 400);
+  await api("sealedWrite", { ...first, nonce: "short" }, 400);
+  await api("sealedWrite", { ...first, ciphertext: "not base64" }, 400);
+  await api(
+    "sealedWrite",
+    { ...first, ciphertext: Buffer.alloc(524289).toString("base64") },
+    400,
+  );
+  await api("sealedWrite", { ...first, revision: -1 }, 400);
+  assert.deepEqual(await api("sealedWrite", first), { revision: 1 });
+  await api("sealedWrite", first, 409);
+  await api("sealedWrite", { ...first, revision: 1 }, 409);
+  const { data, version, accessVersion } = await api("load");
+  const placeholder = data.pages.find((p) => p.id === pageId);
+  assert.equal(placeholder.atlasSealed, 1);
+  assert.equal(placeholder.html, "");
+  for (const text of [JSON.stringify(data), ...objects.values()])
+    assert.ok(!String(text).includes(first.ciphertext));
+  await api("history", page, 403);
+  await api("agent", { ...page, scope: "page", role: "viewer" }, 403);
+  await api(
+    "save",
+    {
+      version,
+      accessVersion,
+      changes: [{ id: "ordinary-subpage", title: "Plain", parent: pageId, html: "" }],
+      order: [...data.pages.map((x) => x.id), "ordinary-subpage"],
+    },
+    403,
+  );
+  for (const changed of [
+    { html: "ordinary" },
+    { atlasSealed: 0 },
+    { title: "unexpected" },
+    { parent: "folder" },
+  ]) {
+    await api(
+      "save",
+      {
+        version,
+        accessVersion,
+        changes: [{ ...placeholder, ...changed }],
+        order: data.pages.map((x) => x.id),
+      },
+      403,
+    );
+  }
+  const access = (role) =>
+    api("pageAccess", {
+      ...page,
+      mode: "restricted",
+      grants: role ? [{ id: member.uid, type: "user", role }] : [],
+    });
+  await access("viewer");
+  assert.deepEqual(await recipient("sealedRead", page), {
+    revision: 1,
+    nonce: first.nonce,
+    ciphertext: first.ciphertext,
+  });
+  await recipient("sealedWrite", second, 403);
+  await access("editor");
+  assert.deepEqual(await recipient("sealedWrite", second), { revision: 2 });
+  const third = {
+    ...first,
+    revision: 2,
+    nonce: Buffer.alloc(12, 4).toString("base64"),
+  };
+  const original = bucket.get;
+  bucket.get = async (key) => {
+    await db.prepare("UPDATE atlas_member_sessions SET expires=1").run();
+    return original(key);
+  };
+  await recipient("sealedRead", page, 403);
+  await db
+    .prepare("UPDATE atlas_member_sessions SET expires=4102444800000")
+    .run();
+  await recipient("sealedWrite", third, 409);
+  bucket.get = original;
+  assert.equal((await api("sealedRead", page)).revision, 2);
+  await db
+    .prepare("UPDATE atlas_member_sessions SET expires=4102444800000")
+    .run();
+  await access(null);
+  await recipient("sealedRead", page, 403);
+  await api("pageAccess", { ...page, mode: "workspace", grants: [] });
+  const { token } = await api("agent", { scope: "workspace", role: "viewer" });
+  const listing = await mcp(token, "/v1/mcp", "list_pages", {});
+  assert.ok(!JSON.stringify(listing).includes(pageId));
+  await api("agent", { ...page, scope: "page", role: "viewer" }, 403);
+  const loaded = await api("load");
+  const save = async (deleted, version) =>
+    api("save", {
+      version,
+      accessVersion: loaded.accessVersion,
+      changes: [{ ...placeholder, deleted }],
+      order: data.pages.map((p) => p.id),
+    });
+  const trashed = await save(pageId, loaded.version);
+  await api("sealedRead", page, 403);
+  await save(undefined, trashed.version);
+  assert.equal((await api("sealedRead", page)).revision, 2);
+});

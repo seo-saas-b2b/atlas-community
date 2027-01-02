@@ -1,6 +1,6 @@
 # Security policy
 
-Atlas Community 0.11.0 supports one owner and individually authenticated members. Fixes target the latest source revision. The project has not had an independent security audit. Start with fictional data and verify the deployment and restore process on your own infrastructure.
+Atlas Community 0.12.0 supports one owner and individually authenticated members. Fixes target the latest source revision. The project has not had an independent security audit. Start with fictional data and verify the deployment and restore process on your own infrastructure.
 
 Configure [privacy controls](docs/privacy.md) before enabling external services. Read the [release security review](docs/security-review.md) for the controls checked, limits and remaining work.
 
@@ -20,6 +20,7 @@ Include the version, environment, expected behavior, observed impact and a minim
 - Verify recipients before delivering invitation codes privately. Atlas sends no email. A code plus the invited address can activate a new member account. Revoke unused invitations and check page and teamspace permissions when changing roles.
 - Remove departing members from all workspaces. Removing the last membership deletes their credentials. Review any live integrations that could still expose data.
 - Keep `.atlas/` private. It contains keys, generated deployment configuration and possibly local data. Do not upload archives made by compressing a working directory.
+- Keep [page keys](docs/sealed-pages.md) separate from backup keys and browser sessions. Account recovery cannot restore a page key.
 - Treat SQL exports as confidential. They may contain documents, files, password verifiers, encrypted authenticator secrets, sessions, invitations, API grants and provider credentials. Retain the matching installation key.
 - Prefer read-only, short-lived, page-specific tokens. Revoke them when work ends. Do not store them in browser scripts, URLs, source files, screenshots or issue reports.
 - Treat unfinished imports as private data. Use **Import from Notion → Unfinished imports** to discard an abandoned job. Token revocation alone preserves staged items so you can resume.

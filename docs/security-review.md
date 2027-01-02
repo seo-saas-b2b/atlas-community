@@ -1,4 +1,4 @@
-# Atlas Community 0.11.0 security review
+# Atlas Community 0.12.0 security review
 
 **Release engineering self-review · 2 January 2027**
 
@@ -16,9 +16,11 @@ The review considered unauthorized web requests, overbroad agent permissions, st
 
 ## Controls and changes verified in source
 
-| Area | Behavior in 0.11.0 |
+| Area | Behavior in 0.12.0 |
 | --- | --- |
 | First use | Standard setup requires an empty database, binds it to a key fingerprint and consumes a one-time activation code. Repeating setup cannot reset the owner. |
+| [Encrypted pages](sealed-pages.md) | The browser encrypts rich text and the title with a per-page key. The server checks page access, session, snapshot and revision. The service sees access metadata. |
+| [Encrypted D1 exports](d1-export.md) | The operator supplies a dedicated key. Authentication precedes publication of the restored SQL. Use encrypted temporary storage and retain the key separately. |
 | Encrypted vault | Session-bound reads and writes recheck account identity, enforce a size limit and reject stale revisions. Only ciphertext and envelope metadata enter the vault table. The client handles encryption, search, rotation and note transfer. |
 | Browser sessions | Login uses a browser-derived password value, a salted verifier and database-backed throttling. Session tokens are random, stored as hashes and expire within 14 days. Idle sign-out is optional per session, subject to the administrator’s maximum idle period if configured. Restoring a hidden tab requires an identity check. HTTPS cookies use `Secure`, `HttpOnly` and `SameSite=Lax`. The owner can sign out the current owner session, all other owner sessions or all owner sessions. |
 | [Two-step verification](account.md) | Owners and members can enroll separate TOTP authenticators. Setup binds the pending secret to the current session for ten minutes. The browser generates the QR code locally. The server encrypts enrolled secrets, checks fresh six-digit codes and rejects reused time steps. Enabling or disabling verification ends the other sessions for that identity. |

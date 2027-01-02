@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // Offline, aggregate-only checks for a trusted, already restored Atlas database.
+import { validSealedEnvelope } from "../worker/sealed-pages.mjs";
 import { DatabaseSync } from "node:sqlite";
 import { existsSync, statSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
@@ -51,6 +52,9 @@ export function inspect(path) {
       workspaces: 0,
       pages: 0,
       records: 0,
+      encrypted_pages: 0,
+      encrypted_records: 0,
+      invalid_encrypted_records: 0,
       revision_objects: 0,
       missing_revisions: 0,
       members: 0,
@@ -77,6 +81,7 @@ export function inspect(path) {
     const activeRefs = new Set(spaces.map((s) => s.ref));
     const snapshots = new Map();
     const history = new Map();
+    const sealed = new Map();
     const objects = new Map();
     const parts = db.prepare(
       "SELECT part,payload FROM atlas_parts WHERE generation=? ORDER BY part",
@@ -159,6 +164,11 @@ export function inspect(path) {
               o.name,
               revisions.map((entry) => entry.key),
             );
+            const encrypted = new Set(
+              data.pages.filter((p) => p.atlasSealed === 1).map((p) => p.id),
+            );
+            sealed.set(o.name, encrypted);
+            result.encrypted_pages += encrypted.size;
             result.pages += pages.size;
             for (const p of data.pages)
               result.records += p.db?.rows.length || 0;
@@ -261,6 +271,24 @@ export function inspect(path) {
         result.invalid_permissions++;
       }
     }
+    // A placeholder may never have been saved. Only a baseline can show a
+    // drop in saved records. Never ask the operator for a page key.
+    if (tables.has("atlas_sealed_pages")) {
+      const references = new Map(spaces.map((s) => [s.id, sealed.get(s.ref)]));
+      const rows = db.prepare(
+        "SELECT wid,pid,revision,nonce,ciphertext FROM atlas_sealed_pages",
+      );
+      for (const row of rows.iterate()) {
+        result.encrypted_records++;
+        if (
+          !references.get(row.wid)?.has(row.pid) ||
+          !Number.isSafeInteger(row.revision) ||
+          row.revision < 1 ||
+          !validSealedEnvelope(row)
+        )
+          result.invalid_encrypted_records++;
+      }
+    }
     for (const u of db.prepare("SELECT id,wid,pid FROM uploads").iterate()) {
       result.uploads++;
       if (
@@ -301,6 +329,8 @@ function main(args) {
         "members",
         "pages",
         "records",
+        "encrypted_pages",
+        "encrypted_records",
         "uploads",
         "stored_media",
       ].map((k) => [k, Math.max(0, baseline[k] - current[k])]),

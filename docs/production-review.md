@@ -1,4 +1,4 @@
-# Production review · Atlas Community 0.11.0
+# Production review · Atlas Community 0.12.0
 
 **2 January 2027 · Engineering review**
 
@@ -42,6 +42,14 @@ Separate tests simulated a 403 during account lookup or workspace loading and ve
 The [Mobile Safari check](../scripts/ios-browser.mjs) creates a disposable workspace on the Mac's loopback interface with external providers disabled. After activation it opens a single-use local URL in a new iPhone Simulator. An in-memory test driver fills and submits the fictional owner's sign-in form. The app still handles password derivation, sign-in, cookies, workspace loading and page visibility. The server checks for Mobile Safari, the expected Origin and successful responses for all four requests. No credentials, screenshots or workspace content are uploaded.
 
 The test shuts down and deletes only its own simulator. Use `--check-fixture` to exercise the form driver locally in Playwright without starting an iPhone Simulator. That mode does not count as an iOS run. Neither mode checks a physical keyboard, Face ID or iCloud Keychain.
+
+## Changes in 0.12.0
+
+Use two fictional accounts to test [encrypted pages](sealed-pages.md). Check a wrong key, a read-only share, a stale edit and a revoked reader. Existing pages stay unchanged. The first save creates the separate `atlas_sealed_pages` table. Keep a full database backup. Older versions cannot display encrypted pages.
+
+The [D1 recovery drill](d1-drill.md) now uses an encrypted export. The optional [remote export command](d1-export.md) needs a dedicated key, a trusted host and separate storage. A local rehearsal cannot establish that hosted recovery works.
+
+The build checks the bundled Worker directly against Cloudflare declarations. A second build uses the package declarations. The build compares the normalized code before and after adding type information. CI also checks the simulator launch sequence on a fixture. Only a successful macOS run exercises Mobile Safari.
 
 ## Changes in 0.11.0
 

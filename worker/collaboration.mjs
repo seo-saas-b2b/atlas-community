@@ -72,6 +72,11 @@ function visibleTeam(t, uid, role) {
 export function limitedData(s, uid, data) {
   const acl = getACL(s);
   const roles = resolveAccess(data, acl, uid, s.role);
+  // Browser sessions alone can access encrypted pages. Even a workspace
+  // token with editing rights must not receive their placeholder.
+  if (uid === null)
+    for (const page of data.pages)
+      if (page.atlasSealed === 1) roles[page.id] = "none";
   const scoped = projectData(data, roles, isAdmin(s.role));
   return { acl, roles, scoped };
 }

@@ -107,8 +107,17 @@ try {
   await owner.click('[data-disc="publish-sealed"]');
   await owner.waitForSelector(".ad-sealed");
   const limitStatus = await owner.evaluate(async () => {
-    try { await api("discussionAdd", { id: w.id, pageId: p.id, body: "x".repeat(8001), mentions: [] }); return 200; }
-    catch (err) { return err.status; }
+    try {
+      await api("discussionAdd", {
+        id: w.id,
+        pageId: p.id,
+        body: "x".repeat(8001),
+        mentions: [],
+      });
+      return 200;
+    } catch (err) {
+      return err.status;
+    }
   });
   assert.equal(limitStatus, 400);
   step("Join as another account and decrypt after reload");
@@ -128,18 +137,40 @@ try {
   await recipient.waitForSelector(".ad-sealed");
   await recipient.fill(".ad-unseal-key", wrong);
   await recipient.click('[data-disc="open-sealed"]');
-  await recipient.locator(".ad-status").filter({ hasText: "Incorrect key" }).waitFor();
+  await recipient
+    .locator(".ad-status")
+    .filter({ hasText: "Incorrect key" })
+    .waitFor();
   assert.equal(await recipient.locator(".ad-sealed p").count(), 0);
   await recipient.fill(".ad-unseal-key", code);
   await recipient.click('[data-disc="open-sealed"]');
-  await recipient.locator(".ad-sealed p").filter({ hasText: message }).waitFor();
+  await recipient
+    .locator(".ad-sealed p")
+    .filter({ hasText: message })
+    .waitFor();
   // Private-vault records remain bound to the original account ID. The
   // one-copy comment format intentionally does not carry that binding.
-  assert.equal(await recipient.evaluate(async () => {
-    const c = window.AtlasVaultCrypto, salt = c.salt(), key = await c.derive("test phrase", salt);
-    const record = await c.encrypt([{title:"", body:"fixture", files:[]}], key, "account-a", 1, salt);
-    try { await c.decrypt(record, key, "account-b"); return false; } catch { return true; }
-  }), true);
+  assert.equal(
+    await recipient.evaluate(async () => {
+      const c = window.AtlasVaultCrypto,
+        salt = c.salt(),
+        key = await c.derive("test phrase", salt);
+      const record = await c.encrypt(
+        [{ title: "", body: "fixture", files: [] }],
+        key,
+        "account-a",
+        1,
+        salt,
+      );
+      try {
+        await c.decrypt(record, key, "account-b");
+        return false;
+      } catch {
+        return true;
+      }
+    }),
+    true,
+  );
   await checkPersistence(recipient);
   await recipient.click('[data-disc="search"]');
   await recipient.fill(".ad-query", message);
@@ -151,7 +182,10 @@ try {
   assert.equal(await recipient.inputValue(".ad-unseal-key"), "");
   await recipient.fill(".ad-unseal-key", code);
   await recipient.click('[data-disc="open-sealed"]');
-  await recipient.locator(".ad-sealed p").filter({ hasText: message }).waitFor();
+  await recipient
+    .locator(".ad-sealed p")
+    .filter({ hasText: message })
+    .waitFor();
   await recipient.click('[data-disc="back"]');
   assert.equal(await recipient.locator(".atlas-discussion").count(), 0);
   await discussion(recipient);
@@ -159,12 +193,138 @@ try {
   assert.equal(await recipient.inputValue(".ad-unseal-key"), "");
   assert.ok(requests.every((r) => !r.includes(message) && !r.includes(code)));
   assert.deepEqual(errors, []);
-  console.log("OK · Sealed comments: compiled server, two accounts, reload, wrong key, lifecycle and request privacy");
+  console.log(
+    "OK · Sealed comments: compiled server, two accounts, reload, wrong key, lifecycle and request privacy",
+  );
+  step("Create a restricted encrypted page from the workspace menu");
+  await recipient.click('[data-disc="back"]');
+  await owner.click('[data-disc="back"]');
+  await owner.click('aside .al-main [data-a="new"]');
+  await owner.click('[data-a="make-sealed"]');
+  await owner.click('[data-asp="create"]');
+  await owner.waitForSelector(".asp-code");
+  code = await owner.inputValue(".asp-code");
+  assert.equal(Buffer.from(code, "base64").length, 32);
+  await owner.check(".asp-confirm");
+  await owner.click('[data-asp="confirm"]');
+  await owner.fill(".asp-title", "Title " + message);
+  await owner.fill(".asp-editor", message);
+  await background(owner);
+  await owner.waitForSelector(".asp-key");
+  assert.ok(!(await owner.content()).includes(message));
+  await owner.fill(".asp-key", code);
+  await owner.click('[data-asp="unlock"]');
+  await owner.waitForSelector(".asp-editor");
+  assert.equal(await owner.locator(".asp-editor").innerText(), message);
+  const published = owner.waitForResponse(
+    (r) => new URL(r.url()).pathname === "/api/sealedWrite",
+  );
+  await owner.click('[data-asp="save"]');
+  assert.equal((await published).status(), 200);
+  await owner.waitForSelector(".asp-title:enabled");
+  const pageId = await owner.evaluate(() => p.id);
+  const link = owner.url();
+  const viewerId = await recipient.evaluate(() => me.user.id);
+  await checkPersistence(owner);
+  await owner.click('[data-asp="lock"]');
+  const restricted = await recipient.evaluate(async (pageId) => {
+    try {
+      await api("sealedRead", { id: w.id, pageId });
+      return 200;
+    } catch (e) {
+      return e.status;
+    }
+  }, pageId);
+  assert.equal(restricted, 403);
+  const share = async (grant) =>
+    owner.evaluate(
+      async ({ pageId, viewerId, grant }) => {
+        await api("pageAccess", {
+          id: w.id,
+          pageId,
+          mode: "restricted",
+          grants: grant ? [{ type: "user", id: viewerId, role: "viewer" }] : [],
+        });
+        return JSON.stringify(await api("load", { id: w.id }));
+      },
+      { pageId, viewerId, grant },
+    );
+  const snapshot = await share(true);
+  assert.ok(
+    !snapshot.includes(message) &&
+      !snapshot.includes(code) &&
+      !snapshot.includes("ciphertext"),
+  );
+  step("Verify mobile viewer decryption and lock on access removal");
+  await recipient.goto(link);
+  await recipient.reload();
+  await recipient.waitForSelector(".asp-key");
+  await recipient.fill(".asp-key", randomBytes(32).toString("base64"));
+  await recipient.click('[data-asp="unlock"]');
+  await recipient
+    .locator(".asp-status")
+    .filter({ hasText: "Incorrect key" })
+    .waitFor();
+  await recipient.fill(".asp-key", code);
+  await recipient.click('[data-asp="unlock"]');
+  await recipient.waitForSelector(".asp-editor");
+  assert.equal(await recipient.inputValue(".asp-title"), "Title " + message);
+  assert.equal(await recipient.locator(".asp-editor").innerText(), message);
+  assert.equal(
+    await recipient
+      .locator(".asp-editor")
+      .evaluate((el) => el.isContentEditable),
+    false,
+  );
+  assert.equal(await recipient.locator('[data-asp="save"]').count(), 0);
+  assert.ok(
+    await recipient
+      .locator(".asp-shell")
+      .evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+  );
+  await checkPersistence(recipient);
+  // A revocation clears the editor before reloading the whole workspace.
+  // Wait for the new projection, not the transient empty document.
+  const reloaded = recipient.waitForResponse(
+    (r) => new URL(r.url()).pathname === "/api/load" && r.status() === 200,
+    { timeout: 20000 },
+  );
+  await share(false);
+  await recipient.evaluate(() => {
+    void pollUpdates();
+  });
+  await recipient.waitForSelector(".asp-editor", {
+    state: "detached",
+    timeout: 20000,
+  });
+  await reloaded;
+  // A revoked direct link must offer a way back without showing the page.
+  const home = recipient.locator("section.auth .signin a.act");
+  await home.waitFor({ state: "visible" });
+  assert.ok(!(await recipient.content()).includes(message));
+  await home.click();
+  await recipient.waitForSelector("#body.notion-editor", { state: "attached" });
+  assert.equal(await recipient.evaluate((id) => !!find(id), pageId), false);
+  assert.ok(!(await recipient.content()).includes(message));
+  assert.ok(requests.every((r) => !r.includes(message) && !r.includes(code)));
+  assert.deepEqual(errors, []);
+  console.log(
+    "OK · Encrypted pages across accounts, drafts, browser storage, key isolation, read access and revocation",
+  );
 } catch (error) {
-  console.error([stage, error.message, ...errors].join("\n").replaceAll(message, "[redacted]").replaceAll(code || "\0", "[redacted]").slice(0, 1500));
+  console.error(
+    [stage, error.message, ...errors]
+      .join("\n")
+      .replaceAll(message, "[redacted]")
+      .replaceAll(code || "\0", "[redacted]")
+      .slice(0, 1500),
+  );
   process.exitCode = 1;
 } finally {
   await browser?.close();
-  if (server) { server.closeAllConnections(); await new Promise((resolve) => server.close(resolve)); }
+  if (server) {
+    server.closeAllConnections();
+    await new Promise((resolve) => server.close(resolve));
+  }
   rmSync(dir, { recursive: true, force: true });
 }

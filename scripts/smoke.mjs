@@ -537,6 +537,21 @@ try {
   console.log(
     "OK · personal vault isolation, revision checks, agent boundaries and revoked member",
   );
+  const base = await api("load");
+  const { pageId } = await api("newSealed", {
+    version: base.version,
+    accessVersion: base.accessVersion,
+  });
+  const sealed = {
+    nonce: Buffer.alloc(12, 1).toString("base64"),
+    ciphertext: Buffer.alloc(4000, 7).toString("base64"),
+  };
+  assert.deepEqual(await api("sealedRead", { pageId }), { revision: 0 });
+  const packet = { pageId, revision: 0, ...sealed };
+  assert.deepEqual(await api("sealedWrite", packet), { revision: 1 });
+  await api("sealedWrite", packet, 409);
+  const snapshot = await api("load");
+  assert.equal(JSON.stringify(snapshot).includes(sealed.ciphertext), false);
   await mf.dispose();
   // Copy offline storage only after the runtime has stopped. Restore in isolation.
   cpSync(join(sandbox, "db"), join(sandbox, "copy"), { recursive: true });
@@ -546,7 +561,9 @@ try {
   auth = session(await request("/_atlas/login", { password }));
   await saved.verify(await request("/api/vault", { account }, auth));
   const restored = await api("load");
-  assert.deepEqual(restored.data.pages, after.data.pages);
+  assert.deepEqual(restored.data.pages, snapshot.data.pages);
+  assert.deepEqual(await api("sealedRead", { pageId }), { revision: 1, ...sealed });
+  console.log("OK · separate encrypted page data after D1 restart");
   assert.equal(
     await (await request(media.url, undefined, auth)).text(),
     "Synthetic file",

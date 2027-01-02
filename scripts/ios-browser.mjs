@@ -40,6 +40,18 @@ async function sim(args, timeout = 15000) {
   }
 }
 
+// Start the Simulator application for this exact newly created device before
+// booting. This gives SpringBoard a foreground simulator session on CI hosts.
+async function openSimulator(device, execute = run) {
+  try {
+    await execute("open", ["-a", "Simulator", "--args", "-CurrentDeviceUDID", device], {
+      encoding: "utf8", timeout: 25000, killSignal: "SIGKILL",
+    });
+  } catch {
+    throw new Error("Could not start the Simulator application");
+  }
+}
+
 async function simulator() {
   // A cold CoreSimulator service can take more than 15 seconds to enumerate
   // runtimes. Retry only this read, never a sign-in or an assertion.
@@ -84,25 +96,25 @@ async function waitFor(check, timeout) {
 
 async function openSafari(device, link, served) {
   // Keep the loopback server responsive while simctl waits on Mobile Safari.
-  for (let attempt = 1; attempt <= 3; attempt++) {
+  for (let attempt = 1; attempt <= 2; attempt++) {
     if (served()) return;
     let timeout;
     try {
-      await sim(["openurl", device, link], 35000);
+      await sim(["openurl", device, link], 30000);
     } catch (error) {
       if (!error.retryable) throw error;
       timeout = error;
     }
-    if (await waitFor(served, 10000)) {
+    if (await waitFor(served, 8000)) {
       if (timeout) console.log("Mobile Safari reached the fixture despite a simctl timeout");
       return;
     }
-    if (attempt === 3)
+    if (attempt === 2)
       throw timeout || new Error("Mobile Safari never requested the sign-in fixture");
     console.log("Waiting for Mobile Safari after launch attempt", attempt);
     if (attempt === 1) {
       try {
-        await sim(["launch", device, "com.apple.mobilesafari"], 35000);
+        await sim(["launch", device, "com.apple.mobilesafari"], 25000);
       } catch (error) {
         // A warm-up failure can be recovered by opening the URL again.
         console.warn("Mobile Safari warm-up", error.message);
@@ -172,13 +184,15 @@ try {
     await browser.close();
     browser = null;
     device = await simulator();
+    await openSimulator(device);
+    console.log("Simulator application started for the test device");
     await sim(["bootstatus", device, "-b"], 200000);
     console.log("iPhone Simulator booted");
     // The simulator can report a successful boot before SpringBoard is
     // responsive. A slow appearance change must not prevent sign-in testing.
     // WebKit also exercises dark mode in the preceding mandatory test suite.
     try {
-      await sim(["ui", device, "appearance", "dark"], 60000);
+      await sim(["ui", device, "appearance", "dark"], 30000);
       console.log("iPhone Simulator requested dark appearance");
     } catch (error) {
       if (!error.retryable) throw error;
@@ -201,6 +215,12 @@ try {
   const link = start + "#page=home&space=workspace";
   armed = true;
   if (fixtureOnly) {
+    let simulatorCommand;
+    await openSimulator("fixture-device", async (...args) => { simulatorCommand = args; });
+    assert.equal(simulatorCommand[0], "open");
+    assert.deepEqual(simulatorCommand[1], ["-a", "Simulator", "--args", "-CurrentDeviceUDID", "fixture-device"]);
+    assert.equal(simulatorCommand[2].timeout, 25000);
+    await assert.rejects(openSimulator("fixture-device", async () => { throw Error("fixture error"); }), /Could not start/);
     const test = await browser.newPage({
       isMobile: true,
       hasTouch: true,
@@ -245,7 +265,7 @@ try {
   if (device) {
     for (const command of ["shutdown", "delete"]) {
       try {
-        await sim([command, device], command === "shutdown" ? 60000 : 30000);
+        await sim([command, device], command === "shutdown" ? 45000 : 20000);
       } catch (error) {
         reportFailure("iPhone Simulator cleanup failed", error);
       }

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.12.0 - 2027-01-02
+
+- Create a restricted [encrypted page](docs/sealed-pages.md) with a client-side key. Protect titles and formatted text, share access with existing members and lock on backgrounding.
+- [Encrypt D1 exports](docs/d1-export.md) with an independent key and rehearse recovery in two separate local databases.
+- Type-check the exact Worker bundle as well as the dependency declarations. Bring the iPhone simulator to the foreground and retry a delayed Safari launch within a time limit.
+
+See the [operator review](docs/production-review.md#changes-in-0120) before upgrading. Existing pages and access rights stay unchanged.
+
 ## 0.11.0 - 2027-01-02
 
 - Share a read-only selection of database columns with an existing member for 30 days. Revoke it from the database sharing panel. Existing page and workspace permissions stay in effect.

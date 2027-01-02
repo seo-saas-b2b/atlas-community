@@ -6,13 +6,15 @@
 
 [Notion import](docs/notion.md) · [Install](#choose-an-installation) · [Releases](docs/releases.md) · [Agent quickstart](docs/agents.md) · [Production review](docs/production-review.md) · [Architecture](docs/architecture.md) · [Account recovery](docs/account.md) · [Backups](docs/backup.md) · [Security](SECURITY.md)
 
-**0.11.0 · MIT · Private team workspaces · English by default**
+**0.12.0 · MIT · Private team workspaces · English by default**
 
 A client brief sits next to internal pricing. An assistant needs the brief to produce a summary. In Atlas, issue a seven-day read token for that one page, check the response and revoke it after delivery. A database token also includes its records. Other pages stay outside that token’s scope.
 
 I built Atlas to use this workflow in agency work. This edition starts with a blank workspace, a separate owner account and storage under the operator’s control.
 
 **Stefan Delaunay** · Creator of Atlas Community
+
+For confidential text, choose **New page → Encrypted page**. The browser encrypts the title and formatted text. [Save the page key separately](docs/sealed-pages.md) before editing or sharing.
 
 Use the [encrypted vault](docs/vault.md) for private text notes and small files. The browser encrypts them before sync. Transfer individual notes using a separate key per copy. Standard workspace content stays available to authorized teammates and integrations under its existing permissions.
 
@@ -139,6 +141,8 @@ Use `ATLAS_CHROMIUM` or `ATLAS_WEBKIT` to point to a compatible existing Playwri
 On a Mac with Xcode and an iOS Simulator runtime, run `ATLAS_TEST_BROWSER=webkit node scripts/ios-browser.mjs` after the build. The test creates its own temporary iPhone Simulator, opens Mobile Safari and checks the sign-in and workspace requests. The [test setup](docs/production-review.md#iphone-simulator) uses fictional credentials.
 
 ## Check a D1 recovery
+
+Set up [encrypted D1 exports](docs/d1-export.md) on a trusted host. Run the [local restore drill](docs/d1-drill.md) before scheduling real exports.
 
 Run `npm run d1:verify -- /private/disposable/restored.sqlite` against a standalone, restored copy. Review the [offline verification guide](docs/d1-restore.md) before comparing snapshots or testing a recovery. The command does not create backups or change a remote database.
 

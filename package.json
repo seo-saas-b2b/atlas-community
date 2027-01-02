@@ -1,6 +1,6 @@
 {
   "name": "atlas-community-workspace",
-  "version": "0.11.0",
+  "version": "0.12.0",
   "private": true,
   "description": "A self-hosted team workspace for pages, databases and scoped AI agents.",
   "license": "MIT",
@@ -18,7 +18,7 @@
     "deploy": "node scripts/atlas.mjs deploy",
     "test": "node --test --test-concurrency=4 worker/*.test.mjs cloudflare/*.test.mjs scripts/*.test.mjs",
     "smoke": "node scripts/smoke.mjs",
-    "check:worker": "node --check dist/worker.mjs && node cloudflare/build.mjs --types && tsc --moduleResolution bundler --allowJs --checkJs --noEmit --target esnext --module esnext --lib esnext,webworker,webworker.iterable --skipLibCheck dist/worker.types.mjs && tsc --moduleResolution bundler --allowJs --checkJs --noEmit --target esnext --module esnext --lib esnext --types @cloudflare/workers-types --skipLibCheck dist/worker.types.mjs",
+    "check:worker": "node --check dist/worker.mjs && tsc --moduleResolution bundler --allowJs --checkJs --noEmit --target es2020 --module esnext --lib esnext --types @cloudflare/workers-types --skipLibCheck dist/worker.mjs && node cloudflare/build.mjs --types && tsc --moduleResolution bundler --allowJs --checkJs --noEmit --target esnext --module esnext --lib esnext,webworker,webworker.iterable --skipLibCheck dist/worker.types.mjs && tsc --moduleResolution bundler --allowJs --checkJs --noEmit --target esnext --module esnext --lib esnext --types @cloudflare/workers-types --skipLibCheck dist/worker.types.mjs",
     "check": "npm run build && npm run check:worker && npm test && npm run smoke && node scripts/release-check.mjs",
     "serve": "node scripts/serve.mjs",
     "vercel:prepare": "npm run build && node scripts/vercel.mjs",

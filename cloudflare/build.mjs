@@ -7,7 +7,8 @@ import { frontend } from "./frontend.mjs";
 import { readFileSync as read, writeFileSync as write } from "node:fs";
 import { gzipSync } from "node:zlib";
 import { createHash } from "node:crypto";
-import { build } from "esbuild";
+import { build, transform } from "esbuild";
+import { annotateBundledJose } from "./type-hints.mjs";
 
 export async function compile(
   origin = "http://127.0.0.1:8787",
@@ -83,6 +84,24 @@ export async function compile(
     ],
   });
 
+  let body = r.outputFiles[0].text.trim();
+  if (!typeCheck) {
+    const annotated = annotateBundledJose(body);
+    const normalized = async (code) =>
+      (
+        await transform(code, {
+          minify: true,
+          format: "esm",
+          target: "es2022",
+          charset: "ascii",
+          legalComments: "none",
+        })
+      ).code;
+    if ((await normalized(body)) !== (await normalized(annotated)))
+      throw Error("Type documentation changed the compiled Worker");
+    body = annotated;
+  }
+
   const js =
     "// Atlas Community " +
     version +
@@ -90,7 +109,7 @@ export async function compile(
     "/*!\n" +
     read("node_modules/jose/LICENSE.md", "utf8") +
     "*/\n" +
-    r.outputFiles[0].text.trim() +
+    body +
     "\n";
   mkdirSync(dirname(out), { recursive: true });
   write(out, js);

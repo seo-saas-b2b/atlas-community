@@ -1,3 +1,4 @@
+import { sealedPages } from "./sealed-pages.mjs";
 import { memberExcerpts } from "./member-excerpts.mjs";
 import { addDisplayHints } from "./display-hints.mjs";
 import { migration } from "./migration.mjs";
@@ -146,6 +147,9 @@ const collaboratorActions = new Set([
   "readers",
   "teamJoin",
   "newRestricted",
+  "newSealed",
+  "sealedRead",
+  "sealedWrite",
   "accessInfo",
   "columnMemberList",
   "columnMemberRead",
@@ -537,15 +541,19 @@ export async function atlas(req, env) {
       error("JSON requis", 415);
     const raw = await boundedText(
       req,
-      a === "calm"
-        ? 640000
-        : ["columnMemberGrant", "oauthColumnGrant"].includes(a)
-          ? 20000
-          : a.startsWith("columnMember")
-            ? 4096
-            : ["settings", "photos", "oauthInfo", "oauthGrant"].includes(a)
-              ? 8192
-              : 13000000,
+      a === "sealedWrite"
+        ? 702000
+        : a === "sealedRead" || a === "newSealed"
+          ? 4096
+          : a === "calm"
+            ? 640000
+            : ["columnMemberGrant", "oauthColumnGrant"].includes(a)
+              ? 20000
+              : a.startsWith("columnMember")
+                ? 4096
+                : ["settings", "photos", "oauthInfo", "oauthGrant"].includes(a)
+                  ? 8192
+                  : 13000000,
     );
     let b;
     try {
@@ -680,6 +688,8 @@ export async function atlas(req, env) {
     const s = await access(b.id);
     if (!s) error("Espace inaccessible", 404);
     const ctx = { ...common, s, currentSQL, currentArgs, browserSession: env.browserSession };
+    if (a === "sealedRead" || a === "sealedWrite")
+      return json(await sealedPages(ctx));
     if (a === "columnMemberList" || a === "columnMemberRead") {
       if (!env.isMember || !env.browserSession) error("Accès refusé", 403);
       return json(await memberExcerpts(ctx));
@@ -720,6 +730,8 @@ export async function atlas(req, env) {
       const data = await read(s);
       const role = targetAccess(data, getACL(s), b.pageId)(uid, s.role);
       if (rank(role) < rank("editor")) error("Page introuvable", 404);
+      if (data.pages.some((p) => p.id === b.pageId && p.atlasSealed === 1))
+        error("Accès refusé", 403);
       if (restoring) before = capture(data);
       const result = await versions({
         b,
@@ -814,7 +826,10 @@ export async function atlas(req, env) {
         items,
       });
     }
-    if (a === "newRestricted") {
+    if (a === "newRestricted" || a === "newSealed") {
+      const sealed = a === "newSealed";
+      if (sealed && (!env.browserSession || Object.keys(b).sort().join() !== "accessVersion,id,version"))
+        error("Accès refusé", 403);
       if (rank(s.role) < rank("editor")) error("Accès refusé", 403);
       if (b.accessVersion !== s.accessVersion || b.version !== s.version)
         error("Conflit de versions", 409);
@@ -836,6 +851,11 @@ export async function atlas(req, env) {
         icon: b.database ? "table" : "page",
         html: "",
       };
+      if (sealed) Object.assign(page, {
+        atlasSealed: 1,
+        title: "Encrypted page · " + page.id.slice(0, 6),
+        icon: "lock",
+      });
       if (b.database)
         Object.assign(page, {
           type: "db",

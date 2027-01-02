@@ -18,7 +18,7 @@ const $ = (s) => document.querySelector(s),
     ),
   id = () => crypto.randomUUID();
 const params = new URLSearchParams(location.hash.slice(1));
-const communityVersion = document.documentElement.dataset.version || "0.11.0";
+const communityVersion = document.documentElement.dataset.version || "0.12.0";
 const shared = false; // Public views are disabled on private installations.
 // Capture this document's session precondition once. Never send it to an
 // external site, an agent transport, persistent storage or another tab.
@@ -730,6 +730,7 @@ function setupLanguage(code) {
 }
 async function setLanguage(code) {
   if (!i18n.valid(code) || code === i18n.lang || choosingLanguage) return;
+  if (sealedPending()) return;
   choosingLanguage = true;
   const list = modal.querySelector(".language-list");
   list?.setAttribute("aria-busy", "true");
@@ -867,6 +868,7 @@ function signedOut() {
 }
 function exitWorkspace() {
   if (sessionEnded) return;
+  clearSealedView();
   sessionEnded = true;
   clearTimeout(timer);
   clearTimeout(toastTimer);
@@ -1149,6 +1151,7 @@ async function create(name, data) {
   await load(r.id);
 }
 async function load(key, refresh = true) {
+  if (sealedPending()) return;
   if (!(await flush())) return;
   if (refresh) me = await api("me");
   if (w?.id !== key) window.AtlasClipboard?.clear();
@@ -1212,7 +1215,7 @@ async function openInlineComment(page, row, anchor) {
   });
 }
 function canSeeHistory(page) {
-  return canAdmin() && canEdit(page);
+  return page?.atlasSealed !== 1 && canAdmin() && canEdit(page);
 }
 async function openVersions(page, row) {
   if (!canSeeHistory(page) || !(await flush()) || p !== page) return;
@@ -1275,7 +1278,43 @@ function sourceRowCheck() {
     return sources.get(parent).has(child.sourceRow);
   };
 }
+// Keep unlocked data out of workspace snapshots, history and page tools.
+let sealedCleanup;
+function clearSealedView() {
+  sealedCleanup?.();
+  sealedCleanup = null;
+}
+function sealedPending() {
+  if (!sealedCleanup?.dirty()) return false;
+  toast(tr("Enregistrez ou abandonnez les modifications de la page chiffrée avant de continuer."));
+  return true;
+}
+function showSealedView(main, versionBadge) {
+  const workspace = w, page = p;
+  const ids = { id: w.id, pageId: page.id };
+  main.removeAttribute("data-paper");
+  main.removeAttribute("data-titlecolor");
+  document.title = page.title + " · Atlas";
+  main.innerHTML = `<header>${mini("menu","panel",tr("Menu"))}
+    <span id="crumb-icon">${ico("lock")}</span><span id="crumb">${esc(page.title)}</span>
+    <div class="spacer"></div><small id="state" role="status"></small>${versionBadge}
+    ${btn("share","share",tr("Accès"),"","outline")}${mini("more","more",tr("Options de la page"))}
+    </header><section id="body" class="sealed-page"></section>`;
+  const host = main.querySelector(".sealed-page");
+  const current = () => !sessionEnded && host.isConnected && w === workspace && p === page;
+  sealedCleanup = window.AtlasSealedPage.mount(host, {
+    wid: ids.id, pageId: ids.pageId, editable: canEdit(page), tr, esc, current,
+    read: () => api("sealedRead", ids),
+    write: record => {
+      if (!current() || !canEdit(page)) throw Error(tr("Lecture seule"));
+      return api("sealedWrite", { ...ids, ...record });
+    },
+  });
+  detachReaders = attachReaders(main.querySelector("header"), page);
+}
 function openPage(k) {
+  if (sealedPending()) return;
+  clearSealedView();
   activeCalmRow = null;
   hideAppMenus();
   modalMenus = null;
@@ -1633,7 +1672,7 @@ function nav() {
       'px">' +
       fold +
       btn("go", pageIcon(x), x.title || tr("Sans titre"), x.id) +
-      (canEdit(x)
+      (x.atlasSealed !== 1 && canEdit(x)
         ? mini("child", "plus", tr("Ajouter une sous-page"), x.id)
         : "") +
       "</div>" +
@@ -1780,8 +1819,8 @@ function nav() {
     "</kbd></button>" +
     '<div class="tree"><div class="al-main">' +
     home +
-    (canCreate() ? btn("make", "plus", newLabel) : "") +
-    (p ? btn("calm", "li:message-circle", tr("Nouvelle conversation")) : "") +
+    (canCreate() ? btn("new", "plus", newLabel, "", "nest") : "") +
+    (p && p.atlasSealed !== 1 ? btn("calm", "li:message-circle", tr("Nouvelle conversation")) : "") +
     btn("tasks", "li:circle-check", tr("Mes tâches")) +
     btn("vault", "lock", vaultLabel()) +
     "</div>" +
@@ -1913,6 +1952,7 @@ function homeTips(page) {
   </section>`;
 }
 function content() {
+  clearSealedView();
   detachReaders?.();
   schedulePlacement();
   const version = "v" + esc(communityVersion);
@@ -1930,6 +1970,7 @@ function content() {
       (ro ? tr("Espace vide") : btn("new", "plus", tr("Créer une page")));
     return;
   }
+  if (p.atlasSealed === 1) return showSealedView(m, versionBadge);
   let parent = find(p.parent);
   const sourceRecord = p.sourceRow
     ? parent?.db?.rows?.find((r) => r.id === p.sourceRow)
@@ -2157,6 +2198,7 @@ function choices(parent = "", anchor = null) {
   const options = btn("make", "page", tr("Page"), parent) +
     btn("database", "board", tr("Base de données"), parent) +
     btn("meeting", "pen", tr("Compte rendu"), parent) +
+    (!parent ? btn("make-sealed", "lock", tr("Page chiffrée")) : "") +
     (!parent
       ? "<hr>" + btn("restricted", "lock", tr("Accès restreint"), "", "nest")
       : "");
@@ -2330,6 +2372,10 @@ async function openVault() {
     });
 }
 async function action(a, v, anchor = document.activeElement) {
+  if (p?.atlasSealed === 1) {
+    if (["duplicate","customize","cover-menu","page-columns","paste-blocks","copy-blocks","discuss","icons","calm"].includes(a)) return;
+    if (!["menu","fold","theme","fav","copy-page","close","more","readers","account"].includes(a) && sealedPending()) return;
+  }
   switch (a) {
     case "column-excerpts": {
       if (shared || !me.user?.isMember) return;
@@ -2650,6 +2696,15 @@ async function action(a, v, anchor = document.activeElement) {
       return;
     }
     case "more":
+      if (p.atlasSealed === 1) {
+        appMenu(tr("Options de la page"),
+          btn("copy-page","copy",tr("Copier le lien interne")) +
+          btn("share","share",tr("Accès"),"","nest") +
+          btn("readers","eye",tr("Historique des consultations"),"","nest") +
+          (ro ? "" : btn("fav","star",p.fav ? tr("Retirer des favoris") : tr("Ajouter aux favoris")) +
+            "<hr>" + btn("delete","trash",tr("Mettre à la corbeille"))), anchor);
+        return;
+      }
       appMenu(
         tr("Options de la page"),
         btn("copy-page", "copy", tr("Copier le lien interne")) +
@@ -2750,7 +2805,7 @@ async function action(a, v, anchor = document.activeElement) {
       const options =
         (canCreate() ? btn("parent", "home", w.name) : "") +
         pages
-          .filter((x) => !x.deleted && canEdit(x) && !skip.includes(x))
+          .filter((x) => !x.deleted && x.atlasSealed !== 1 && canEdit(x) && !skip.includes(x))
           .map((x) => btn("parent", pageIcon(x), x.title, x.id))
           .join("");
       return appMenu(tr("Déplacer vers"), options, anchor);
@@ -2906,6 +2961,12 @@ async function action(a, v, anchor = document.activeElement) {
       return accessHistory();
     case "restricted":
       return restrictedChoices(v, modal.open ? box : (title, html) => appMenu(title, html, anchor));
+    case "make-sealed": {
+      if (!canCreate() || !(await flush())) return;
+      const created = await accessChange("newSealed", { version: w.version });
+      openPage(created.pageId);
+      return;
+    }
     case "make-restricted":
     case "database-restricted": {
       if (!(await flush())) return;
@@ -3785,11 +3846,13 @@ async function makeKey(role) {
   });
 }
 function moveNode(source, target, nested) {
+  if (sealedPending()) return;
   const x = find(source),
     y = find(target);
   if (
     !x ||
     !y ||
+    x.atlasSealed === 1 ||
     !canEdit(x) ||
     w.detached?.includes(x.id) ||
     !canContain(x.parent) ||

@@ -26,7 +26,9 @@ The report contains counts only. Keep it private because the totals reveal opera
 
 The checker verifies SQLite integrity, declared foreign keys, chunk order, encoding, lengths and gzip decompression. It checks active snapshot JSON, unique page IDs, referenced history objects, owner membership, access list structure, selected team and user references, and the media objects associated with uploads. An empty installation or a workspace without an owner fails.
 
-With `--baseline`, a reduction in workspaces, owners, members, pages, records, uploads or valid stored media fails the check. Compare against a copy that has passed on its own. Errors in the baseline appear in the report but do not independently change the exit code. Orphan parts are informational.
+With `--baseline`, a reduction in workspaces, owners, members, pages, encrypted placeholders, saved encrypted records, database records, uploads or valid stored media fails the check. Compare against a copy that has passed on its own. Errors in the baseline appear in the report but do not independently change the exit code. Orphan parts are informational.
+
+Encrypted pages are counted separately from their saved records. The checker verifies the workspace and page reference, revision, nonce and ciphertext format. A newly created page can have no saved record. Use a baseline to detect a drop in saved records. To verify a key and the actual content, unlock a sample page in an isolated restore. Never provide keys to this command.
 
 ## Limits
 
