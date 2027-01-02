@@ -64,9 +64,10 @@ try {
       "on",
       device.model(),
     );
+    // Physical screen metrics come from Android. A desktop isMobile
+    // override conflicts with the device's native viewport.
     context = await device.launchBrowser({
       hasTouch: true,
-      isMobile: true,
       viewport: null,
       timeout: 60000,
     });
@@ -78,7 +79,7 @@ try {
         : { viewport: { width: 1366, height: 768 }, locale: "en-US" },
     );
   }
-  const page = await context.newPage();
+  const page = android && context.pages().length ? context.pages()[0] : await context.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.name));
   page.setDefaultTimeout(25000);

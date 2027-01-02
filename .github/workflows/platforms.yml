@@ -19,7 +19,7 @@ jobs:
           - os: windows-2025
             label: Windows Edge
             engine: msedge
-          - os: macos-15
+          - os: macos-15-intel
             label: macOS Chrome and WebKit
             engine: chromium
     runs-on: ${{ matrix.os }}
