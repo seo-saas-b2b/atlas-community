@@ -463,6 +463,26 @@ try {
   assert.deepEqual(restricted.writeFields, ["status"]);
   await api("unkey", { hash: restricted.hash });
   await request("/v1/list_pages", {}, limitedHeaders, 401);
+  const reader = await api("agent", {
+    scope: "database-columns",
+    role: "viewer",
+    pageId: "projects",
+    readFields: ["status"],
+  });
+  const readerHeaders = { authorization: "Bearer " + reader.token };
+  assert.equal((await checkGrant(reader.token)).writeTools, 0);
+  const readerSchema = await mcp(readerHeaders, "get_schema", { id: "projects" });
+  assert.deepEqual(readerSchema.readFields, ["status"]);
+  assert.equal(readerSchema.views, undefined);
+  const filteredRows = await mcp(readerHeaders, "list_rows", { id: "projects" });
+  assert.ok(filteredRows.length > 0);
+  for (const item of filteredRows)
+    assert.ok(Object.keys(item).every((key) => key === "id" || key === "status"));
+  await request("/v1/add_row", { id: "projects", row: { title: "Forbidden" } }, readerHeaders, 403);
+  const issued = await currentGrant();
+  assert.deepEqual(issued.readFields, ["status"]);
+  await api("unkey", { hash: issued.hash });
+  await request("/v1/list_pages", {}, readerHeaders, 401);
   const concurrent = await api("agent", {
     label: "Concurrent",
     role: "viewer",

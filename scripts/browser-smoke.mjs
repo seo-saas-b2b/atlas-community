@@ -200,11 +200,14 @@ async function oauthFlow(mobile) {
     await page.getByLabel("Restrict writable fields").check();
     assert.ok(await page.locator('[data-v="editor"]').isDisabled());
     assert.ok(await page.locator('[data-v="viewer"]').isEnabled());
-    await page.locator('.agent-fields-list input[value="status"]').check();
+    await page.locator('#agent-field-scope .agent-fields-list input[value="status"]').check();
     assert.ok(await page.locator('[data-v="editor"]').isEnabled());
     assert.deepEqual(await page.evaluate(() => AtlasAgentSetup.selectedFields(document.querySelector("#modal"))), ["status"]);
     await fits(page, "#modal");
     await page.getByLabel("Restrict writable fields").uncheck();
+    await page.locator("#agent-read-restrict").check();
+    assert.ok(await page.locator(".agent-oauth").isHidden());
+    await page.locator("#agent-read-restrict").uncheck();
     await page.locator(".agent-oauth summary").click();
     const form = page.getByRole("form", { name: "Approve an OAuth client" });
     const confirm = form.getByRole("checkbox");
@@ -320,7 +323,7 @@ async function databaseGrant(page) {
   await page.selectOption("#keyscope", "test-db");
   await page.getByLabel("Restrict writable fields").check();
   assert.ok(await page.locator('[data-v="editor"]').isDisabled());
-  await page.locator('.agent-fields-list input[value="status"]').check();
+  await page.locator('#agent-field-scope .agent-fields-list input[value="status"]').check();
   page.once("dialog", async (dialog) => {
     prompts.push(dialog.message());
     await dialog.accept();
@@ -338,6 +341,41 @@ async function databaseGrant(page) {
   page.once("dialog", (dialog) => dialog.accept());
   await page.click('[data-a="unkey"]');
   await page.getByText("No active connections").waitFor();
+  for (const role of ["viewer", "editor"]) {
+    step("Verify a column-limited " + role + " on a phone");
+    await page.click('[data-tab="connect"]');
+    await page.selectOption("#keyscope", "test-db");
+    await page.locator("#agent-read-restrict").check();
+    assert.ok(await page.locator('[data-v="viewer"]').isDisabled());
+    await page.locator('#agent-read-fields input[value="status"]').check();
+    assert.ok(await page.locator('[data-v="editor"]').isDisabled());
+    if (role === "editor") {
+      await page.locator("#agent-restrict").check();
+      assert.ok(await page.locator('#agent-field-scope input[value="title"]').isDisabled());
+      await page.locator('#agent-field-scope input[value="status"]').check();
+    }
+    await fits(page, "#modal");
+    page.once("dialog", async (dialog) => {
+      prompts.push(dialog.message());
+      await dialog.accept();
+    });
+    const issuing = page.waitForRequest((r) => r.url() === origin + "/api/agent");
+    await page.click(`[data-a="key"][data-v="${role}"]`);
+    const body = (await issuing).postDataJSON();
+    assert.equal(body.scope, "database-columns");
+    assert.deepEqual(body.readFields, ["status"]);
+    assert.deepEqual(body.writeFields, role === "viewer" ? undefined : ["status"]);
+    assert.match(prompts.at(-1), /Readable fields: Status \(status\)/);
+    await page.waitForSelector("#agent-secret");
+    await page.click("#test-access");
+    await page.locator("#token-result").getByText("MCP read verified").waitFor();
+    assert.equal(await page.textContent(".agent-checks li:nth-child(2) strong"), role === "viewer" ? "6" : "7");
+    await page.click('#modal [data-a="return"]');
+    await page.locator(".agent-token").getByText("Readable fields: Status (status)").waitFor();
+    page.once("dialog", (dialog) => dialog.accept());
+    await page.click('[data-a="unkey"]');
+    await page.getByText("No active connections").waitFor();
+  }
   await page.click('#modal [data-a="close"]');
 }
 async function agentFlow(page, mobile) {

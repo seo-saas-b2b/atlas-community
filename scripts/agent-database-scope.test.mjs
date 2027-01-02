@@ -406,3 +406,222 @@ for (const revoke of [false, true]) {
     await rest(token, "update_row", rowUpdate, revoke ? 401 : 403);
   });
 }
+
+const columnScope = {
+  scope: "database-columns",
+  role: "viewer",
+  readFields: ["status"],
+};
+
+test("A column reader sees only selected values through REST and both MCP routes", async (t) => {
+  const { issue, api, rest, mcp, rpc } = await fixture(t);
+  const legacy = await issue({ writeFields: ["status"] });
+  const reader = await issue(columnScope);
+  assert.equal(reader.role, "viewer");
+  assert.deepEqual(reader.readFields, ["status"]);
+  assert.equal(reader.scope, "database");
+  const entries = await api("keys");
+  const grant = entries.find((g) => g.role === "viewer");
+  assert.deepEqual(grant.readFields, ["status"]);
+  assert.equal(grant.writeFields, undefined);
+  assert.equal(grant.scope, "database");
+  assert.equal(grant.token, undefined);
+  assert.equal(entries.find((g) => g.role === "editor").readFields, undefined);
+  const { token } = reader;
+  const schema = await rest(token, "get_schema", { id: "tasks" });
+  assert.deepEqual(schema.readFields, ["status"]);
+  assert.deepEqual(
+    schema.builtins.map((field) => field.id),
+    ["status"],
+  );
+  assert.deepEqual(schema.fields, []);
+  assert.equal(schema.writeFields, undefined);
+  assert.deepEqual(await rest(token, "list_rows", { id: "tasks" }), [
+    { id: "card", status: "Todo" },
+  ]);
+  assert.equal(
+    (await rest(legacy.token, "list_rows", { id: "tasks" }))[0].title,
+    row.title,
+  );
+  await rest(token, "get_page", { id: "other" }, 404);
+  await rest(token, "list_rows", { id: "tasks", viewId: "board" }, 403);
+  await rest(
+    token,
+    "update_row",
+    { ...rowUpdate, row: { status: "Done" } },
+    403,
+  );
+  for (const path of ["/mcp", "/v1/mcp"]) {
+    const discovery = await rpc(token, path, "server/discover", {});
+    assert.match(discovery.instructions, /read-only/);
+    const { tools } = await rpc(token, path, "tools/list", {});
+    assert.ok(tools.every((tool) => tool.annotations.readOnlyHint));
+    const get = async (name, args) =>
+      JSON.parse((await mcp(token, path, name, args)).content[0].text);
+    const card = await get("fetch", { id: "card" });
+    assert.equal(card.status, "Todo");
+    for (const field of ["title", "notes", "text", "attachments", "source_1"])
+      assert.ok(!Object.hasOwn(card, field));
+    assert.deepEqual(await get("search", { query: "Visible task" }), []);
+    assert.deepEqual(await get("search", { query: "Original card body" }), []);
+    assert.equal((await get("search", { query: "Todo" })).length, 1);
+    assert.equal(
+      (await mcp(token, path, "update_row", rowUpdate)).isError,
+      true,
+    );
+  }
+  await api("unkey", { hash: grant.hash });
+  await rest(token, "list_pages", {}, 401);
+  await rest(legacy.token, "list_pages", {});
+});
+
+test("Column editors need separate read and write lists and preserve unselected data", async (t) => {
+  const { issue, api, rest, rpc, read } = await fixture(t);
+  const editor = {
+    ...columnScope,
+    role: "editor",
+    readFields: ["status", "estimate"],
+    writeFields: ["status"],
+  };
+  const { token } = await issue(editor);
+  const [grant] = await api("keys");
+  assert.equal(grant.role, "editor");
+  assert.deepEqual(grant.writeFields, editor.writeFields);
+  assert.deepEqual(grant.readFields, editor.readFields);
+  const schema = await rest(token, "get_schema", { id: "tasks" });
+  assert.deepEqual(schema.readFields, editor.readFields);
+  assert.deepEqual(schema.writeFields, editor.writeFields);
+  const { tools } = await rpc(token, "/v1/mcp", "tools/list", {});
+  assert.deepEqual(
+    tools
+      .filter((tool) => !tool.annotations.readOnlyHint)
+      .map((tool) => tool.name),
+    ["update_row"],
+  );
+  const before = await read();
+  await rest(
+    token,
+    "update_row",
+    { ...rowUpdate, row: { status: "Done", estimate: 5 } },
+    403,
+  );
+  await rest(token, "add_row", { id: "tasks", row: { status: "Todo" } }, 403);
+  assert.deepEqual(await read(), before);
+  await rest(token, "update_row", {
+    ...rowUpdate,
+    row: { status: "Done" },
+    ifVersion: before.version,
+  });
+  const expected = structuredClone(before.data.pages);
+  Object.assign(expected[1].db.rows[0], { status: "Done", source_1: "Done" });
+  assert.deepEqual((await read()).data.pages, expected);
+  assert.deepEqual(await rest(token, "list_rows", { id: "tasks" }), [
+    { id: "card", status: "Done" },
+  ]);
+  const creator = await issue({
+    ...editor,
+    readFields: ["title"],
+    writeFields: ["title"],
+  });
+  await rest(creator.token, "add_row", {
+    id: "tasks",
+    row: { title: "Only name" },
+  });
+  const added = (await rest(creator.token, "list_rows", { id: "tasks" })).at(
+    -1,
+  );
+  assert.deepEqual(Object.keys(added).sort(), ["id", "title"]);
+  assert.equal(added.title, "Only name");
+});
+
+test("Invalid and stale column policies fail closed", async (t) => {
+  const { api, issue, db, rest, read } = await fixture(t);
+  for (const invalid of [
+    { scope: "page" },
+    { scope: "database" },
+    { scope: undefined },
+    { readFields: undefined },
+    { readFields: null },
+    { readFields: [] },
+    { readFields: ["notes"] },
+    { readFields: ["source_1"] },
+    { readFields: ["status", "status"] },
+    { readFields: ["unknown"] },
+    { writeFields: ["status"] },
+    { role: "editor" },
+    { role: "editor", writeFields: ["estimate"] },
+    { role: "editor", writeFields: [] },
+    { pageId: "folder" },
+    { pageId: null },
+    { role: "owner" },
+  ])
+    await issue({ ...columnScope, ...invalid }, 400);
+  assert.deepEqual(await api("keys"), []);
+  const { token } = await issue({ ...columnScope, readFields: ["estimate"] });
+  const [entry] = await api("keys");
+  for (const policy of [null, "{", "[]", '["status",false]']) {
+    await db
+      .prepare("UPDATE grants SET readFields=? WHERE hash=?")
+      .bind(policy, entry.hash)
+      .run();
+    await rest(token, "list_pages", {}, 401);
+  }
+  await db
+    .prepare("UPDATE grants SET readFields=?,writeFields=? WHERE hash=?")
+    .bind('["estimate"]', '["estimate"]', entry.hash)
+    .run();
+  await rest(token, "list_pages", {}, 401);
+  await db
+    .prepare("UPDATE grants SET writeFields=NULL WHERE hash=?")
+    .bind(entry.hash)
+    .run();
+  const { data, version } = await read();
+  const target = data.pages.find((p) => p.id === "tasks");
+  target.db.properties = target.db.properties.filter(
+    (p) => p.id !== "estimate",
+  );
+  await api("save", {
+    version,
+    changes: [target],
+    order: data.pages.map((p) => p.id),
+  });
+  await rest(token, "list_rows", { id: "tasks" }, 400);
+});
+
+test("Recheck column policies after loading and when saving", async (t) => {
+  const { issue, bucket, db, rest, read, objects } = await fixture(t);
+  const { token } = await issue({
+    ...columnScope,
+    role: "editor",
+    writeFields: ["status"],
+  });
+  const before = await read();
+  const set = (columns) =>
+    db
+      .prepare("UPDATE grants SET readFields=? WHERE kind='agent'")
+      .bind(JSON.stringify(columns))
+      .run();
+  const get = bucket.get;
+  bucket.get = async (key) => {
+    bucket.get = get;
+    const obj = await get(key);
+    await set(["estimate"]);
+    return obj;
+  };
+  await rest(token, "list_rows", { id: "tasks" }, 401);
+  await rest(token, "list_pages", {}, 401);
+  await set(["status"]);
+  const put = bucket.put;
+  bucket.put = async (key, value) => {
+    await put(key, value);
+    if (key.startsWith("snap/")) await set(["estimate", "status"]);
+  };
+  await rest(
+    token,
+    "update_row",
+    { ...rowUpdate, row: { status: "Done" } },
+    409,
+  );
+  assert.deepEqual(await read(), before);
+  assert.deepEqual([...objects.keys()], [before.ref]);
+});

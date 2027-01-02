@@ -147,6 +147,15 @@ export function validateWriteFields(db, value) {
     fail("Liste de champs modifiables invalide.");
   return [...value];
 }
+// Read grants use the same canonical cell IDs as write grants, excluding
+// decorations and record content. Revalidate against the current schema.
+export function validateReadFields(db, value) {
+  if (value == null) return null;
+  const fields = validateWriteFields(db, value);
+  if (fields.some((id) => ["notes", "emoji", "background"].includes(id)))
+    fail("Liste de champs lisibles invalide.");
+  return fields;
+}
 const optionColor = (c) => (colors.includes(c) ? c : "default");
 function colorValue(c) {
   if (!colors.includes(c))

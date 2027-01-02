@@ -232,7 +232,18 @@
   border: 1px solid var(--line);
   border-radius: 9px;
   max-height: 220px;
+  min-inline-size: 0;
+  overscroll-behavior: contain;
   overflow: auto;
   padding: 4px 10px;
   margin: 6px 0;
+}
+
+#modal .agent-hub .agent-field-option input:disabled + span {
+  color: var(--muted);
+  opacity: .72;
+}
+#modal .agent-hub .agent-field-option span {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }

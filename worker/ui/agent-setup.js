@@ -5,10 +5,16 @@
   const protocol = "2026-07-28";
   const t = window.AtlasI18n.t;
   window.AtlasI18n.register({
+    "Limiter les champs lisibles": ["Restrict readable fields", "Restringir campos legibles"],
+    "Champs lisibles : {0}": ["Readable fields: {0}", "Campos legibles: {0}"],
+    "Choisissez au moins un champ lisible. Pour un jeton d’édition, choisissez aussi des champs modifiables parmi ces champs.": ["Select at least one readable field. For an edit token, also select writable fields from those fields.", "Selecciona al menos un campo legible. Para un token de edición, selecciona también campos editables entre ellos."],
+    "Le nom de la base, les identifiants, la version et le nombre de fiches restent visibles. Notes, pièces jointes, vues enregistrées et formules sont exclues.": ["The database name, IDs, version and record count remain visible. Notes, attachments, saved views and formulas are excluded.", "El nombre de la base, los identificadores, la versión y el número de registros siguen visibles. Se excluyen notas, archivos adjuntos, vistas guardadas y fórmulas."],
+    "Ces limites concernent les jetons. Désactivez-les pour autoriser la lecture complète avec OAuth.": ["Column limits apply to tokens. Turn them off to approve full database reads with OAuth.", "Los límites se aplican a los tokens. Desactívalos para aprobar la lectura completa con OAuth."],
     "Limiter les champs modifiables": ["Restrict writable fields", "Restringir campos editables"],
     "Modifier les fiches existantes": ["Edit existing records", "Editar registros existentes"],
     "Autorisation invalide · révoquer": ["Invalid grant · revoke", "Permiso no válido · revocar"],
     "Lecture de toute la base. Seuls les champs sélectionnés sont modifiables.": ["Read the entire database. Only selected fields can be edited.", "Leer toda la base. Solo se pueden editar los campos seleccionados."],
+    "Choisissez au moins un champ modifiable parmi les champs lisibles.": ["Select at least one writable field from the readable fields.", "Selecciona al menos un campo editable entre los campos legibles."],
     "Choisissez au moins un champ. La lecture reste inchangée.": ["Select at least one field. Read access stays the same.", "Selecciona al menos un campo. El acceso de lectura no cambia."],
     "Champs modifiables : {0}": ["Writable fields: {0}", "Campos editables: {0}"],
     "Tous les champs modifiables": ["All writable fields", "Todos los campos editables"],
@@ -16,7 +22,6 @@
     "Notes": ["Notes", "Notas"],
     "Icône": ["Icon", "Icono"],
     "Arrière-plan": ["Background", "Fondo"],
-    "Autoriser la lecture de « {0} » et la modification des champs sélectionnés pendant {1} ?": ["Allow reading ‘{0}’ and editing the selected fields for {1}?", "¿Permitir la lectura de «{0}» y la edición de los campos seleccionados durante {1}?"],
     "Titre": ["Title", "Título"],
     "Statut": ["Status", "Estado"],
     "Priorité": ["Priority", "Prioridad"],
@@ -378,6 +383,20 @@
     }
     return fields;
   }
+  function readableFields(page) {
+    return writableFields(page).filter((field) => !["notes", "emoji", "background"].includes(field.id));
+  }
+  function readSummary(ids, page) {
+    if (!Array.isArray(ids)) return "";
+    if (!ids.length) return t("Autorisation invalide · révoquer");
+    const names = new Map(readableFields(page).map((field) => [field.id, field.name]));
+    return t("Champs lisibles : {0}", ids.map((id) => `${names.get(id) || id} (${id})`).join(", "));
+  }
+  function selectedReadFields(root) {
+    const restrict = root.querySelector("#agent-read-restrict");
+    if (!restrict || restrict.disabled || !restrict.checked) return undefined;
+    return [...root.querySelectorAll("#agent-read-fields input:checked")].map((el) => el.value);
+  }
   function fieldSummary(ids, page) {
     if (!Array.isArray(ids)) return t("Tous les champs modifiables");
     if (!ids.length) return t("Autorisation invalide · révoquer");
@@ -391,7 +410,7 @@
   function selectedFields(root) {
     const restrict = root.querySelector("#agent-restrict");
     if (!restrict || restrict.disabled || !restrict.checked) return undefined;
-    return [...root.querySelectorAll(".agent-fields-list input:checked")].map((el) => el.value);
+    return [...root.querySelectorAll("#agent-field-scope .agent-fields-list input:checked")].map((el) => el.value);
   }
 
   function connect({
@@ -467,9 +486,16 @@
           <small id="agent-limit" role="status"></small>
         </div>
         <small id="scope-note" aria-live="polite"></small>
+        <div id="agent-read-scope" hidden>
+          <label class="agent-field-option"><input id="agent-read-restrict" type="checkbox"><span>${t("Limiter les champs lisibles")}</span></label>
+          <div id="agent-read-detail" hidden><small>${t("Choisissez au moins un champ lisible. Pour un jeton d’édition, choisissez aussi des champs modifiables parmi ces champs.")}</small>
+          <fieldset id="agent-read-fields" class="agent-fields-list" aria-label="${esc(t("Champs lisibles : {0}", ""))}"></fieldset>
+          <small>${t("Le nom de la base, les identifiants, la version et le nombre de fiches restent visibles. Notes, pièces jointes, vues enregistrées et formules sont exclues.")}</small>
+          ${oauthEnabled ? `<small>${t("Ces limites concernent les jetons. Désactivez-les pour autoriser la lecture complète avec OAuth.")}</small>` : ""}</div>
+        </div>
         <div id="agent-field-scope" hidden>
           <label class="agent-field-option"><input id="agent-restrict" type="checkbox"><span>${t("Limiter les champs modifiables")}</span></label>
-          <div class="agent-field-detail" hidden><small>${t("Choisissez au moins un champ. La lecture reste inchangée.")}</small>
+          <div class="agent-field-detail" hidden><small id="agent-write-help">${t("Choisissez au moins un champ. La lecture reste inchangée.")}</small>
           <fieldset class="agent-fields-list" aria-label="${esc(t("Champs modifiables : {0}", ""))}"></fieldset>
           <small>${t("La création de fiches nécessite le champ titre.")}</small></div>
         </div>
@@ -513,6 +539,7 @@
             : t("Lecture");
         return `<div class="line agent-token"><div><strong>${esc(k.label)}</strong><small>${esc(k.pid ? titleOf(eligible.get(k.pid)) : everyone)}</small>
           <small><span class="agent-role ${writable ? "write" : ""}">${mode}</span> · ${t("expire le")} ${esc(formatTime.format(k.expires))}</small>
+          ${k.oauth !== true && Array.isArray(k.readFields) ? `<small>${esc(readSummary(k.readFields, eligible.get(k.pid)))}</small>` : ""}
           ${writable && k.scope === "database" ? `<small>${esc(fieldSummary(k.writeFields, eligible.get(k.pid)))}</small>` : ""}
           <small class="agent-last-used">${esc(usage(k))}</small>
           ${k.expiringSoon ? `<small class="agent-expiry">${t("Expire sous 72 h")}</small>` : ""}</div>
@@ -548,42 +575,91 @@
       scope = get("#keyscope"),
       filter = get("#agent-filter");
     let fieldPage;
-    const restrict = get("#agent-restrict"), fieldScope = get("#agent-field-scope"), detail = get(".agent-field-detail"), fieldList = get(".agent-fields-list");
+    const restrict = get("#agent-restrict"), fieldScope = get("#agent-field-scope"), detail = get(".agent-field-detail"), fieldList = get("#agent-field-scope .agent-fields-list");
+    const readRestrict = get("#agent-read-restrict"), readScope = get("#agent-read-scope"), readDetail = get("#agent-read-detail"), readList = get("#agent-read-fields");
     function syncFields(chosen, all) {
       const available = !all && !!chosen?.db;
-      fieldScope.hidden = !available;
+      fieldScope.hidden = readScope.hidden = !available;
+      readRestrict.disabled = !available;
       restrict.disabled = !available;
       if (fieldPage !== chosen?.id || !available) {
-        restrict.checked = false;
+        restrict.checked = readRestrict.checked = false;
+        readList.innerHTML = available
+          ? readableFields(chosen)
+              .map(
+                (f) =>
+                  `<label class="agent-field-option"><input type="checkbox" value="${esc(f.id)}"><span>${esc(f.name)} <small>(${esc(f.id)})</small></span></label>`,
+              )
+              .join("")
+          : "";
         fieldPage = available ? chosen.id : undefined;
-        fieldList.innerHTML = available ? writableFields(chosen).map((f) => `<label class="agent-field-option"><input type="checkbox" value="${esc(f.id)}"><span>${esc(f.name)} <small>(${esc(f.id)})</small></span></label>`).join("") : "";
+        fieldList.innerHTML = available
+          ? writableFields(chosen)
+              .map(
+                (f) =>
+                  `<label class="agent-field-option"><input type="checkbox" value="${esc(f.id)}"><span>${esc(f.name)} <small>(${esc(f.id)})</small></span></label>`,
+              )
+              .join("")
+          : "";
       }
       detail.hidden = !available || !restrict.checked;
+      readDetail.hidden = !available || !readRestrict.checked;
+      get("#agent-write-help").textContent = t(
+        readRestrict.checked
+          ? "Choisissez au moins un champ modifiable parmi les champs lisibles."
+          : "Choisissez au moins un champ. La lecture reste inchangée.",
+      );
+      const reads = selectedReadFields(root);
+      const allowed = reads && new Set(reads);
+      for (const input of fieldList.querySelectorAll("input")) {
+        input.disabled = !!allowed && !allowed.has(input.value);
+        if (input.disabled) input.checked = false;
+      }
       const selected = selectedFields(root);
-      get('[data-v="editor"]').disabled = !available && !all || Array.isArray(selected) && !selected.length;
+      get('[data-v="viewer"]').disabled =
+        (!all && !chosen) || (Array.isArray(reads) && !reads.length);
+      get('[data-v="editor"]').disabled =
+        (!available && !all) ||
+        (Array.isArray(selected) && !selected.length) ||
+        (Array.isArray(reads) &&
+          (!reads.length ||
+            !Array.isArray(selected) ||
+            !selected.length ||
+            selected.some((id) => !reads.includes(id))));
     }
-    fieldList.onchange = () => syncFields(eligible.get(scope.value), type.value === "all");
+    readList.onchange = fieldList.onchange = () =>
+      syncFields(eligible.get(scope.value), type.value === "all");
     const summary = () => {
       const editing = get('[data-v="editor"]');
       const all = type.value === "all";
       const chosen = eligible.get(scope.value);
-      syncOAuth?.(all ? undefined : chosen);
       editing.disabled = editing.hidden = !all && !chosen?.db;
       get('[data-v="viewer"]').disabled = !all && !chosen;
       syncFields(chosen, all);
+      // OAuth approvals currently cover a whole target. Never let a checked
+      // column restriction look like it applies to an OAuth approval.
+      const oauthPanel = get(".agent-oauth");
+      if (oauthPanel) oauthPanel.hidden = readRestrict.checked;
+      syncOAuth?.(all || readRestrict.checked ? undefined : chosen);
       get("#scope-note").textContent = all
         ? t("Les pages restreintes sont exclues.")
         : !chosen
           ? t("Choisir une page ou une base")
-          : chosen.db && restrict.checked
-            ? t("Lecture de toute la base. Seuls les champs sélectionnés sont modifiables.")
-          : chosen.db
+          : chosen.db && readRestrict.checked
             ? t(
-                "Lecture de cette base. Le jeton d’édition permet aussi d’ajouter et de modifier ses fiches. Schéma et sous-pages exclus de l’édition.",
+                "Le nom de la base, les identifiants, la version et le nombre de fiches restent visibles. Notes, pièces jointes, vues enregistrées et formules sont exclues.",
               )
-            : t("Lecture de cette page uniquement, sans ses sous-pages.");
+            : chosen.db && restrict.checked
+              ? t(
+                  "Lecture de toute la base. Seuls les champs sélectionnés sont modifiables.",
+                )
+              : chosen.db
+                ? t(
+                    "Lecture de cette base. Le jeton d’édition permet aussi d’ajouter et de modifier ses fiches. Schéma et sous-pages exclus de l’édition.",
+                  )
+                : t("Lecture de cette page uniquement, sans ses sous-pages.");
     };
-    restrict.onchange = summary;
+    readRestrict.onchange = restrict.onchange = summary;
     function populate() {
       const all = type.value === "all";
       get("#agent-picker").hidden = all;
@@ -624,7 +700,7 @@
     if (filter) filter.oninput = populate;
     populate();
   }
-  async function check(token, pageId, role, progress, signal, writeFields) {
+  async function check(token, pageId, role, progress, signal, writeFields, readFields) {
     let n = 0;
     const prefix = "io.modelcontextprotocol/";
     async function call(method, params = {}) {
@@ -712,14 +788,15 @@
       (pageId && (found.length !== 1 || found[0].id !== pageId))
     )
       throw Error();
-    if (pageId && role === "editor" && Array.isArray(writeFields)) {
+    if (pageId && (Array.isArray(readFields) || role === "editor" && Array.isArray(writeFields))) {
       const schema = await call("tools/call", {
         name: "get_schema",
         arguments: { id: pageId },
       });
-      const actual = JSON.parse(schema.content[0].text).writeFields;
-      if (!Array.isArray(actual) || actual.length !== writeFields.length ||
-        !writeFields.every((id) => actual.includes(id))) throw Error();
+      const actual = JSON.parse(schema.content[0].text);
+      for (const [key, expected] of [["readFields", readFields], ["writeFields", writeFields]]) {
+        if (Array.isArray(expected) && (!Array.isArray(actual[key]) || actual[key].length !== expected.length || !expected.every((id) => actual[key].includes(id)))) throw Error();
+      }
     }
     progress(
       2,
@@ -733,12 +810,13 @@
     );
   }
 
-  function showToken({ token, pageId, role, writeFields, page, box, esc, mini, ico, modal }) {
+  function showToken({ token, pageId, role, writeFields, readFields, page, box, esc, mini, ico, modal }) {
     const steps = ["Découverte", "Outils", "Portée"];
     box(
       t("Jeton d’accès"),
       `<div class="connection agent-hub" id="agent-secret">
       <p>${t("Copiez le jeton maintenant. Atlas ne le réaffichera pas.")}</p>
+      ${Array.isArray(readFields) ? `<small>${esc(readSummary(readFields, page))}</small>` : ""}
       ${pageId && role === "editor" ? `<small>${esc(fieldSummary(writeFields, page))}</small>` : ""}
       <button type="button" class="act blue" id="token-only">${ico("copy")}${t("Copier le jeton seul")}</button>
       <button type="button" class="act" id="token-header">${ico("copy")}${t("Copier avec Bearer")}</button>
@@ -844,6 +922,7 @@
           },
           abort.signal,
           writeFields,
+          readFields,
         );
         output.textContent = t("Lecture MCP vérifiée");
       } catch {
@@ -864,6 +943,6 @@
     showToken,
     check,
     accessChoices,
-    writableFields, fieldSummary, selectedFields,
+    writableFields, readableFields, fieldSummary, readSummary, selectedFields, selectedReadFields,
   };
 })();

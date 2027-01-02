@@ -1,4 +1,4 @@
-# Atlas Community 0.9.0 security review
+# Atlas Community 0.10.0 security review
 
 **Release engineering self-review · 2 January 2027**
 
@@ -16,7 +16,7 @@ The review considered unauthorized web requests, overbroad agent permissions, st
 
 ## Controls and changes verified in source
 
-| Area | Behavior in 0.9.0 |
+| Area | Behavior in 0.10.0 |
 | --- | --- |
 | First use | Standard setup requires an empty database, binds it to a key fingerprint and consumes a one-time activation code. Repeating setup cannot reset the owner. |
 | Encrypted vault | Session-bound reads and writes recheck account identity, enforce a size limit and reject stale revisions. Only ciphertext and envelope metadata enter the vault table. The client handles encryption, search, rotation and note transfer. |
@@ -34,7 +34,9 @@ The review considered unauthorized web requests, overbroad agent permissions, st
 
 ## Release-specific controls
 
-The first field-limited database grant adds one nullable `writeFields` column to `grants`. Only the installation owner can issue these tokens. A distinct stored role prevents a pre-0.9 server from using them as unrestricted editors after a rollback. Invalid policies do not grant writes. The application compares the exact policy at snapshot publication and rejects mixed requests atomically. Revocation removes the grant and field policy together. The restriction applies to writes, including the canonical property and its import mirror. It does not conceal read data, derived values or attachments already accessible through the agent API.
+The first limited write grant adds a nullable `writeFields` column to `grants`. The first restricted read grant ensures both `readFields` and `writeFields` exist. Only the installation owner can issue these tokens. Separate stored roles prevent a 0.9 server from treating a column-restricted credential as an ordinary database credential after rollback. Grant creation checks the current owner session and workspace version. Reads check both policy values again after loading the workspace. Writes require a subset of readable IDs and check both policies at the snapshot switch. Revocation removes the policy with its grant.
+
+Column restrictions apply only to newly selected database tokens. Full database reads remain the default. A restricted read excludes unselected cells, record bodies, attachments, formulas, aliases, views and templates. The database title, identifiers, schema for approved fields, counts and revision remain available. OAuth approvals and human roles have separate permissions. Granting access to a field exposes its contents across active records. Review field IDs after imports and schema changes.
 
 
 Optional [OAuth for MCP](oauth.md) accepts provider-signed JWT access tokens only on the canonical HTTPS resource. The server verifies the token locally with pinned public keys and requires an active, owner-approved, single-target reader grant matching the issuer, resource, client and subject. A fresh grant requires a token issued in a later second. The first approval adds two nullable fields and a partial index to the grant table. Removing the configuration disables token acceptance. Explicit revocation removes the local approval.

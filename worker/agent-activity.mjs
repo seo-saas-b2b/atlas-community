@@ -1,5 +1,11 @@
 import { databaseAgentRole } from "./agent_contract.mjs";
-import { fieldAgentRole, storedFields } from "./agent-field-grants.mjs";
+import {
+  fieldAgentRole,
+  storedFields,
+  columnRole,
+  columnReader,
+  columnEditor,
+} from "./agent-field-grants.mjs";
 import { oauthRole } from "./oauth-grants.mjs";
 
 const updateInterval = 15 * 60 * 1000;
@@ -96,6 +102,15 @@ export async function listAgentGrants(db, wid, now = Date.now()) {
     for (const { hash, writeFields } of results)
       policies.set(hash, storedFields(writeFields));
   }
+  if (rows.some((row) => columnRole(row.role))) {
+    const { results } = await db
+      .prepare(
+        "SELECT hash,readFields,writeFields FROM grants WHERE wid=? AND kind='agent' AND role IN (?,?) AND expires>?",
+      )
+      .bind(wid, columnReader, columnEditor, now)
+      .all();
+    for (const policy of results) policies.set(policy.hash, policy);
+  }
   return rows.map((row) => ({
     ...row,
     ...(row.role === oauthRole ? { role: "viewer", oauth: true } : {}),
@@ -107,6 +122,19 @@ export async function listAgentGrants(db, wid, now = Date.now()) {
           role: "editor",
           scope: "database",
           writeFields: policies.get(row.hash) || [],
+        }
+      : {}),
+    ...(columnRole(row.role)
+      ? {
+          role: row.role === columnEditor ? "editor" : "viewer",
+          scope: "database",
+          readFields: storedFields(policies.get(row.hash)?.readFields) || [],
+          ...(row.role === columnEditor
+            ? {
+                writeFields:
+                  storedFields(policies.get(row.hash)?.writeFields) || [],
+              }
+            : {}),
         }
       : {}),
     expiringSoon: row.expires - now <= reminderWindow,

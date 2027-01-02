@@ -6,7 +6,7 @@
 
 [Notion import](docs/notion.md) · [Install](#choose-an-installation) · [Releases](docs/releases.md) · [Agent quickstart](docs/agents.md) · [Production review](docs/production-review.md) · [Architecture](docs/architecture.md) · [Account recovery](docs/account.md) · [Backups](docs/backup.md) · [Security](SECURITY.md)
 
-**0.9.0 · MIT · Private team workspaces · English by default**
+**0.10.0 · MIT · Private team workspaces · English by default**
 
 A client brief sits next to internal pricing. An assistant needs the brief to produce a summary. In Atlas, issue a seven-day read token for that one page, check the response and revoke it after delivery. A database token also includes its records. Other pages stay outside that token’s scope.
 
@@ -100,9 +100,11 @@ In a paragraph, press Ctrl + A (Command + A on Mac) once to select its text, the
 
 Menus open below their buttons when space allows. Near the bottom of the screen they can open above. Long menus scroll independently.
 
-## Limit agent edits to specific fields
+## Choose which columns an agent can see and edit
 
-In **Agents & apps**, choose one database and enable **Restrict writable fields**. For a status updater, select **Status** only. The token can read the database and update status on existing records. Add **Title** only if the agent should also create records. Check the grant with **Test access** and review it in **Access**. See [field permissions](docs/agents.md#delegate-record-updates).
+A project tracker can contain both delivery dates and internal costs. In **Settings → Agents & apps**, select one database and enable **Restrict readable fields**. Select **Status** and **Due date** for a delivery report. Choose **Create read token** and use **Test read access** to verify the actual grant.
+
+To let the same agent update status, also enable **Restrict writable fields**, choose **Status** only and create an edit token. Record titles, notes, attachments, formulas, saved views and cost columns stay out of this example. The database name, IDs, version and record count remain visible. Existing tokens retain their original permissions. See [field permissions](docs/agents.md#limit-what-an-agent-can-read).
 
 ## Test a connection
 
@@ -111,6 +113,8 @@ Choose **Settings → Agents & apps** in the account menu. Select a page, choose
 ```sh
 npm run check
 ```
+
+The [local endurance check](docs/endurance.md) measures repeated permission checks and record edits using fictional data. Run it with `npm run endurance -- --seconds=60`.
 
 This builds the Worker, tests the editor and API, starts a disposable D1 installation, activates a fictional owner, saves and reloads content, checks agent boundaries and restores a copy of the test database. It also checks the source tree for common packaging mistakes. No cloud credentials are used.
 
@@ -141,7 +145,7 @@ Run `npm run d1:verify -- /private/disposable/restored.sqlite` against a standal
 ## Scope of this release
 
 - One owner per installation and individual member accounts. Anonymous page links and public sign-up are disabled.
-- A single-page token is read-only. Database editors can be limited to selected fields on a single database. This limits writes only. Workspace-wide editing is a separate choice. Both edit options require confirmation.
+- A single-page token is read-only. Database tokens support separate lists of readable and writable fields. OAuth approvals cover an entire target. Workspace-wide editing is a separate choice. Both edit options require confirmation.
 - This is an early self-hosted release. It has no password reset by email, live multiplayer editing, automatic Notion synchronization or built-in scheduled backup.
 - Test your own hosted deployment, proxy and database recovery before using critical data. Vercel and Turso remain experimental.
 - Start with non-sensitive data. Read the [security review](docs/security-review.md) and [operating policy](SECURITY.md) before introducing client work.

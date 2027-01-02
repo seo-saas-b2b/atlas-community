@@ -1,4 +1,6 @@
 window.AtlasI18n.register({
+  "Autoriser la lecture des champs sélectionnés de « {0} » pendant {1} ?": ["Allow reading the selected fields of ‘{0}’ for {1}?", "¿Permitir leer los campos seleccionados de «{0}» durante {1}?"],
+  "Autoriser la lecture de « {0} » et la modification des champs sélectionnés pendant {1} ?": ["Allow reading ‘{0}’ and editing the selected fields for {1}?", "¿Permitir la lectura de «{0}» y la edición de los campos seleccionados durante {1}?"],
   "Autoriser la lecture et l’ajout ou la modification de fiches dans « {0} » uniquement pendant {1} ?": [
     "Allow reading, adding and editing records only in “{0}” for {1}?",
     "¿Permitir leer, añadir y editar registros solo en «{0}» durante {1}?",

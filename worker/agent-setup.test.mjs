@@ -419,7 +419,7 @@ for (const lang of ["en", "fr", "es"]) {
     assert.deepEqual([...ui.selectedFields(root)], []);
     assert.ok(q('[data-v="editor"]').disabled);
     assert.ok(!q('[data-v="viewer"]').disabled);
-    q('[value="custom"]').click();
+    q('#agent-field-scope [value="custom"]').click();
     assert.deepEqual([...ui.selectedFields(root)], ["custom"]);
     assert.ok(!q('[data-v="editor"]').disabled);
     q('[data-tab="access"]').click();
@@ -445,4 +445,122 @@ test("Grant check accepts only update_row when title is excluded", async (t) => 
   await ui.check("fake", "db", "editor", () => {}, undefined, ["status"]);
   await assert.rejects(ui.check("fake", "db", "editor", () => {}, undefined, ["due"]));
   await assert.rejects(ui.check("fake", "db", "editor", () => {}, undefined, ["title"]));
+});
+
+for (const lang of ["en", "fr", "es"]) {
+  test(
+    "Restricted reads require an explicit writable subset in " + lang,
+    (t) => {
+      const { env, ui, q, root } = open(t, lang);
+      const page = {
+        id: "db",
+        title: "Tasks",
+        db: {
+          fieldAliases: { status: "alias" },
+          properties: [
+            { id: "custom", name: "Custom", type: "text" },
+            { id: "alias", type: "text" },
+            { id: "formula", type: "formula" },
+            { id: "attachments", type: "text" },
+          ],
+        },
+      };
+      ui.connect({
+        ...env,
+        w: { name: "Workspace" },
+        me: {},
+        pages: [page],
+        p: page,
+        keys: [
+          {
+            role: "viewer",
+            scope: "database",
+            pid: "db",
+            label: "Limited",
+            readFields: ["custom"],
+            expires: Date.now() + 60000,
+          },
+        ],
+      });
+      for (const id of [
+        "notes",
+        "emoji",
+        "background",
+        "alias",
+        "formula",
+        "attachments",
+      ])
+        assert.equal(q(`#agent-read-fields [value="${id}"]`), null);
+      q("#agent-read-restrict").click();
+      assert.deepEqual([...ui.selectedReadFields(root)], []);
+      assert.ok(
+        q('[data-v="viewer"]').disabled && q('[data-v="editor"]').disabled,
+      );
+      q('#agent-read-fields [value="custom"]').click();
+      assert.ok(
+        !q('[data-v="viewer"]').disabled && q('[data-v="editor"]').disabled,
+      );
+      q("#agent-restrict").click();
+      assert.ok(q('#agent-field-scope [value="status"]').disabled);
+      assert.ok(q('[data-v="editor"]').disabled);
+      q('#agent-field-scope [value="custom"]').click();
+      assert.ok(!q('[data-v="editor"]').disabled);
+      q('[data-tab="access"]').click();
+      assert.match(q(".agent-token").textContent, /Custom \(custom\)/);
+      ui.showToken({
+        ...env,
+        token: "fake",
+        pageId: "db",
+        role: "viewer",
+        page,
+        readFields: ["custom"],
+      });
+      assert.match(q("#agent-secret").textContent, /Custom \(custom\)/);
+    },
+  );
+}
+
+test("Grant check verifies readable schema for a viewer", async (t) => {
+  const { w, ui } = open(t);
+  w.fetch = async (_url, request) => {
+    const { id, method, params } = JSON.parse(request.body);
+    const base = {
+      resultType: "complete",
+      _meta: { "io.modelcontextprotocol/serverInfo": { name: "atlas" } },
+    };
+    const result =
+      method === "server/discover"
+        ? {
+            ...base,
+            supportedVersions: ["2026-07-28"],
+            capabilities: { tools: {} },
+          }
+        : method === "tools/list"
+          ? {
+              ...base,
+              tools: ["list_pages", "get_schema"].map((name) => ({
+                name,
+                annotations: { readOnlyHint: true },
+              })),
+            }
+          : {
+              ...base,
+              content: [
+                {
+                  text: JSON.stringify(
+                    params.name === "get_schema"
+                      ? { readFields: ["status"] }
+                      : [{ id: "db" }],
+                  ),
+                },
+              ],
+            };
+    return { ok: true, json: async () => ({ jsonrpc: "2.0", id, result }) };
+  };
+  await ui.check("fake", "db", "viewer", () => {}, undefined, undefined, [
+    "status",
+  ]);
+  await assert.rejects(
+    ui.check("fake", "db", "viewer", () => {}, undefined, undefined, ["due"]),
+  );
 });

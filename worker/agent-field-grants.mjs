@@ -1,21 +1,44 @@
 // A distinct role makes these grants unusable on older releases. A missing
 // policy must never be treated as an unrestricted database editor.
 export const fieldAgentRole = "database-fields";
-const ready = new WeakSet();
-export async function ensureFieldGrants(db) {
-  if (ready.has(db)) return;
-  const hasColumn = async () => {
+export const columnReader = "database-column-reader";
+export const columnEditor = "database-column-editor";
+export const columnRole = (role) =>
+  role === columnReader || role === columnEditor;
+const ready = new WeakMap();
+export async function ensureFieldGrants(db, withReads = false) {
+  const columns = ready.get(db) || new Set();
+  const required = withReads ? ["writeFields", "readFields"] : ["writeFields"];
+  if (required.every((name) => columns.has(name))) return;
+  const inspect = async () => {
     const { results } = await db.prepare("PRAGMA table_info(grants)").all();
-    return results.some((col) => col.name === "writeFields");
+    for (const column of results) columns.add(column.name);
   };
-  if (!(await hasColumn())) {
+  await inspect();
+  for (const name of required) {
+    if (columns.has(name)) continue;
     try {
-      await db.prepare("ALTER TABLE grants ADD COLUMN writeFields TEXT").run();
+      await db.prepare("ALTER TABLE grants ADD COLUMN " + name + " TEXT").run();
+      columns.add(name);
     } catch (error) {
-      if (!(await hasColumn())) throw error;
+      await inspect();
+      if (!columns.has(name)) throw error;
     }
   }
-  ready.add(db);
+  ready.set(db, columns);
+}
+
+// A missing, malformed or mismatched policy cannot authorize any data access.
+export function columnPolicy(role, grant) {
+  const readFields = storedFields(grant?.readFields);
+  if (!readFields) return null;
+  if (role === columnReader)
+    return grant.writeFields == null ? { readFields } : null;
+  const writeFields = storedFields(grant?.writeFields);
+  const allowed = new Set(readFields);
+  if (role !== columnEditor || !writeFields?.every((id) => allowed.has(id)))
+    return null;
+  return { readFields, writeFields };
 }
 
 export function storedFields(raw) {

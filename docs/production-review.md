@@ -1,4 +1,4 @@
-# Production review · Atlas Community 0.9.0
+# Production review · Atlas Community 0.10.0
 
 **2 January 2027 · Engineering review**
 
@@ -21,7 +21,7 @@ The engineering pass used fictional owners, collaborators, agent grants, content
 | Area | Evidence and result | Remaining work |
 | --- | --- | --- |
 | Identity and sessions | Chromium verified that a sign-out closes private content in another tab. A stale document cannot sign out a newly authenticated session. Automated tests cover owner recovery, second factors, idle limits and role changes. | Reload existing tabs. Enroll each person in MFA. Offline devices can retain previously displayed content. |
-| Permission boundaries | Scope tests cover restricted parents, members, teamspaces, archived records and agent reads. The owner can revoke a displayed group of tokens without deleting grants created concurrently elsewhere. | Independently review actual assignments. Workspace editors retain wider access than database editors. The owner can narrow database agent writes to specific fields. Database reads and human roles are still broader. |
+| Permission boundaries | Scope tests cover restricted parents, members, teamspaces, archived records and agent reads. The owner can revoke a displayed group of tokens without deleting grants created concurrently elsewhere. | Independently review actual assignments. Workspace editors retain wider access than database editors. The owner can limit column reads and writes for database tokens. Review existing tokens, OAuth approvals and human roles separately. |
 | Private content | The vault covers notes and small files. Mobile sync, rotation, local search and stale writes were tested. Browser checks cover remote image consent and a simulated outbound AI review. | Regular pages, uploads and backups remain readable to operators. Vault copies cannot be recalled. No external AI provider received customer data in these checks. |
 | Saving, recovery and migration | Optimistic version checks, conflicts, backup validation, restoration on disposable data and replay of the import flow were exercised. Tests cover a previously activated v18 installation. | Establish scheduled backups and test recovery into an isolated copy using the actual host's tooling. Define recovery objectives with the team. |
 | Search and navigation | Title matches appear before content hits. Results can be filtered by page, database or record. Arrow navigation, narrow layouts, virtual keyboard sizing and access changes have regression coverage. | Check iOS Safari and Android on real devices, especially input composition and the virtual keyboard. |
@@ -42,6 +42,12 @@ Separate tests simulated a 403 during account lookup or workspace loading and ve
 The [Mobile Safari check](../scripts/ios-browser.mjs) creates a disposable workspace on the Mac's loopback interface with external providers disabled. After activation it opens a single-use local URL in a new iPhone Simulator. An in-memory test driver fills and submits the fictional owner's sign-in form. The app still handles password derivation, sign-in, cookies, workspace loading and page visibility. The server checks for Mobile Safari, the expected Origin and successful responses for all four requests. No credentials, screenshots or workspace content are uploaded.
 
 The test shuts down and deletes only its own simulator. Use `--check-fixture` to exercise the form driver locally in Playwright without starting an iPhone Simulator. That mode does not count as an iOS run. Neither mode checks a physical keyboard, Face ID or iCloud Keychain.
+
+## Changes in 0.10.0
+
+A database credential can now read a subset of columns and edit a subset of those. Tests cover search, direct card reads, hidden metadata, stale policies, revocation, changes during a read or save and preservation of unselected fields. The owner can check the granted scope from a narrow screen. See the [agent guide](agents.md) for remaining metadata and limitations.
+
+The [local endurance check](endurance.md) performs repeated reads and edits against a fictional workspace and checks the resulting snapshot. Concurrent users and production infrastructure require separate measurement. The Cloudflare editor can still flag types inside the bundled JOSE implementation. The two project checks use the package's published type declarations.
 
 ## Changes in 0.9.0
 

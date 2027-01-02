@@ -2,15 +2,19 @@ import { colors, types, fail } from "./agent_fields.mjs";
 
 export const databaseAgentRole = "database-editor";
 const databaseWrites = new Set(["add_row", "update_row"]);
-export const canWriteAgent = (ctx, name) =>
-  ctx.role === "editor" &&
-  (ctx.scope !== "database" ||
-    (databaseWrites.has(name) &&
-      (ctx.writeFields == null ||
-        (Array.isArray(ctx.writeFields) &&
-          (name === "add_row"
-            ? ctx.writeFields.includes("title")
-            : ctx.writeFields.length > 0)))));
+export function canWriteAgent(ctx, name) {
+  if (ctx.role !== "editor") return false;
+  if (ctx.scope !== "database") return ctx.readFields == null;
+  if (!databaseWrites.has(name)) return false;
+  if (ctx.writeFields == null) return ctx.readFields == null;
+  if (!Array.isArray(ctx.writeFields) || !ctx.writeFields.length) return false;
+  if (ctx.readFields != null) {
+    if (!Array.isArray(ctx.readFields)) return false;
+    const allowed = new Set(ctx.readFields);
+    if (!ctx.writeFields.every((id) => allowed.has(id))) return false;
+  }
+  return name !== "add_row" || ctx.writeFields.includes("title");
+}
 
 const id = {
   type: "string",
@@ -120,13 +124,13 @@ export const tools = [
   ),
   tool(
     "get_schema",
-    "Read a database’s built-in and custom field IDs, types, colors, choice labels, aliases, saved views, custom template names and version before editing.",
+    "Read the available columns and version. Respect readFields and writeFields when present. Only full reads include aliases, saved views and template names.",
     { id },
     ["id"],
   ),
   tool(
     "list_rows",
-    "List up to 100 visible rows with field IDs as keys. Optional viewId applies saved filters and sorts before paging. Attachments expose name, type and size only. Comments are excluded. Read get_page for the full body.",
+    "List up to 100 visible rows with field IDs as keys. Optional viewId applies saved filters and sorts before paging. Attachments expose name, type and size only. Comments are excluded. Column-limited tokens return only IDs and approved cells, without viewId, body or attachments.",
     {
       id,
       offset,
@@ -239,7 +243,7 @@ export function validateArgs(name, args) {
   return !tool.annotations.readOnlyHint;
 }
 
-export const release = "0.9.0";
+export const release = "0.10.0";
 export const protocols = [
   "2026-07-28",
   "2025-11-25",
@@ -271,6 +275,10 @@ export function openAPI(origin) {
     fields: array(ref("Property")),
     builtins: array(ref("Property")),
     aliases: { type: "object", additionalProperties: string },
+    readFields: {
+      ...array(string),
+      description: "Only these columns are visible. Saved views, templates, formulas and record bodies are unavailable.",
+    },
     writeFields: array(string),
     rows: { type: "integer", minimum: 0 },
   };
@@ -288,16 +296,13 @@ export function openAPI(origin) {
       },
       ["id", "name", "type", "color"],
     ),
-    Summary: obj(page),
+    Summary: obj(page, ["id", "title", "type"]),
     Database: obj({ id: string, title: string, version, ...fields }, [
       "id",
       "title",
       "version",
-      "views",
-      "templates",
       "fields",
       "builtins",
-      "aliases",
       "rows",
     ]),
     Page: obj(
@@ -316,7 +321,7 @@ export function openAPI(origin) {
         background: color,
         properties: { type: "object", additionalProperties: true },
       },
-      ["id", "title", "type", "version", "text", "nextOffset"],
+      ["id", "type", "version"],
     ),
     Row: obj(
       {

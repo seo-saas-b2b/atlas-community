@@ -16,11 +16,22 @@
 | --- | --- |
 | Page | Read the selected page, excluding parent pages and child pages |
 | Database | Read the selected database, its schema and visible records |
+| Database with selected columns | Read selected cells and their schema. Edit only an optional subset. Record IDs, database name, counts and version remain visible. |
 | Database editor | Read the database and edit records with `update_row`. Creating a record with `add_row` requires permission to write its title. No schema edits, page edits or access to subpages. |
 | Workspace reader | Read eligible workspace content, subject to access restrictions |
 | Workspace editor | Six additional operations can change eligible pages, records and properties. This requires explicit confirmation. |
 
-A token has no implicit team membership. A database grant includes all readable columns. Keep private fields in a separate restricted database. Agent grants exclude the personal vault. Credentials cannot recall copies already saved by a client.
+A token has no implicit team membership. By default a database grant includes all eligible columns. Restrict columns when creating the token or use a separate restricted database. Agent grants exclude the personal vault. Credentials cannot recall copies already saved by a client.
+
+## Limit what an agent can read
+
+1. Select one database in **Agents & apps → Connect**. Enable **Restrict readable fields** and select at least one canonical field. For an imported alias, select its primary field. The alias is omitted from restricted reads. Formula outputs cannot be selected.
+2. Choose **Create read token** or enable **Restrict writable fields** and pick a nonempty subset of the readable fields for an editor. Excluding the title from writes prevents record creation.
+3. Review the field IDs before confirming. Use **Test read access** to compare the grant with the IDs returned by `get_schema`. Replace existing credentials one client at a time and revoke the old ones after checking the replacement.
+
+A limited token can still identify the database, record IDs, visible row count, schema of approved fields and workspace version. It can read the selected values across all active rows, including any personal data contained within them. Search checks the database name and approved cells only. Record bodies, attachments, styling, aliases, calculated fields, templates and saved views are excluded. Specifying a `viewId` fails. Use a separate database for row-level separation.
+
+The same policy applies to REST, `/mcp` and `/v1/mcp`. Clients should obtain `readFields` and, for editors, `writeFields` from `get_schema`. A restricted response can omit the title and text of a row. OAuth approvals, workspace credentials and collaborator roles have independent scopes. Review or revoke them separately.
 
 ## Delegate record updates
 
@@ -28,7 +39,7 @@ Select **One page or database**, pick a database and choose **Create edit token*
 
 Read the schema first. Include the latest `ifVersion` on each write. On a conflict, read the updated record and check the intended changes before retrying. By default, the edit scope includes all writable record fields. A filtered view does not restrict the agent to the rows currently on screen.
 
-To limit edits, enable **Restrict writable fields** before creating the token. Select the permitted fields and check their IDs in the confirmation. The token still reads all eligible rows and columns. For example, a **Status** grant can read a task and update its status, while a request that also changes the title fails in full. An agent permitted to create a record can set only approved fields. Atlas initializes its ID and standard defaults.
+To limit edits, enable **Restrict writable fields** before creating the token. Select the permitted fields and check their IDs in the confirmation. Without a read restriction the token still reads all eligible rows and columns. For example, a **Status** grant can read a task and update its status, while a request that also changes the title fails in full. An agent permitted to create a record can set only approved fields. Atlas initializes its ID and standard defaults.
 
 For a restricted grant, `get_schema` returns the canonical field IDs in `writeFields`. Use these exact IDs in `row`. A linked import alias mirrors its primary value. Formulas stay read-only. The server validates the policy against the current schema at each write. After a property is removed or changes type, review the grant and replace it as needed. Changing a view does not change rights. The in-app check reads back the schema for a restricted grant and compares field IDs without editing a record.
 

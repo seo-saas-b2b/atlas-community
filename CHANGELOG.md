@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.10.0 - 2027-01-02
+
+- Choose readable columns for a database agent in Agents & apps. An edit token with limited reads can change only an explicit subset of those columns.
+- Apply the same policy to REST, MCP, record lookup and search. Exclude record bodies, attachments, derived fields and saved views from limited reads.
+- Check the actual read and write lists in the interface. Recheck permissions after loading data and before saving a new version.
+- Measure repeated local reads and edits with `npm run endurance` on an isolated, fictional workspace.
+
+Existing tokens, OAuth approvals and member roles keep their permissions. The first limited read token adds nullable policy columns as needed. See the [operator guide](docs/agents.md#limit-what-an-agent-can-read).
+
 ## 0.9.0 - 2027-01-02
 
 - Restrict a database agent to selected writable fields in Agents & apps. A status-only grant can update existing records without creating new ones. Read access is unchanged.

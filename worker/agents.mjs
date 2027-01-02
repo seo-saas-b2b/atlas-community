@@ -10,6 +10,7 @@ import {
   customValues,
   cellValue,
   readDatabase,
+  validateReadFields,
   newRow,
 } from "./agent_fields.mjs";
 import { canWriteAgent, openAPI, validateArgs } from "./agent_contract.mjs";
@@ -51,11 +52,150 @@ const json = (v, status = 200) =>
       "Cache-Control": "no-store",
     },
   });
+// Restricted reads build a fresh projection, never changing the save snapshot.
+function restrictedRead(state, ctx, name, args) {
+  const pages = state.data?.pages?.filter((p) => !p.deleted);
+  if (ctx.scope !== "database" || !Array.isArray(pages) || pages.length !== 1)
+    fail("Politique de lecture invalide.", 403);
+  const p = pages[0];
+  const ids = validateReadFields(p.db, ctx.readFields);
+  const allowed = new Set(ids);
+  const builtins = new Set(["title", "status", "priority", "assignee", "due"]);
+  const properties = (Array.isArray(p.db.properties) ? p.db.properties : [])
+    .filter(
+      (f) =>
+        typeof f?.id === "string" &&
+        typeof f.type === "string" &&
+        !builtins.has(f.id) &&
+        allowed.has(f.id),
+    )
+    .map((f) => ({
+      id: f.id,
+      name: typeof f.name === "string" ? f.name : f.id,
+      type: f.type,
+      ...(Array.isArray(f.options) ? { options: f.options } : {}),
+      ...(typeof f.color === "string" ? { color: f.color } : {}),
+    }));
+  const types = new Map(properties.map((f) => [f.id, f.type]));
+  const emptyContext = [];
+  const visible = (row) => row && !row.deleted && !row.atlasArchived;
+  const project = (row) => {
+    const value = { id: row.id };
+    for (const id of ids) {
+      if (Object.hasOwn(row, id))
+        value[id] = cellValue(
+          row[id],
+          emptyContext,
+          id === "assignee" || types.get(id) === "person",
+        );
+    }
+    return value;
+  };
+  const selected = (object) =>
+    Object.fromEntries(
+      Object.entries(object || {}).filter(([id]) => allowed.has(id)),
+    );
+  const restrictedSchema = () => {
+    const safePage = {
+      id: p.id,
+      title: p.title,
+      db: {
+        rows: p.db.rows.filter(visible).map(project),
+        properties,
+        fieldColors: selected(p.db.fieldColors),
+        fieldOptions: selected(p.db.fieldOptions),
+      },
+    };
+    const result = schema(safePage, state.version);
+    delete result.aliases;
+    result.builtins = result.builtins.filter((field) => allowed.has(field.id));
+    return {
+      ...result,
+      readFields: ids,
+      ...(ctx.writeFields != null ? { writeFields: ctx.writeFields } : {}),
+    };
+  };
+  const summary = {
+    id: p.id,
+    title: text(p.title, 300),
+    type: text(p.type, 40),
+  };
+  const offset =
+    Number.isSafeInteger(args.offset) && args.offset > 0 ? args.offset : 0;
+  const requirePage = () => {
+    if (args.id !== p.id) fail("Page introuvable.", 404);
+  };
+  if (name === "list_pages")
+    return [summary].slice(offset, offset + (args.limit ?? 100));
+  if (name === "search") {
+    const q = text(args.query, 200).toLowerCase();
+    const matched =
+      text(p.title).toLowerCase().includes(q) ||
+      p.db.rows.some((row) => {
+        if (!visible(row)) return false;
+        const values = project(row);
+        return ids.some((id) =>
+          globalThis.cleanAtlasText(values[id], emptyContext).toLowerCase().includes(q),
+        );
+      });
+    return matched ? [summary] : [];
+  }
+  if (name === "get_schema") {
+    requirePage();
+    return restrictedSchema();
+  }
+  if (name === "list_rows") {
+    requirePage();
+    if (args.viewId !== undefined)
+      fail("Vues indisponibles pour cette autorisation.", 403);
+    const result = [];
+    const limit = args.limit ?? 100;
+    let skipped = 0;
+    for (const row of p.db.rows) {
+      if (!visible(row)) continue;
+      if (skipped < offset) {
+        skipped++;
+        continue;
+      }
+      result.push(project(row));
+      if (result.length >= limit) break;
+    }
+    return result;
+  }
+  if (name === "fetch" || name === "get_page") {
+    if (args.id === p.id)
+      return { ...summary, database: true, ...restrictedSchema() };
+    const source = p.db.rows.find((row) => visible(row) && row.id === args.id);
+    if (!source) fail("Page introuvable.", 404);
+    const row = project(source);
+    const result = {
+      id: row.id,
+      parent: p.id,
+      version: state.version,
+      type: "row",
+      properties: {},
+    };
+    for (const id of ids) {
+      if (!Object.hasOwn(row, id)) continue;
+      if (builtins.has(id)) result[id] = row[id];
+      else result.properties[id] = row[id];
+    }
+    return result;
+  }
+  fail("Outil inconnu.", 404);
+}
 async function execute(ctx, name, args = {}) {
   const write = validateArgs(name, args);
   if (write && !canWriteAgent(ctx, name))
     fail("Modification non autorisée.", 403);
   const state = await ctx.load(write);
+  if (ctx.readFields != null) {
+    if (!write) return restrictedRead(state, ctx, name, args);
+    const pages = state.data?.pages?.filter((p) => !p.deleted);
+    if (ctx.scope !== "database" || !Array.isArray(pages) || pages.length !== 1)
+      fail("Politique de lecture invalide.", 403);
+    validateReadFields(pages[0].db, ctx.readFields);
+  }
   if (write && args.ifVersion !== undefined && args.ifVersion !== state.version)
     fail("Conflit de versions. Relisez la page avant de réessayer.", 409);
   const pages = state.data.pages.filter((p) => !p.deleted);
