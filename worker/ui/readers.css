@@ -59,10 +59,10 @@
 dialog.ar-panel {
   position: fixed;
   margin: 0;
-  inset: var(--ar-top) clamp(8px, var(--ar-inset), 100vw - 376px) auto auto;
+  inset: auto;
   width: 360px;
   max-width: calc(100vw - 16px);
-  max-height: min(610px, calc(100dvh - var(--ar-top) - 12px));
+  max-height: min(610px, calc(100dvh - 16px));
   padding: 0;
   font:
     14px/1.42 -apple-system,
@@ -211,18 +211,6 @@ dialog.ar-panel[open] {
   .atlas-version {
     font-size: 10px;
     padding: 0 4px;
-  }
-  dialog.ar-panel {
-    inset: auto 0 0;
-    width: 100%;
-    margin: auto;
-    max-width: 100%;
-    max-height: 85dvh;
-    border-radius: 18px 18px 0 0;
-    padding-bottom: env(safe-area-inset-bottom);
-  }
-  .ar-panel::backdrop {
-    background: var(--scrim);
   }
   .ar-foot label {
     min-height: 38px;

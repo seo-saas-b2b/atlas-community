@@ -88,9 +88,9 @@ function workspaceTree(row) {
       : "")
   );
 }
-function restrictedChoices(teamId) {
+function restrictedChoices(teamId, show = box) {
   const team = w.teams?.find((x) => x.id === teamId);
-  box(
+  show(
     team ? team.name : tr("Accès restreint"),
     "<p>" +
       esc(
@@ -258,6 +258,7 @@ async function pollUpdates() {
       dirty ||
       saving ||
       modal.open ||
+      appMenus.length > 0 ||
       document.querySelector(
         ".ndb-overlay,dialog[open],.ndb-toolbar [aria-expanded=true],.ap-picker,.ndb-pop:popover-open",
       ) ||
@@ -349,6 +350,7 @@ async function pollUpdates() {
 }
 
 function requestScreen() {
+  hideAppMenus();
   w = null;
   pages = [];
   p = null;

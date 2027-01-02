@@ -72,6 +72,7 @@ export function frontend() {
       "csv-import.css",
     ]),
     "/atlas-ui.js": concatenate([
+      "dropdown.js",
       "i18n.js",
       "i18n-readers.js",
       "i18n-teamspaces.js",

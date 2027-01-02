@@ -305,28 +305,10 @@
     }
     function positionMenu() {
       if (!popupOwner || pop.hidden) return;
-      const a = popupOwner.getBoundingClientRect(),
-        width = innerWidth,
-        height = window.visualViewport?.height || innerHeight;
-      const top = window.visualViewport?.offsetTop || 0;
-      const room = height - 18;
-      pop.style.maxHeight = Math.min(440, room) + "px";
-      const fromLeft =
-        activeField || popupOwner === actionBtn("icon")
-          ? a.left
-          : a.right - pop.offsetWidth;
-      pop.style.left =
-        Math.max(9, Math.min(width - pop.offsetWidth - 9, fromLeft)) + "px";
-      pop.style.top =
-        Math.max(
-          top + 8,
-          Math.min(
-            top + height - pop.offsetHeight - 8,
-            a.bottom + 5 + pop.offsetHeight <= top + height
-              ? a.bottom + 5
-              : a.top - pop.offsetHeight - 5,
-          ),
-        ) + "px";
+      window.AtlasDropdown.position(pop, popupOwner, {
+        alignRight: !activeField && popupOwner !== actionBtn("icon"),
+        maxHeight: 440,
+      });
     }
     function popup(owner, markup, aria, key) {
       hideMenu();
@@ -1013,6 +995,7 @@
     );
     on(window, "resize", positionMenu);
     on(window.visualViewport, "resize", positionMenu);
+    on(window.visualViewport, "scroll", positionMenu);
     if (opts.discuss)
       on(window, "atlas-discussion", ({ detail }) => {
         if (detail.pageId === opts.pageId && detail.rowId === row.id)

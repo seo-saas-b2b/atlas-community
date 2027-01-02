@@ -38,12 +38,38 @@
   padding: 0 0 24px;
   cursor: text;
 }
+.notion-editor .ne-blocks:focus {
+  outline: none;
+}
+.notion-editor .ne-block-status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
 .notion-editor .ne-row {
   position: relative;
   min-width: 0;
   min-height: 31px;
   padding: 3px 0;
   border-radius: 4px;
+}
+.notion-editor .ne-row[data-block-selected]::after {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  border-radius: inherit;
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  pointer-events: none;
+}
+@media (forced-colors: active) {
+  .notion-editor .ne-row[data-block-selected]::after {
+    border: 2px solid Highlight;
+  }
 }
 .notion-editor .ne-content {
   font-size: inherit;
@@ -71,7 +97,9 @@
   cursor: default;
   transition: opacity 100ms;
 }
-.notion-editor .ne-row:is(:hover, :focus-within, .ne-open) > .ne-row-tools {
+.notion-editor
+  .ne-row:is(:hover, :focus-within, .ne-open, [data-block-selected])
+  > .ne-row-tools {
   opacity: 1;
 }
 .notion-editor .ne-row-tools button {

@@ -261,7 +261,10 @@
           timer = setTimeout(() => load(), 1600 * attempts);
       } finally {
         loading = false;
-        if (valid()) paint();
+        if (valid()) {
+          paint();
+          place();
+        }
       }
     }
     function close() {
@@ -270,6 +273,20 @@
       dialog = null;
       trigger.setAttribute("aria-expanded", "false");
     }
+    function place() {
+      if (dialog?.open && trigger.isConnected) {
+        window.AtlasDropdown.position(dialog, trigger, {
+          alignRight: true,
+          gap: 6,
+          maxHeight: 610,
+        });
+      }
+    }
+    for (const viewport of [window, window.visualViewport])
+      viewport?.addEventListener("resize", place, { signal: life.signal });
+    window.visualViewport?.addEventListener("scroll", place, {
+      signal: life.signal,
+    });
     function open() {
       if (!valid() || dialog?.open) return;
       dialog = el("dialog", "ar-panel");
@@ -294,17 +311,9 @@
       };
       dialog.onkeydown = (e) => e.stopPropagation();
       trigger.setAttribute("aria-expanded", "true");
-      const box = trigger.getBoundingClientRect();
-      dialog.style.setProperty(
-        "--ar-inset",
-        Math.max(8, window.innerWidth - box.right) + "px",
-      );
-      dialog.style.setProperty(
-        "--ar-top",
-        Math.min(window.innerHeight * 0.42, box.bottom + 6) + "px",
-      );
       dialog.showModal();
       paint();
+      place();
       load();
     }
     function schedule() {

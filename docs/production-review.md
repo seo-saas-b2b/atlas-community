@@ -1,4 +1,4 @@
-# Production review · Atlas Community 0.7.0
+# Production review · Atlas Community 0.8.0
 
 **2 January 2027 · Engineering review**
 
@@ -42,6 +42,12 @@ Separate tests simulated a 403 during account lookup or workspace loading and ve
 The [Mobile Safari check](../scripts/ios-browser.mjs) creates a disposable workspace on the Mac's loopback interface with external providers disabled. After activation it opens a single-use local URL in a new iPhone Simulator. An in-memory test driver fills and submits the fictional owner's sign-in form. The app still handles password derivation, sign-in, cookies, workspace loading and page visibility. The server checks for Mobile Safari, the expected Origin and successful responses for all four requests. No credentials, screenshots or workspace content are uploaded.
 
 The test shuts down and deletes only its own simulator. Use `--check-fixture` to exercise the form driver locally in Playwright without starting an iPhone Simulator. That mode does not count as an iOS run. Neither mode checks a physical keyboard, Face ID or iCloud Keychain.
+
+## Changes in 0.8.0
+
+The editor now distinguishes a whole block range from a partial text selection. The range belongs to a single list of sibling blocks and clears when the editor closes. Menus follow their triggers and adapt to the visible viewport. The clipboard remains subject to browser permissions. Test native selection handles, the software keyboard and clipboard prompts on the actual devices you support.
+
+Run `npm run test:browser` with Chromium and again with `ATLAS_TEST_BROWSER=webkit`. The editor checks use disposable local storage and reject outgoing requests. This release keeps the existing database schema, permission model and API.
 
 ## Changes in 0.7.0
 

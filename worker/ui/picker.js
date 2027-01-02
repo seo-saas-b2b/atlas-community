@@ -337,29 +337,7 @@
     function position() {
       if (signal.aborted) return;
       if (!anchor.isConnected) return finish("detached");
-      const b = anchor.getBoundingClientRect(),
-        viewport = window.visualViewport;
-      const left = viewport?.offsetLeft || 0,
-        top = viewport?.offsetTop || 0;
-      const width = viewport?.width || innerWidth,
-        height = viewport?.height || innerHeight;
-      const gap = 8;
-      view.style.maxWidth = Math.max(0, width - 2 * gap) + "px";
-      view.style.maxHeight = Math.max(0, height - 2 * gap) + "px";
-      const w = view.offsetWidth,
-        h = view.offsetHeight;
-      const x = width < 480 ? (width - w) / 2 + left : b.left;
-      const bottom = b.bottom + 4;
-      const y =
-        bottom + h <= top + height - gap
-          ? bottom
-          : b.top - h - 4 >= top + gap
-            ? b.top - h - 4
-            : Math.min(bottom, top + height - gap - h);
-      view.style.left =
-        Math.max(left + gap, Math.min(x, left + width - w - gap)) + "px";
-      view.style.top =
-        Math.max(top + gap, Math.min(y, top + height - h - gap)) + "px";
+      window.AtlasDropdown.position(view, anchor, { gap: 4 });
     }
     function schedulePosition() {
       if (repositionId || signal.aborted) return;

@@ -8,6 +8,8 @@ window.AtlasI18n.register({
   "Copier le contenu": ["Copy page content", "Copiar el contenido"],
   "Copier le bloc": ["Copy block", "Copiar bloque"],
   "Copier la sélection": ["Copy selection", "Copiar selección"],
+  "Couper le bloc": ["Cut block", "Cortar bloque"],
+  "Couper la sélection": ["Cut selection", "Cortar selección"],
   "Coller les blocs": ["Paste blocks", "Pegar bloques"],
   "Coller en dessous": ["Paste below", "Pegar debajo"],
   Copié: ["Copied", "Copiado"],
@@ -36,6 +38,11 @@ window.AtlasI18n.register({
   "Sélectionner la colonne": ["Select column", "Seleccionar columna"],
   "Commenter la cellule": ["Comment on cell", "Comentar celda"],
   "Étendre la sélection": ["Extend selection", "Ampliar la selección"],
+  Blocs: ["Blocks", "Bloques"],
+  "Bloc sélectionné": ["Block selected", "Bloque seleccionado"],
+  "Sélectionner le bloc": ["Select block", "Seleccionar bloque"],
+  "Sélectionnez le dernier bloc": ["Select the last block", "Selecciona el último bloque"],
+  "{0} blocs sélectionnés": ["{0} blocks selected", "{0} bloques seleccionados"],
   "Collage trop volumineux": [
     "Paste too large",
     "El contenido es demasiado grande",
@@ -67,9 +74,9 @@ window.AtlasI18n.register({
   Emoji: ["Emoji", "Emoji"],
   "Ajouter un bloc": ["Add a block", "Añadir un bloque"],
   "Actions du bloc": ["Block actions", "Acciones del bloque"],
-  "Cliquer pour les actions, glisser pour déplacer": [
-    "Click for actions or drag to move",
-    "Haz clic para ver acciones o arrastra para mover",
+  "Cliquer pour sélectionner, glisser pour déplacer": [
+    "Click to select or drag to move",
+    "Haz clic para seleccionar o arrastra para mover",
   ],
   "Terminer la tâche": ["Mark task as done", "Marcar tarea como completada"],
   "Écrivez ou tapez / pour insérer un bloc": [

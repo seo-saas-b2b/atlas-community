@@ -58,6 +58,7 @@ function setup(t) {
     "clean",
     "row-content",
     "editor",
+    "dropdown",
     "picker",
     "record",
     "table-controls",

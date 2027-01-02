@@ -72,7 +72,7 @@ test("Preference changes require a same-origin POST and an unambiguous choice", 
 const src = (file) =>
   readFileSync(new URL("./ui/" + file, import.meta.url), "utf8");
 const app = src("app.js");
-const scripts = ["i18n", "i18n-app", "i18n-decoration", "icons", "decoration"]
+const scripts = ["dropdown", "i18n", "i18n-app", "i18n-decoration", "icons", "decoration"]
   .map((name) => src(name + ".js"))
   .join("\n");
 function setup(t, policy = "off", language = "en") {

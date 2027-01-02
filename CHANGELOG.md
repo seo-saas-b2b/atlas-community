@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.8.0 - 2027-01-02
+
+- Highlight selected blocks across their full width and extend a range with the mouse, keyboard or touch. Keep partial text selection and table cell editing separate.
+- Copy, cut, paste and delete a range of blocks together. Keep selection markers out of saved content.
+- Anchor page, account, database, record, property, icon, cover and reader menus to their triggers. Keep long dropdowns scrollable on narrow screens.
+- Exercise the compiled editor with fictional pages in Chromium and WebKit, including touch, dark mode and keyboard navigation.
+
+No database migration or permission changes are required.
+
 ## 0.7.0 - 2027-01-02
 
 - Add an optional OAuth resource server for read-only MCP access on a canonical HTTPS installation. Check signed access tokens locally against configured public keys.

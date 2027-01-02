@@ -18,7 +18,7 @@ const $ = (s) => document.querySelector(s),
     ),
   id = () => crypto.randomUUID();
 const params = new URLSearchParams(location.hash.slice(1));
-const communityVersion = document.documentElement.dataset.version || "0.7.0";
+const communityVersion = document.documentElement.dataset.version || "0.8.0";
 const shared = false; // Public views are disabled on private installations.
 // Capture this document's session precondition once. Never send it to an
 // external site, an agent transport, persistent storage or another tab.
@@ -38,10 +38,15 @@ let me,
   timer,
   toastTimer,
   collapsed = new Set();
+const menuActions = new Set([
+  "more", "account", "spaces", "new", "child", "restricted", "customize", "move",
+]);
+const menuAttrs = (a) =>
+  menuActions.has(a) ? ' aria-haspopup="dialog" aria-expanded="false"' : "";
 const btn = (a, icon, label = "", value = "", cls = "") =>
-  `<button type="button" class="act ${cls}" data-a="${a}" data-v="${esc(value)}" title="${esc(label || a)}">${icon ? ico(icon) : ""}${label ? "<span>" + esc(label) + "</span>" : ""}</button>`;
+  `<button type="button" class="act ${cls}" data-a="${a}" data-v="${esc(value)}"${menuAttrs(a)} title="${esc(label || a)}">${icon ? ico(icon) : ""}${label ? "<span>" + esc(label) + "</span>" : ""}</button>`;
 const mini = (a, icon, title, v = "") =>
-  `<button type="button" class="act small" data-a="${a}" data-v="${esc(v)}" aria-label="${esc(title)}" title="${esc(title)}">${ico(icon)}</button>`;
+  `<button type="button" class="act small" data-a="${a}" data-v="${esc(v)}"${menuAttrs(a)} aria-label="${esc(title)}" title="${esc(title)}">${ico(icon)}</button>`;
 function toast(msg) {
   if (sessionEnded) return;
   msg = i18n.error(msg);
@@ -59,21 +64,184 @@ function toast(msg) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => ($("#toast").textContent = ""), 4500);
 }
-// Nested sheets retain their controls and scroll positions, including unsubmitted input.
+
+const appMenus = [];
+const menuControls = (view) =>
+  [...view.querySelectorAll('button:not(:disabled), [role="button"][tabindex="0"]')].filter(
+    (button) => !button.closest("[hidden]"),
+  );
+const focusWithoutScroll = (node) => {
+  if (node?.isConnected) node.focus({ preventScroll: true });
+};
+let modalAnchor, modalMenus, requestedPopupAnchor, placementFrame;
+const surfaceResize = window.ResizeObserver && new ResizeObserver(schedulePlacement);
+const menuPrivacy = new MutationObserver(() => {
+  if (document.documentElement.hasAttribute("data-atlas-covered")) hideAppMenus();
+});
+menuPrivacy.observe(document.documentElement, {
+  attributes: true,
+  attributeFilter: ["data-atlas-covered"],
+});
+
+function hideAppMenus(keep = 0, restoreFocus = false) {
+  const removed = appMenus.splice(keep);
+  const focus = removed[0]?.anchor;
+  for (const { view, anchor } of removed.reverse()) {
+    surfaceResize?.unobserve(view);
+    surfaceResize?.unobserve(anchor);
+    view.hidePopover?.();
+    view.remove();
+    anchor.setAttribute("aria-expanded", "false");
+    anchor.removeAttribute("aria-controls");
+  }
+  if (restoreFocus) focusWithoutScroll(focus);
+}
+function placeSurfaces() {
+  for (const [index, { view, anchor }] of appMenus.entries()) {
+    if (!anchor.isConnected || !anchor.getClientRects().length) {
+      hideAppMenus(index);
+      break;
+    }
+    const rect = anchor.getBoundingClientRect();
+    const clip = anchor.closest(".app-menu, aside .tree")?.getBoundingClientRect();
+    if (clip && (rect.bottom <= clip.top || rect.top >= clip.bottom)) {
+      hideAppMenus(index);
+      break;
+    }
+    view.dataset.placement = window.AtlasDropdown.position(view, anchor, {
+      alignRight: index === 0 && !!anchor.closest("main > header"),
+    });
+  }
+  if (modal.open && modalAnchor) {
+    window.AtlasDropdown.position(modal, modalAnchor, {
+      alignRight: !!modalAnchor.closest?.("main > header"),
+    });
+  }
+}
+function schedulePlacement() {
+  if (placementFrame || (!appMenus.length && !modalAnchor)) return;
+  placementFrame = requestAnimationFrame(() => {
+    placementFrame = 0;
+    placeSurfaces();
+  });
+}
+window.addEventListener("resize", schedulePlacement);
+window.addEventListener("scroll", schedulePlacement, true);
+window.visualViewport?.addEventListener("resize", schedulePlacement);
+window.visualViewport?.addEventListener("scroll", schedulePlacement);
+
+function showAppMenu(entry) {
+  const { view, anchor, top = 0 } = entry;
+  if (!anchor.isConnected) return;
+  document.body.append(view);
+  view.showPopover?.();
+  anchor.setAttribute("aria-haspopup", "dialog");
+  anchor.setAttribute("aria-expanded", "true");
+  anchor.setAttribute("aria-controls", view.id);
+  appMenus.push(entry);
+  surfaceResize?.observe(view);
+  surfaceResize?.observe(anchor);
+  placeSurfaces();
+  view.scrollTop = top;
+}
+function appMenu(title, html, anchor) {
+  if (!anchor?.isConnected || sessionEnded || document.documentElement.hasAttribute("data-atlas-covered")) return;
+  const parent = appMenus.findIndex(({ view }) => view.contains(anchor));
+  const depth = parent + 1;
+  if (appMenus[depth]?.anchor === anchor) return hideAppMenus(depth, true);
+  hideAppMenus(depth);
+  const view = document.createElement("div");
+  view.className = "app-menu";
+  view.id = depth ? `app-menu-${depth}` : "app-menu";
+  if (view.showPopover) view.setAttribute("popover", "manual");
+  view.setAttribute("role", "dialog");
+  view.setAttribute("aria-label", title);
+  view.tabIndex = -1;
+  const back = depth ? mini("menu-back", "right", tr("Retour · ") + appMenus[parent].title) : "";
+  view.innerHTML = `<div class="line modal-title">${back}<strong>${esc(title)}</strong>${mini("menu-close", "close", tr("Fermer"))}</div>${html}`;
+  view.addEventListener("keydown", (event) => appMenuKey(event, view));
+  showAppMenu({ view, anchor, title });
+  focusWithoutScroll(view.querySelector(".act:not(.small):not(:disabled)") || view);
+  return view;
+}
+function appMenuKey(event, view) {
+  if (event.defaultPrevented || event.isComposing) return;
+  const { key, target } = event;
+  const depth = appMenus.findIndex((entry) => entry.view === view);
+  if (key === "Escape" || (key === "ArrowLeft" && depth > 0)) {
+    event.preventDefault();
+    return hideAppMenus(depth, true);
+  }
+  if (key === "ArrowRight" && target.closest(".nest, .settings-entry")) {
+    event.preventDefault();
+    return target.click();
+  }
+  if (["Enter", " "].includes(key) && target.matches('[role="button"]')) {
+    event.preventDefault();
+    return target.click();
+  }
+  const buttons = menuControls(view);
+  const index = buttons.indexOf(target);
+  if (key === "Tab") {
+    if (event.shiftKey ? index <= 0 : index === buttons.length - 1)
+      hideAppMenus(0, true);
+    return;
+  }
+  if (!buttons.length || !["ArrowUp", "ArrowDown", "Home", "End"].includes(key))
+    return;
+  event.preventDefault();
+  const last = buttons.length - 1;
+  const next = {
+    Home: 0,
+    End: last,
+    ArrowDown: (index + 1) % buttons.length,
+    ArrowUp: index <= 0 ? last : index - 1,
+  }[key];
+  buttons[next].focus();
+}
+function dismissOutsideMenus(event) {
+  if (!appMenus.length || event.target.closest?.("dialog[open]")) return;
+  if (appMenus.some(({ view, anchor }) => view.contains(event.target) || anchor.contains(event.target)))
+    return;
+  hideAppMenus();
+}
+document.addEventListener("pointerdown", dismissOutsideMenus, true);
+document.addEventListener("click", dismissOutsideMenus, true);
+window.addEventListener("pagehide", () => hideAppMenus());
+
+function setModalAnchor(anchor = null) {
+  modalAnchor = anchor;
+  modal.toggleAttribute("data-popup", !!anchor);
+  if (anchor) {
+    surfaceResize?.observe(modal);
+  } else {
+    surfaceResize?.unobserve(modal);
+    for (const property of ["margin", "top", "left", "right", "bottom", "max-width", "max-height", "--atlas-menu-width"])
+      modal.style.removeProperty(property);
+  }
+}
+
+// Nested dialogs retain their controls and scroll positions, including unsubmitted input.
 const panels = [];
 let activeResume,
-  activeTitle = "",
-  launcher;
+  activeTitle = "";
 function clearPanels() {
   panels.length = 0;
   activeResume = null;
   activeTitle = "";
-  launcher = null;
+  modalMenus = null;
+  setModalAnchor();
 }
 function returnPanel() {
   const prev = panels.pop();
   if (!prev) {
+    const saved = modalMenus;
+    modalMenus = null;
     modal.close();
+    if (saved && !document.documentElement.hasAttribute("data-atlas-covered")) {
+      saved.entries.forEach(showAppMenu);
+      focusWithoutScroll(saved.focus);
+    }
     return;
   }
   window.AtlasPicker?.close();
@@ -81,8 +249,8 @@ function returnPanel() {
   activeTitle = prev.title;
   activeResume = prev.resume;
   modal.setAttribute("aria-label", activeTitle);
-  modal.toggleAttribute("data-popup", prev.popup);
-  launcher = prev.launcher;
+  setModalAnchor(prev.anchor);
+  placeSurfaces();
   modal.scrollTop = prev.top;
   for (const b of modal.querySelectorAll("[data-a=theme]"))
     b.setAttribute(
@@ -96,7 +264,7 @@ function returnPanel() {
     integrations("access").catch((e) => toast(e.message));
 }
 modal.addEventListener("cancel", (e) => {
-  if (panels.length) {
+  if (panels.length || modalMenus) {
     e.preventDefault();
     returnPanel();
   }
@@ -108,31 +276,44 @@ modal.addEventListener("close", () => {
   modal.replaceChildren();
 });
 function box(title, html, popup = false, onResume = null) {
+  const focus = document.activeElement;
+  const conflict = title === tr("Conflit de versions");
+  const trigger = requestedPopupAnchor || focus;
+  const anchor = !popup || trigger === document.body
+    ? null
+    : trigger.closest?.("#modal, .app-menu") ? trigger.getBoundingClientRect() : trigger;
   if (!modal.open) {
     clearPanels();
-    launcher = document.activeElement;
-  } else if (title !== activeTitle && title !== tr("Conflit de versions")) {
+    if (!conflict && appMenus.length) {
+      modalMenus = {
+        entries: appMenus.map((entry) => ({ ...entry, top: entry.view.scrollTop })),
+        focus,
+      };
+    }
+    hideAppMenus(0, true);
+  } else if (title !== activeTitle && !conflict) {
     if (panels.length > 9) panels.shift();
     panels.push({
       title: activeTitle,
       resume: activeResume,
-      launcher,
-      focus: document.activeElement,
+      focus,
       nodes: [...modal.childNodes],
       top: modal.scrollTop,
-      popup: modal.hasAttribute("data-popup"),
+      anchor: modalAnchor,
     });
   }
-  if (title === tr("Conflit de versions")) clearPanels();
+  if (conflict) clearPanels();
   activeTitle = title;
   activeResume = onResume;
   modal.setAttribute("aria-label", title);
-  modal.toggleAttribute("data-popup", popup);
-  modal.innerHTML = `<div class="line modal-title">${panels.length ? mini("return", "right", tr("Retour · ") + panels.at(-1).title) : ""}<strong>${esc(title)}</strong>${mini("close", "close", tr("Fermer"))}</div>${html}`;
+  setModalAnchor(anchor);
+  const backTitle = panels.at(-1)?.title || modalMenus?.entries.at(-1).title;
+  modal.innerHTML = `<div class="line modal-title">${backTitle ? mini("return", "right", tr("Retour · ") + backTitle) : ""}<strong>${esc(title)}</strong>${mini("close", "close", tr("Fermer"))}</div>${html}`;
   modal.scrollTop = 0;
   if (!modal.open) modal.showModal();
   else
     modal.querySelector(".modal-title button")?.focus({ preventScroll: true });
+  placeSurfaces();
   for (const select of modal.querySelectorAll("select:not([data-native])")) {
     const trigger = document.createElement("button");
     trigger.type = "button";
@@ -272,11 +453,12 @@ function coverOptions(page) {
       refreshHeaderTools();
       sizeTitle();
       save();
+      hideAppMenus(0, true);
       if (modal.open) modal.close();
     },
   };
 }
-function customize() {
+function customize(anchor) {
   const palette = (key, label) =>
     `<div class="tint-label">${label}<span>${tr(paletteLabels[swatch(p[key])])}</span></div><div class="tint-group" role="group" aria-label="${label}">${Object.entries(
       paletteLabels,
@@ -286,7 +468,7 @@ function customize() {
           `<button type="button" class="tone-button" data-tone="${v}" data-tint="${key}" title="${tr(n)}" aria-label="${label} · ${tr(n)}" aria-pressed="${swatch(p[key]) === v}">${key === "background" ? ico("tick", 16) : "A"}</button>`,
       )
       .join("")}</div>`;
-  box(
+  const view = appMenu(
     tr("Style de la page"),
     `<div class="tint-sample" data-paper="${swatch(p.background)}" data-titlecolor="${swatch(p.titleColor)}">${ico(pageIcon(p), 22)}<b>${esc(p.title || tr("Sans titre"))}</b></div>` +
       palette("titleColor", tr("Titre et icône")) +
@@ -303,9 +485,9 @@ function customize() {
         : "") +
       "<hr>" +
       themes(),
-    true,
+    anchor,
   );
-  modal.querySelectorAll("[data-tint]").forEach(
+  view?.querySelectorAll("[data-tint]").forEach(
     (b) =>
       (b.onclick = () => {
         if (ro) return;
@@ -318,7 +500,7 @@ function customize() {
         group
           .querySelectorAll("button")
           .forEach((k) => k.setAttribute("aria-pressed", k === b));
-        const sample = modal.querySelector(".tint-sample");
+        const sample = view.querySelector(".tint-sample");
         sample.dataset.paper = swatch(p.background);
         sample.dataset.titlecolor = swatch(p.titleColor);
         const m = $("main");
@@ -370,6 +552,7 @@ function iconMenu(workspace, anchor) {
       }
       nav();
       save();
+      hideAppMenus(0, true);
       if (modal.open) modal.close();
     },
   });
@@ -407,9 +590,9 @@ function workspaceTools(from) {
 function logoutButton() {
   return `<button type="button" class="act" data-a="logout"><svg width="17" height="17" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M10 4H4v16h6M9 12h12m-5-5 5 5-5 5"/></svg><span>${esc(tr("Se déconnecter"))}</span></button>`;
 }
-function accountMenu() {
+function accountMenu(anchor) {
   if (shared) return;
-  box(
+  appMenu(
     tr("Mon compte"),
     '<div class="al-account">' +
       workspaceTools("account") +
@@ -417,9 +600,8 @@ function accountMenu() {
       btn("spaces", workspaceIcon(w), tr("Espaces de travail"), "", "nest") +
       logoutButton() +
       "</div>",
-    true,
+    anchor,
   );
-  modal.querySelector(".settings-entry").focus({ preventScroll: true });
 }
 function agentSettings() {
   if (w.role !== "owner") return "";
@@ -579,7 +761,12 @@ async function setLanguage(code) {
     if (showAgain) {
       clearPanels();
       modal.close();
-      if (["more", "spaces", "account"].includes(source)) await action(source);
+      const sourceAnchor = {
+        more: "main > header [data-a=more]",
+        spaces: "aside .brand [data-a=spaces]",
+        account: "aside footer [data-a=account]",
+      }[source];
+      if (sourceAnchor) $(sourceAnchor)?.click();
       settings(source);
       modal
         .querySelector('[data-a="language"][aria-pressed="true"]')
@@ -684,6 +871,7 @@ function exitWorkspace() {
   clearTimeout(toastTimer);
   screenPrivacy?.stop();
   window.dispatchEvent(new Event("atlas-session-end"));
+  hideAppMenus();
   clearPanels();
   window.AtlasClipboard?.clear();
   window.AtlasVault?.destroy();
@@ -1027,6 +1215,7 @@ function canSeeHistory(page) {
 }
 async function openVersions(page, row) {
   if (!canSeeHistory(page) || !(await flush()) || p !== page) return;
+  hideAppMenus(0, true);
   modal.close();
   const workspace = w;
   const full = new URLSearchParams(location.hash.slice(1)).get("full") === "1";
@@ -1087,6 +1276,8 @@ function sourceRowCheck() {
 }
 function openPage(k) {
   activeCalmRow = null;
+  hideAppMenus();
+  modalMenus = null;
   window.AtlasDecoration?.close();
   window.AtlasPicker?.close();
   $("#body")?._editorCleanup?.();
@@ -1557,7 +1748,7 @@ function nav() {
   // Always derive fresh markup, including page permissions and the visible
   // path. Reuse mounted nodes only when that projection is identical.
   const layout =
-    '<div class="line brand"><button class="act" data-a="spaces"><i class="mark">' +
+    '<div class="line brand"><button class="act" data-a="spaces"' + menuAttrs("spaces") + '><i class="mark">' +
     ico(workspaceIcon(w), 19) +
     "</i><b>" +
     esc(w.name) +
@@ -1647,7 +1838,7 @@ function nav() {
         )
       : "") +
     "</div>" +
-    '<footer class="al-profile"><button type="button" class="act profile" data-a="account" aria-haspopup="dialog" aria-controls="modal" title="' +
+    '<footer class="al-profile"><button type="button" class="act profile" data-a="account"' + menuAttrs("account") + ' title="' +
     esc(tr("Mon compte")) +
     '" aria-label="' +
     esc(tr("Mon compte") + " · " + accountName) +
@@ -1676,6 +1867,7 @@ function nav() {
     row.classList.toggle("active", !!p && !active && row.dataset.node === p.id);
   if (scroll) aside.querySelector(".tree").scrollTop = scroll;
   refreshNotificationBadge();
+  schedulePlacement();
 }
 let detachReaders;
 function attachReaders(host, page, row) {
@@ -1721,6 +1913,7 @@ function homeTips(page) {
 }
 function content() {
   detachReaders?.();
+  schedulePlacement();
   const version = "v" + esc(communityVersion);
   const versionBadge =
     '<span class="atlas-version" title="Atlas ' +
@@ -1958,16 +2151,16 @@ function content() {
     });
 }
 
-function choices(parent = "") {
-  box(
-    tr("Créer"),
-    btn("make", "page", tr("Page"), parent) +
-      btn("database", "board", tr("Base de données"), parent) +
-      btn("meeting", "pen", tr("Compte rendu"), parent) +
-      (!parent
-        ? "<hr>" + btn("restricted", "lock", tr("Accès restreint"), "", "nest")
-        : ""),
-  );
+function choices(parent = "", anchor = null) {
+  const title = tr("Créer");
+  const options = btn("make", "page", tr("Page"), parent) +
+    btn("database", "board", tr("Base de données"), parent) +
+    btn("meeting", "pen", tr("Compte rendu"), parent) +
+    (!parent
+      ? "<hr>" + btn("restricted", "lock", tr("Accès restreint"), "", "nest")
+      : "");
+  if (anchor && !modal.open) return appMenu(title, options, anchor);
+  box(title, options);
 }
 function descendants(x) {
   return [
@@ -2246,6 +2439,7 @@ async function action(a, v, anchor = document.activeElement) {
       });
     case "notion-import":
       if (shared || w.role !== "owner" || !(await flush())) return;
+      hideAppMenus(0, true);
       if (modal.open) modal.close();
       return window.AtlasImportWizard.open({
         api,
@@ -2276,15 +2470,26 @@ async function action(a, v, anchor = document.activeElement) {
       return insertResult();
     case "return":
       return returnPanel();
+    case "menu-back":
+    case "menu-close": {
+      const depth = appMenus.findIndex(({ view }) => view.contains(anchor));
+      if (depth >= 0) hideAppMenus(a === "menu-back" ? depth : 0, true);
+      return;
+    }
     case "customize":
-      if (!ro) customize();
+      if (!ro) customize(anchor);
       return;
     case "page-columns":
     case "copy-blocks":
     case "paste-blocks": {
       if (ro || !p || p.db) return;
       const editor = $("#body")?.pageEditor;
-      const target = modal.open ? $("main>header [data-a=more]") : anchor;
+      let target = anchor;
+      if (appMenus.length) {
+        const rect = anchor.getBoundingClientRect();
+        target = { getBoundingClientRect: () => rect };
+      }
+      hideAppMenus(0, true);
       if (modal.open) modal.close();
       if (a === "page-columns") return editor?.columns?.(target);
       if (a === "copy-blocks") return editor?.copyPage?.();
@@ -2330,6 +2535,7 @@ async function action(a, v, anchor = document.activeElement) {
       break;
     case "menu":
       root.classList.toggle("toggle");
+      schedulePlacement();
       break;
     case "logout":
       if (await flush()) {
@@ -2353,10 +2559,10 @@ async function action(a, v, anchor = document.activeElement) {
       nav();
       break;
     case "new":
-      choices();
+      choices("", anchor);
       break;
     case "child":
-      choices(v);
+      choices(v, anchor);
       break;
     case "make":
     case "database":
@@ -2387,6 +2593,7 @@ async function action(a, v, anchor = document.activeElement) {
     }
     case "fav":
       p.fav = !p.fav;
+      hideAppMenus(0, true);
       modal.close();
       nav();
       save();
@@ -2397,7 +2604,7 @@ async function action(a, v, anchor = document.activeElement) {
       return iconMenu(a === "wicons", anchor);
     case "theme":
       chooseTheme(v);
-      modal
+      (anchor.closest(".app-menu") || modal)
         .querySelectorAll("[data-a=theme]")
         .forEach((x) =>
           x.setAttribute("aria-pressed", String(x.dataset.v === v)),
@@ -2412,6 +2619,7 @@ async function action(a, v, anchor = document.activeElement) {
       break;
     case "size":
       p.wide = !p.wide;
+      hideAppMenus(0, true);
       modal.close();
       $("main>article").classList.toggle("free", p.wide);
       save();
@@ -2420,6 +2628,7 @@ async function action(a, v, anchor = document.activeElement) {
       const url = pageURL(p);
       try {
         await navigator.clipboard.writeText(url);
+        if (anchor.isConnected) hideAppMenus(0, true);
         modal.close();
         toast(tr("Lien copié · Accès réservé aux membres"));
       } catch {
@@ -2432,7 +2641,7 @@ async function action(a, v, anchor = document.activeElement) {
       return;
     }
     case "more":
-      box(
+      appMenu(
         tr("Options de la page"),
         btn("copy-page", "copy", tr("Copier le lien interne")) +
           (!shared && (dirty || saving)
@@ -2484,7 +2693,7 @@ async function action(a, v, anchor = document.activeElement) {
                   )
                 : "") +
               btn("customize", "palette", tr("Style de la page"), "", "nest") +
-              btn("child", "plus", tr("Ajouter une sous-page"), p.id) +
+              btn("child", "plus", tr("Ajouter une sous-page"), p.id, "nest") +
               (canContain(p.parent)
                 ? btn("duplicate", "layers", tr("Dupliquer"))
                 : "") +
@@ -2500,7 +2709,7 @@ async function action(a, v, anchor = document.activeElement) {
           (ro
             ? ""
             : "<hr>" + btn("delete", "trash", tr("Mettre à la corbeille"))),
-        true,
+        anchor,
       );
       break;
     case "duplicate": {
@@ -2529,15 +2738,13 @@ async function action(a, v, anchor = document.activeElement) {
     }
     case "move": {
       let skip = descendants(p);
-      box(
-        tr("Déplacer vers"),
+      const options =
         (canCreate() ? btn("parent", "home", w.name) : "") +
-          pages
-            .filter((x) => !x.deleted && canEdit(x) && !skip.includes(x))
-            .map((x) => btn("parent", pageIcon(x), x.title, x.id))
-            .join(""),
-      );
-      break;
+        pages
+          .filter((x) => !x.deleted && canEdit(x) && !skip.includes(x))
+          .map((x) => btn("parent", pageIcon(x), x.title, x.id))
+          .join("");
+      return appMenu(tr("Déplacer vers"), options, anchor);
     }
     case "parent":
       if (v !== p.parent) delete p.sourceRow;
@@ -2583,9 +2790,9 @@ async function action(a, v, anchor = document.activeElement) {
       break;
     }
     case "account":
-      return accountMenu();
-    case "spaces":
-      box(
+      return accountMenu(anchor);
+    case "spaces": {
+      const view = appMenu(
         tr("Espaces de travail"),
         me.workspaces
           .map((x) =>
@@ -2614,12 +2821,14 @@ async function action(a, v, anchor = document.activeElement) {
           btn("export", "download", tr("Exporter cet espace")) +
           (me.user.isMember
             ? ""
-            : `<label class="act">${tr("Importer un espace JSON")}<input type="file" id="import" accept=".json" hidden></label>`) +
+            : `<label class="act" role="button" tabindex="0">${tr("Importer un espace JSON")}<input type="file" id="import" accept=".json" hidden></label>`) +
           logoutButton(),
+        anchor,
       );
-      if ($("#import"))
-        $("#import").onchange = (e) => importData(e.target.files[0]);
+      const input = view?.querySelector("#import");
+      if (input) input.onchange = (e) => importData(e.target.files[0]);
       break;
+    }
     case "load":
       await load(v);
       break;
@@ -2668,10 +2877,17 @@ async function action(a, v, anchor = document.activeElement) {
       break;
     case "teams":
       return window.AtlasSharing.teams(v);
-    case "share":
-      if (await flush()) return window.AtlasSharing.share();
-      break;
+    case "share": {
+      if (!(await flush()) || !anchor.isConnected) return;
+      requestedPopupAnchor = anchor;
+      try {
+        return window.AtlasSharing.share();
+      } finally {
+        requestedPopupAnchor = null;
+      }
+    }
     case "readers":
+      hideAppMenus(0, true);
       modal.close();
       $("main > header .ar-seen")?.click();
       break;
@@ -2680,7 +2896,7 @@ async function action(a, v, anchor = document.activeElement) {
     case "access-history":
       return accessHistory();
     case "restricted":
-      return restrictedChoices(v);
+      return restrictedChoices(v, modal.open ? box : (title, html) => appMenu(title, html, anchor));
     case "make-restricted":
     case "database-restricted": {
       if (!(await flush())) return;
@@ -2737,6 +2953,7 @@ async function action(a, v, anchor = document.activeElement) {
       }
       break;
     case "export":
+      hideAppMenus(0, true);
       exportData();
       break;
     case "reload":
@@ -2757,9 +2974,11 @@ document.addEventListener("click", (e) => {
     } else toast(tr("Page non disponible dans cet espace."));
     return;
   }
-  let b = e.target.closest("[data-a]");
-  if (b)
+  const b = e.target.closest("[data-a]");
+  if (b) {
+    if (b.closest(".app-menu")) focusWithoutScroll(b);
     action(b.dataset.a, b.dataset.v || "", b).catch((e) => toast(e.message));
+  }
   if (e.target === modal) {
     const r = modal.getBoundingClientRect();
     if (
@@ -2774,7 +2993,7 @@ document.addEventListener("click", (e) => {
 modal.addEventListener("keydown", (e) => {
   if (e.defaultPrevented || e.isComposing || e.target.closest(".ap-picker"))
     return;
-  if (e.key === "ArrowLeft" && panels.length && e.target.matches("button")) {
+  if (e.key === "ArrowLeft" && (panels.length || modalMenus) && e.target.matches("button")) {
     e.preventDefault();
     return returnPanel();
   }
@@ -2811,6 +3030,18 @@ document.addEventListener("keydown", (e) => {
     )
   )
     return;
+  const trigger = e.target.closest?.("[data-a][aria-expanded]");
+  if (e.key === "ArrowDown" && trigger && !trigger.closest(".app-menu") && menuActions.has(trigger.dataset.a)) {
+    e.preventDefault();
+    if (trigger.getAttribute("aria-expanded") === "true") {
+      focusWithoutScroll(appMenus.at(-1)?.view.querySelector(".act:not(.small)"));
+    } else trigger.click();
+    return;
+  }
+  if (e.key === "Escape" && appMenus.length && !modal.open) {
+    e.preventDefault();
+    return hideAppMenus(appMenus.length - 1, true);
+  }
   if (
     e.key === "Escape" &&
     !modal.open &&

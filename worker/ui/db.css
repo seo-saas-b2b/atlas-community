@@ -102,7 +102,7 @@
   margin: 0;
   padding: 5px;
   width: max-content;
-  min-width: min(205px, 95vw);
+  min-width: min(205px, var(--atlas-menu-width, 95vw));
   scrollbar-width: thin;
   overscroll-behavior: contain;
   max-width: calc(100vw - 16px);
@@ -1507,13 +1507,8 @@
 }
 @media (max-width: 580px) {
   .ndb .ndb-pop.ndb-settings-panel {
-    max-width: 100vw;
-    border-radius: 18px 18px 0 0;
-    padding: 6px 10px max(14px, env(safe-area-inset-bottom));
+    padding: 6px 8px;
     scroll-padding-top: 54px;
-  }
-  .ndb .ndb-settings-panel::backdrop {
-    background: rgb(0 0 0 / 30%);
   }
   .ndb .ndb-settings-panel .ndb-back,
   .ndb .ndb-settings-title {

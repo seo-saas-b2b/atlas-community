@@ -41,6 +41,7 @@ function fixture(t, lang = "en") {
     "i18n-gallery-view",
     "i18n-decoration",
     "icons",
+    "dropdown",
     "decoration",
   ].map((k) =>
     readFileSync(new URL("./ui/" + k + ".js", import.meta.url), "utf8"),

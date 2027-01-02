@@ -440,7 +440,7 @@ dialog.atlas-record.rc-full {
   z-index: 32;
   border-radius: 11px;
   width: max-content;
-  min-width: 210px;
+  min-width: min(210px, var(--atlas-menu-width, 100vw));
   max-width: calc(100vw - 18px);
   padding: 5px;
   background: var(--raised);

@@ -652,7 +652,10 @@
       if (dialog.open) dialog.close();
       dialog.remove();
       window.removeEventListener("resize", place);
-      if (anchor?.isConnected) anchor.focus({ preventScroll: true });
+      window.visualViewport?.removeEventListener("resize", place);
+      window.visualViewport?.removeEventListener("scroll", place);
+      observer?.disconnect();
+      if (anchor?.isConnected) anchor.focus?.({ preventScroll: true });
     };
     const pick = (value) => {
       if (closeActive !== close) return;
@@ -660,25 +663,8 @@
       onPick(value);
     };
     function place() {
-      if (
-        window.innerWidth <= 620 ||
-        window.innerHeight <= 510 ||
-        !anchor?.isConnected
-      ) {
-        dialog.style.removeProperty("inset");
-        dialog.style.removeProperty("margin");
-        return;
-      }
-      const r = anchor.getBoundingClientRect(),
-        width = dialog.offsetWidth,
-        height = dialog.offsetHeight;
-      let top = r.bottom + 6;
-      if (top + height > innerHeight - 8 && r.top > height + 8)
-        top = r.top - height - 6;
-      top = Math.max(8, Math.min(innerHeight - height - 8, top));
-      const left = Math.max(8, Math.min(innerWidth - width - 8, r.left));
-      dialog.style.margin = "0";
-      dialog.style.inset = top + "px auto auto " + left + "px";
+      if (!dialog.open || !anchor || anchor.isConnected === false) return;
+      window.AtlasDropdown.position(dialog, anchor, { gap: 6, maxHeight: 540 });
     }
     function asImage(url) {
       return icon
@@ -1220,7 +1206,11 @@
     dialog.addEventListener("close", close);
     document.body.append(dialog);
     dialog.showModal();
+    const observer = window.ResizeObserver && new ResizeObserver(place);
+    observer?.observe(dialog);
     window.addEventListener("resize", place);
+    window.visualViewport?.addEventListener("resize", place);
+    window.visualViewport?.addEventListener("scroll", place);
     show(tabs[0][0]);
     return close;
   }

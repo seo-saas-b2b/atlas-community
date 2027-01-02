@@ -58,6 +58,7 @@ function setup(t, overrides = {}) {
     "i18n-picker",
     "i18n-csv-import",
     "i18n-library",
+    "dropdown",
     "picker",
     "table-controls",
     "query-rules",
@@ -319,8 +320,14 @@ scenario(
     ]) {
       w.AtlasI18n.use(lang);
       init({ readonly: true, recordLink: null, openSource: null });
+      q("[data-tools]").getBoundingClientRect = () => ({
+        top: 120, bottom: 154, left: 238, right: 272,
+      });
       click("[data-tools]");
-      assert.equal(q(".ndb-settings-panel").style.width, "375px");
+      const panel = q(".ndb-settings-panel");
+      assert.equal(panel.style.maxWidth, "359px");
+      assert.equal(panel.style.top, "159px");
+      assert.equal(panel.style.maxHeight, "473px");
       assert.equal(q(".ndb-settings-title strong").textContent, heading);
       assert.equal(q("[data-manage-sources]"), null);
       assert.equal(q("[data-copy-view-link]"), null);

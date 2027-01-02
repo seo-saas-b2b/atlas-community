@@ -219,25 +219,6 @@
 .atlas-side .profile svg {
   margin-left: 0;
 }
-@media (min-width: 781px) {
-  #modal[data-popup]:has(> .al-account) {
-    inset: auto auto
-      calc(
-        var(--al-profile-height) + 10px + max(6px, env(safe-area-inset-bottom))
-      )
-      8px;
-    width: clamp(264px, 22vw, 312px);
-    max-height: calc(100dvh - 68px);
-    padding: 8px;
-  }
-  #modal[data-popup]:has(> .al-account) .modal-title {
-    top: -8px;
-    padding-block: 0;
-  }
-  #modal .al-account .act:not(.small) {
-    min-height: 34px;
-  }
-}
 #modal:has(.al-browser) {
   width: min(600px, 95vw);
 }
@@ -332,8 +313,7 @@
   .atlas-side .navrow .small:last-child {
     display: flex;
   }
-  .atlas-side .al-profile .act.small,
-  #modal .al-account .act:not(.small) {
+  .atlas-side .al-profile .act.small {
     min-height: 44px;
   }
   .atlas-side .al-profile .act.small {

@@ -210,6 +210,7 @@
       "M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M8 9h.1M16 9h.1M8 15q4 5 8 0",
     transform: "M3 8h17l-4-4M21 16H4l4 4",
     copy: "M8 8h13v13H8zM16 5V3H3v13h2",
+    cut: "M9 10 20 21M9 14 20 3M5 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM5 20a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z",
     paste: "M8 5H5v16h14V5h-3M9 3h6v4H9zM9 12h6M9 16h4",
     trash: "M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7",
     up: "M12 21V3m-7 7 7-7 7 7",
@@ -602,9 +603,14 @@
     const titleOf = (type) =>
       types.find((item) => item[0] === type)?.[1] || tr("Texte");
     const area = el("div", "ne-blocks"),
-      pop = el("div", "ne-pop");
+      pop = el("div", "ne-pop"),
+      blockStatus = el("div", "ne-block-status");
+    area.tabIndex = -1;
+    area.setAttribute("role", "group");
+    area.setAttribute("aria-label", tr("Blocs"));
+    blockStatus.setAttribute("role", "status");
     pop.hidden = true;
-    host.replaceChildren(area, pop);
+    host.replaceChildren(area, pop, blockStatus);
     const life = new AbortController();
     function listen(target, event, handler, capture = false) {
       target?.addEventListener(event, handler, {
@@ -613,10 +619,11 @@
       });
     }
     let panel, drag, saved, frame, lastBody, dismissed;
+    let blockSelection, blockPointer, extendBlocks, skipBlockClick;
     const tools = el("div", "ne-row-tools");
     const plus = button(tr("Ajouter un bloc"), "plus", null, "ne-plus");
     const grip = button(tr("Actions du bloc"), "grip", null, "ne-grip");
-    grip.title = tr("Cliquer pour les actions, glisser pour déplacer");
+    grip.title = tr("Cliquer pour sélectionner, glisser pour déplacer");
     grip.draggable = true;
     plus.tabIndex = grip.tabIndex = -1;
     plus.setAttribute("aria-haspopup", "menu");
@@ -810,6 +817,7 @@
         !body.contains(range.endContainer)
       )
         return;
+      clearBlocks();
       body.focus({ preventScroll: true });
       const sel = getSelection();
       sel.removeAllRanges();
@@ -825,6 +833,7 @@
     }
     function focus(row, end = true) {
       if (!row) return;
+      clearBlocks();
       const body =
         end &&
         (row.dataset.type === "table" ||
@@ -856,6 +865,200 @@
         !row.body.textContent &&
         !row.body.querySelector("img, a[data-file], input")
       );
+    }
+
+    function clearBlocks() {
+      if (!blockSelection) return;
+      for (const row of blockSelection.rows)
+        row.removeAttribute("data-block-selected");
+      blockSelection = null;
+      extendBlocks = false;
+      blockStatus.textContent = "";
+    }
+    function topBlock(row) {
+      return row.closest(".ne-column")?.parentElement.closest(".ne-row") || row;
+    }
+    function blockSpan(anchor, end) {
+      if (!area.contains(anchor) || !area.contains(end)) return null;
+      let first = anchor,
+        last = end;
+      if (first.parentElement !== last.parentElement) {
+        first = topBlock(first);
+        last = topBlock(last);
+      }
+      const siblings = [...first.parentElement.children];
+      const a = siblings.indexOf(first),
+        b = siblings.indexOf(last);
+      return {
+        anchor,
+        end: last,
+        rows: siblings.slice(Math.min(a, b), Math.max(a, b) + 1),
+      };
+    }
+    function selectBlocks(anchor, end = anchor) {
+      const span = blockSpan(anchor, end);
+      if (!span) return;
+      const selected = new Set(span.rows);
+      const previous = new Set(blockSelection?.rows);
+      for (const row of previous) {
+        if (!selected.has(row)) row.removeAttribute("data-block-selected");
+      }
+      for (const row of span.rows) {
+        if (!previous.has(row)) row.setAttribute("data-block-selected", "");
+      }
+      blockSelection = span;
+      extendBlocks = false;
+      blockStatus.textContent =
+        span.rows.length === 1
+          ? tr("Bloc sélectionné")
+          : tr("{0} blocs sélectionnés", span.rows.length);
+      clearGrid();
+      close();
+      releaseCaret();
+      getSelection()?.removeAllRanges();
+      saved = null;
+      area.focus({ preventScroll: true });
+    }
+    function boundaryRow(container, offset, start) {
+      const node = container.nodeType === 1 ? container : container.parentElement;
+      if (node === area || node.classList.contains("ne-column")) {
+        const row = node.childNodes[offset - (start ? 0 : 1)];
+        return row?.classList?.contains("ne-row") ? row : null;
+      }
+      return node.closest(".ne-row");
+    }
+    function contentAtEdge(row, node, offset, before) {
+      if (empty(row)) return false;
+      const part = document.createRange();
+      part.selectNodeContents(row.body);
+      const side = part.comparePoint(node, offset);
+      if (side) return before ? side > 0 : side < 0;
+      if (before) part.setEnd(node, offset);
+      else part.setStart(node, offset);
+      const fragment = part.cloneContents();
+      return !!(
+        fragment.textContent.replace(/\u200b/g, "").length ||
+        fragment.querySelector("img, hr, br, input")
+      );
+    }
+    function selectCompleteNativeBlocks(allowSingle = false) {
+      const selection = getSelection();
+      if (
+        !selection?.rangeCount ||
+        selection.isCollapsed ||
+        !area.contains(selection.anchorNode) ||
+        !area.contains(selection.focusNode)
+      )
+        return false;
+      const range = selection.getRangeAt(0),
+        start = boundaryRow(range.startContainer, range.startOffset, true),
+        end = boundaryRow(range.endContainer, range.endOffset, false);
+      if (!start || !end) return false;
+      const { rows } = blockSpan(start, end);
+      // Keep ordinary text selection inside a single editing surface.
+      if (start === end && currentRange(start.body) && !allowSingle) return false;
+      if (
+        contentAtEdge(rows[0], range.startContainer, range.startOffset, true) ||
+        contentAtEdge(rows.at(-1), range.endContainer, range.endOffset, false)
+      )
+        return false;
+      const forward =
+        selection.anchorNode === range.startContainer &&
+        selection.anchorOffset === range.startOffset;
+      selectBlocks(forward ? start : end, forward ? end : start);
+      return true;
+    }
+
+    function blockAtPointer(e, scope = area) {
+      const near = e.target.closest?.(".ne-row");
+      if (area.contains(near)) return near;
+      let candidate, distance = Infinity;
+      for (const row of scope.children) {
+        const box = row.getBoundingClientRect();
+        const gap = Math.max(box.top - e.clientY, e.clientY - box.bottom, 0);
+        if (gap < distance) {
+          candidate = row;
+          distance = gap;
+        }
+      }
+      return candidate;
+    }
+    function caretAtPointer(e) {
+      const position = document.caretPositionFromPoint?.(e.clientX, e.clientY);
+      if (position) {
+        const range = document.createRange();
+        range.setStart(position.offsetNode, position.offset);
+        range.collapse(true);
+        return range;
+      }
+      return document.caretRangeFromPoint?.(e.clientX, e.clientY);
+    }
+    function startBlockPointer(e) {
+      skipBlockClick = false;
+      if (e.button !== 0) return;
+      const handle = e.target.closest(".ne-grip"),
+        row = e.target.closest(".ne-row");
+      if (row && ((handle && e.shiftKey) || (blockSelection && (e.shiftKey || extendBlocks)))) {
+        if (e.pointerType !== "touch") e.preventDefault();
+        return;
+      }
+      if (e.pointerType === "touch" || e.shiftKey) return;
+      if (e.target.closest("button, input, a, img, td, th, caption, .ne-table")) return;
+      const anchor = row || blockAtPointer(e);
+      if (!anchor) return;
+      const body = e.target.closest('[contenteditable="true"]');
+      const caret = body && caretAtPointer(e);
+      const box = caret?.getBoundingClientRect?.();
+      const whitespace = !body || (box?.height && Math.abs(e.clientX - box.left) > 8);
+      blockPointer = { anchor, caret, whitespace, id: e.pointerId, x: e.clientX, y: e.clientY };
+    }
+    function trackBlockPointer(e) {
+      const pointer = blockPointer;
+      if (!pointer || e.pointerId !== pointer.id) return;
+      if (Math.hypot(e.clientX - pointer.x, e.clientY - pointer.y) >= 5)
+        pointer.moved = true;
+      if (!pointer.moved || !pointer.whitespace) return;
+      const parent = pointer.anchor.parentElement;
+      const bounds = parent.getBoundingClientRect();
+      const row = blockAtPointer(e, e.clientX >= bounds.left && e.clientX <= bounds.right ? parent : area);
+      if (!row || (row === pointer.anchor && !pointer.selecting)) return;
+      e.preventDefault();
+      pointer.selecting = true;
+      if (pointer.end !== row) {
+        pointer.end = row;
+        selectBlocks(pointer.anchor, row);
+      }
+    }
+    function selectTextDrag(pointer, end, e) {
+      const start = pointer.caret,
+        finish = caretAtPointer(e);
+      if (!start || !finish || !area.contains(start.startContainer) || !area.contains(finish.startContainer))
+        return false;
+      const span = blockSpan(pointer.anchor, end);
+      if (!span || span.rows.length < 2) return false;
+      // Some engines stop a native range at the edge of its contenteditable.
+      // Use the pointer's actual endpoints to identify fully covered siblings.
+      const forward = span.end === span.rows.at(-1);
+      const first = forward ? span.rows[0] : span.rows.at(-1),
+        last = span.end;
+      if (contentAtEdge(first, start.startContainer, start.startOffset, forward)) return false;
+      if (contentAtEdge(last, finish.startContainer, finish.startOffset, !forward)) {
+        if (contentAtEdge(last, finish.startContainer, finish.startOffset, forward)) return false;
+        end = forward ? last.previousElementSibling : last.nextElementSibling;
+      }
+      selectBlocks(pointer.anchor, end);
+      return true;
+    }
+    function releaseBlockPointer(e) {
+      const pointer = blockPointer;
+      if (!pointer || e.pointerId !== pointer.id) return;
+      blockPointer = null;
+      if (e.type === "pointercancel" || !pointer.moved) return;
+      const end = blockAtPointer(e, pointer.anchor.parentElement || area);
+      skipBlockClick = pointer.selecting || selectCompleteNativeBlocks() || (end === pointer.anchor
+        ? selectCompleteNativeBlocks(true)
+        : end && selectTextDrag(pointer, end, e));
+      if (!skipBlockClick) updateEditorSelection();
     }
 
     // One floating surface follows the selection or block within the visible keyboard viewport.
@@ -917,8 +1120,14 @@
         ? rect.left + (rect.width - pop.offsetWidth) / 2
         : rect.left;
       const target = up ? rect.top - pop.offsetHeight - 7 : rect.bottom + 7;
+      const besideGrip =
+        panel.anchor?.classList?.contains("ne-grip") &&
+        !window.matchMedia?.("(max-width: 780px), (pointer: coarse)")?.matches;
       pop.style.left =
-        Math.max(x + 8, Math.min(left, right - pop.offsetWidth)) + "px";
+        Math.max(
+          x + 8,
+          Math.min(besideGrip ? rect.right + 4 : left, right - pop.offsetWidth),
+        ) + "px";
       pop.style.top =
         Math.max(top, Math.min(target, bottom - pop.offsetHeight)) + "px";
     }
@@ -991,6 +1200,7 @@
           "",
           () => {
             close();
+            if (blockSelection) area.focus({ preventScroll: true });
             run();
           },
           cls,
@@ -1325,7 +1535,7 @@
       }
     }
     function startGrid(e) {
-      if (e.button !== 0) return;
+      if (e.button !== 0 || e.defaultPrevented || extendBlocks) return;
       gripClick = false;
       const grip = e.target.closest(".ne-cell-handle");
       const cell = grip ? grip.closest(".ne-row").actionCell : cellAt(e);
@@ -1801,6 +2011,76 @@
       window.AtlasInlineMarks?.render(tmp);
       return [...tmp.children].map((p) => ["p", p.innerHTML]);
     }
+    function replaceSelectedBlocks(pieces = []) {
+      const { rows } = blockSelection;
+      const first = rows[0],
+        next = rows.at(-1).nextElementSibling,
+        previous = first.previousElementSibling,
+        parent = first.parentElement;
+      clearBlocks();
+      close();
+      for (const row of rows) row.remove();
+      let added;
+      for (const [type, value, checked, start, ink, bg] of pieces) {
+        added = make(type, value, next, checked, start, ink, bg, parent);
+        stripCellIds(added);
+      }
+      if (added) focus(added);
+      else if (next || previous) focus(next || previous, !next);
+      else focus(make("p", "", null, false, null, "", "", parent), false);
+      emit();
+    }
+    function pasteIntoSelection({ html, text }) {
+      const pieces = html
+        ? blocks(html, blockSelection.end.parentElement === area)
+        : text
+          ? plainBlocks(text)
+          : [];
+      if (pieces.length) replaceSelectedBlocks(pieces);
+    }
+    async function cutSelectedBlocks() {
+      const selection = blockSelection;
+      const html = serialize({ children: selection.rows });
+      const mode = await window.AtlasClipboard?.copy(html);
+      if (mode && selection === blockSelection && !life.signal.aborted) {
+        replaceSelectedBlocks();
+        notifyClipboard(mode === "memory" ? tr("Copié dans Atlas") : tr("Copié"));
+      }
+    }
+    function copySelectedBlocks(e) {
+      if (!blockSelection || !e.clipboardData) return false;
+      const html = serialize({ children: blockSelection.rows });
+      if (!window.AtlasClipboard?.writeEvent(e.clipboardData, html)) return false;
+      e.preventDefault();
+      if (e.type === "cut") replaceSelectedBlocks();
+      return true;
+    }
+    async function pasteSelectedBlocks() {
+      const selection = blockSelection;
+      const data = await window.AtlasClipboard?.paste();
+      if (life.signal.aborted || selection !== blockSelection) return;
+      if (data?.html || data?.text) pasteIntoSelection(data);
+      else notifyClipboard(tr("Utilisez le collage de votre appareil."));
+    }
+    function selectionActions(row) {
+      const count = blockSelection.rows.length;
+      const label = count === 1 ? tr("Bloc sélectionné") : tr("{0} blocs sélectionnés", count);
+      const entries = [[tr("Étendre la sélection"), "extend", beginExtendBlocks]];
+      if (window.AtlasClipboard) {
+        entries.push(
+          [tr("Copier la sélection"), "copy", () => copyMarkup(serialize({ children: blockSelection.rows }))],
+          [tr("Couper la sélection"), "cut", cutSelectedBlocks],
+          [tr("Coller les blocs"), "paste", pasteSelectedBlocks],
+        );
+      }
+      entries.push([tr("Supprimer"), "trash", () => replaceSelectedBlocks(), "ne-danger"]);
+      menu(row, row.querySelector(".ne-grip"), label, entries);
+    }
+    function beginExtendBlocks() {
+      extendBlocks = true;
+      blockStatus.textContent = tr("Sélectionnez le dernier bloc");
+      area.focus({ preventScroll: true });
+    }
     async function pasteBlocks(row) {
       if (!row) return;
       const data = await window.AtlasClipboard?.paste();
@@ -1916,17 +2196,18 @@
       place();
     }
     function activeRow() {
-      const row = area.contains(lastBody) ? lastBody.closest(".ne-row") : null;
-      return (
-        row?.closest(".ne-column")?.parentElement.closest(".ne-row") ||
-        row ||
-        area.lastElementChild
-      );
+      const row = blockSelection?.end || (area.contains(lastBody) ? lastBody.closest(".ne-row") : null);
+      return row ? topBlock(row) : area.lastElementChild;
     }
     function actions(row) {
       const anchor = row.querySelector(".ne-grip");
       const entries = [
         [tr("Ajouter en dessous"), "plus", () => choices(row, "add", anchor)],
+        [tr("Sélectionner le bloc"), "extend", () => selectBlocks(row)],
+        [tr("Étendre la sélection"), "extend", () => {
+          selectBlocks(row);
+          beginExtendBlocks();
+        }],
       ];
       if (
         row.parentElement === area &&
@@ -1985,6 +2266,10 @@
             "copy",
             () => copyMarkup(serialize({ children: [row] })),
           ],
+          [tr("Couper le bloc"), "cut", () => {
+            if (!blockSelection) selectBlocks(row);
+            return cutSelectedBlocks();
+          }],
           [tr("Coller en dessous"), "paste", () => pasteBlocks(row)],
         );
       if (row.body.classList.contains("ne-columns")) {
@@ -2672,6 +2957,56 @@
       else convert(row, match);
       return true;
     }
+    function blockKey(e) {
+      const { key: k } = e;
+      const mod = e.metaKey || e.ctrlKey;
+      const vertical = k === "ArrowUp" || k === "ArrowDown";
+      const forward = k === "ArrowDown" || k === "ArrowRight";
+      if (!blockSelection) {
+        const selectAll = mod && !e.shiftKey && k.toLowerCase() === "a";
+        if (e.altKey || grid || !(selectAll || (vertical && e.shiftKey && !mod && !panel))) return false;
+        const body = e.target.closest('[contenteditable="true"]');
+        const row = body?.closest(".ne-row");
+        if (!row || row.body !== body) return false;
+        const range = currentRange(body);
+        if (selectAll) {
+          if (!range || range.collapsed ||
+            contentAtEdge(row, range.startContainer, range.startOffset, true) ||
+            contentAtEdge(row, range.endContainer, range.endOffset, false)
+          ) return false;
+          selectBlocks(row);
+        } else {
+          const next = forward ? row.nextElementSibling : row.previousElementSibling;
+          if (!next || !atEdge(body, range, forward)) return false;
+          selectBlocks(row, next);
+          next.scrollIntoView({ block: "nearest", inline: "nearest" });
+        }
+      } else {
+        if (e.target.closest('input, textarea, [contenteditable="true"]')) return false;
+        const { anchor, end, rows } = blockSelection;
+        if (e.shiftKey && vertical && !mod && !e.altKey) {
+          const next = forward ? end.nextElementSibling : end.previousElementSibling;
+          if (next) {
+            selectBlocks(anchor, next);
+            next.scrollIntoView({ block: "nearest", inline: "nearest" });
+          }
+        } else if (mod && !e.altKey && ["c", "x", "v"].includes(k.toLowerCase())) {
+          return true;
+        } else if (mod && !e.altKey && k.toLowerCase() === "a") {
+          const parent = end.parentElement;
+          selectBlocks(parent.firstElementChild, parent.lastElementChild);
+        } else if (mod && k === "/") selectionActions(end);
+        else if (k === "Backspace" || k === "Delete") replaceSelectedBlocks();
+        else if (k === "Escape" || (!panel && !mod && !e.shiftKey && !e.altKey && (vertical || ["Enter", "ArrowLeft", "ArrowRight"].includes(k)))) {
+          close();
+          if (k === "Escape" || k === "Enter") focus(end);
+          else focus(forward ? rows.at(-1) : rows[0], forward);
+        } else return false;
+      }
+      e.preventDefault();
+      e.stopPropagation();
+      return true;
+    }
     function key(e) {
       if (e.isComposing) return;
       const k = e.key,
@@ -2685,6 +3020,7 @@
         panel.back();
         return;
       }
+      if (blockKey(e)) return;
       if (panel?.kind === "menu" && k === "ArrowRight") {
         const b = pop.querySelector(".ne-selected.ne-submenu");
         if (b) {
@@ -3049,6 +3385,19 @@
     }
 
     function paste(e) {
+      if (blockSelection && e.clipboardData) {
+        const clip = e.clipboardData;
+        e.preventDefault();
+        if (clip.files?.length && options.upload) {
+          const row = blockSelection.rows.at(-1);
+          clearBlocks();
+          close();
+          return upload(row, clip.files);
+        }
+        const text = clip.getData("text/plain");
+        const html = clip.getData("text/html");
+        return pasteIntoSelection(window.AtlasClipboard?.normalize(html, text) || { html, text });
+      }
       const body = e.target.closest('[contenteditable="true"]');
       if (!body) return;
       e.preventDefault();
@@ -3184,6 +3533,8 @@
     listen(area, "dragstart", (e) => {
       const handle = e.target.closest(".ne-grip");
       if (!handle) return;
+      if (e.shiftKey || extendBlocks) return e.preventDefault();
+      clearBlocks();
       close();
       drag = { row: handle.closest(".ne-row") };
       e.dataTransfer.setData("text/plain", "bloc");
@@ -3208,7 +3559,7 @@
     listen(area, "pointerdown", (e) => {
       ignoreClick = false;
       const handle = e.target.closest(".ne-grip");
-      if (!handle || e.pointerType === "mouse") return;
+      if (!handle || e.pointerType === "mouse" || e.shiftKey || extendBlocks) return;
       handle.setPointerCapture(e.pointerId);
       drag = {
         row: handle.closest(".ne-row"),
@@ -3224,6 +3575,8 @@
       )
         return;
       ignoreClick = true;
+      clearBlocks();
+      close();
       drag.row.classList.add("ne-dragging");
       const x = Math.max(area.getBoundingClientRect().left + 8, e.clientX);
       dropTarget(document.elementFromPoint(x, e.clientY), e.clientY, e.clientX);
@@ -3255,9 +3608,11 @@
         emit(e.target.closest(".ne-row"));
       }
     });
-    listen(area, "copy", copyCells);
-    listen(area, "cut", copyCells);
-    listen(area, "paste", paste);
+    for (const event of ["copy", "cut"])
+      listen(host, event, (e) => {
+        if (!copySelectedBlocks(e)) copyCells(e);
+      });
+    listen(host, "paste", paste);
     listen(area, "beforeinput", (e) => {
       if (!e.cancelable || e.isComposing) return;
       const row = e.target.closest(".ne-row");
@@ -3359,12 +3714,16 @@
       hoverCell = c;
       positionCellAction();
     });
+    listen(area, "pointerdown", startBlockPointer);
     listen(area, "pointerdown", startGrid);
+    listen(document, "pointermove", trackBlockPointer);
+    listen(document, "pointerup", releaseBlockPointer);
+    listen(document, "pointercancel", releaseBlockPointer);
     listen(document, "pointermove", trackGrid);
     listen(document, "pointerup", releaseGrid);
     listen(document, "pointercancel", releaseGrid);
     listen(area, "selectstart", (e) => {
-      if (gesture?.moved || gesture?.grip) e.preventDefault();
+      if (gesture?.moved || gesture?.grip || blockPointer?.selecting) e.preventDefault();
     });
     listen(window, "resize", positionCellAction);
     listen(area, "scroll", positionCellAction, true);
@@ -3382,14 +3741,24 @@
     listen(area, "focusin", (e) => {
       if (panel && !panel.row.contains(e.target)) close();
       if (e.target.matches('[contenteditable="true"]')) {
+        if (!extendBlocks) clearBlocks();
         lastBody = e.target;
         hoverCell = e.target.matches("td,th") ? e.target : null;
         positionCellAction();
       }
     });
     listen(host, "click", (e) => {
-      if (pop.contains(e.target) || ignoreClick) return;
+      if (pop.contains(e.target) || ignoreClick || (skipBlockClick && e.detail)) return;
       const row = e.target.closest(".ne-row");
+      const handle = e.target.closest(".ne-grip");
+      if (row && (extendBlocks || (e.shiftKey && (handle || blockSelection)))) {
+        e.preventDefault();
+        const from = blockSelection?.anchor || (area.contains(lastBody) && lastBody.closest(".ne-row")) || row;
+        const opening = extendBlocks;
+        selectBlocks(from, row);
+        if (opening) selectionActions(blockSelection.end);
+        return;
+      }
       const a = e.target.closest("a[href]");
       if (a) {
         const url = a.getAttribute("href");
@@ -3403,7 +3772,12 @@
       }
       if (e.target.closest(".ne-table-action") && row.contains(row.actionCell))
         return cellMenu(row.actionCell);
-      if (e.target.closest(".ne-grip")) return actions(row);
+      if (handle) {
+        if (blockSelection?.rows.length > 1 && blockSelection.rows.includes(row))
+          return selectionActions(row);
+        selectBlocks(row);
+        return actions(row);
+      }
       const add = e.target.closest(".ne-plus");
       if (add) return choices(row, "add", add);
       if (row?.dataset.type === "hr") return actions(row);
@@ -3427,14 +3801,22 @@
       dismissed = null;
       if (panel && !pop.contains(e.target)) close();
       if (
+        blockSelection &&
+        !pop.contains(e.target) &&
+        !(area.contains(e.target) && (e.target.closest?.(".ne-grip") || ((e.shiftKey || extendBlocks) && e.target.closest?.(".ne-row"))))
+      )
+        clearBlocks();
+      if (
         grid &&
         !pop.contains(e.target) &&
         !e.target.closest?.(".ne-cell-handle,.ne-table-action,td,th")
       )
         clearGrid();
     });
-    listen(document, "selectionchange", () => {
+    function updateEditorSelection() {
+      if (blockSelection || blockPointer?.moved) return;
       if (grid || (panel && panel.kind !== "format" && !panel.slash)) return;
+      if (!blockPointer && selectCompleteNativeBlocks()) return;
       const body = document.activeElement;
       const range =
         area.contains(body) && body.matches('[contenteditable="true"]')
@@ -3460,10 +3842,12 @@
         return;
       }
       if (body.closest(".ne-row").dataset.type !== "pre") format(body, range);
-    });
+    }
+    listen(document, "selectionchange", updateEditorSelection);
     listen(document, "focusin", (e) => {
       if (panel && !host.contains(e.target)) close();
       if (grid && !host.contains(e.target)) clearGrid();
+      if (blockSelection && !host.contains(e.target)) clearBlocks();
     });
     listen(document, "scroll", queuePlace, true);
     listen(window, "resize", queuePlace);
@@ -3473,6 +3857,7 @@
       life.abort();
       cancelAnimationFrame(frame);
       close();
+      clearBlocks();
     };
     return {
       getHTML: serialize,

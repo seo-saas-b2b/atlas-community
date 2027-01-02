@@ -6,7 +6,7 @@
 
 [Notion import](docs/notion.md) · [Install](#choose-an-installation) · [Releases](docs/releases.md) · [Agent quickstart](docs/agents.md) · [Production review](docs/production-review.md) · [Architecture](docs/architecture.md) · [Account recovery](docs/account.md) · [Backups](docs/backup.md) · [Security](SECURITY.md)
 
-**0.7.0 · MIT · Private team workspaces · English by default**
+**0.8.0 · MIT · Private team workspaces · English by default**
 
 A client brief sits next to internal pricing. An assistant needs the brief to produce a summary. In Atlas, issue a seven-day read token for that one page, check the response and revoke it after delivery. A database token also includes its records. Other pages stay outside that token’s scope.
 
@@ -91,6 +91,14 @@ Set a dedicated HTTPS origin and run `ATLAS_ORIGIN=https://atlas.example.com doc
 | Work across devices | Responsive editor, light and dark themes, English by default, French and Spanish in settings |
 
 External images start blocked. Review what Calm sends to Gemini, enable optional idle sign-out or disable external providers using the [privacy controls](docs/privacy.md). See [data flows](docs/architecture.md) for what leaves your installation.
+
+### Select and move content
+
+Drag across a whole paragraph or click its handle to highlight the entire block. Use Shift + click or Shift + Up / Down to extend the selection. On touch screens, tap the first handle, choose **Extend selection** and tap the last block.
+
+In a paragraph, press Ctrl + A (Command + A on Mac) once to select its text, then again to select the block. The highlighted rows can be copied, cut, pasted or deleted together. Escape clears a selection. Select part of a sentence to format just those words.
+
+Menus open below their buttons when space allows. Near the bottom of the screen they can open above. Long menus scroll independently.
 
 ## Test a connection
 

@@ -192,6 +192,7 @@ function editor(t, options = {}) {
     "clean",
     "row-content",
     "editor",
+    "dropdown",
     "picker",
     "record",
     "table-controls",

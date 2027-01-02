@@ -508,18 +508,6 @@ dialog.dec-menu::backdrop {
   }
 }
 @media (max-width: 620px) {
-  dialog.dec-menu {
-    margin: auto auto 0;
-    max-width: 100%;
-    width: 100%;
-    max-height: min(84dvh, 640px);
-    border: 0;
-    border-radius: 16px 16px 0 0;
-    padding-bottom: env(safe-area-inset-bottom);
-  }
-  dialog.dec-menu::backdrop {
-    background: var(--scrim);
-  }
   .dec-menu .dec-tab {
     padding-inline: 7px;
   }

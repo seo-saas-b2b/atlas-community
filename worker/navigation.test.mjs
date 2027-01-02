@@ -13,6 +13,7 @@ const modules = [
   "i18n-app",
   "i18n-library",
   "i18n-teamspaces",
+  "dropdown",
   "icons",
   "clean",
   "row-content",
@@ -110,6 +111,45 @@ test("Sidebar reuses unchanged rows but refreshes selection, permissions, langua
   window.fixture.refresh();
   assert.match(row().textContent, /Renamed/);
   assert.doesNotMatch(q("aside").textContent, /Budget/);
+});
+
+test("Sidebar dropdowns restore focus from nested choices and settings", (t) => {
+  const { window, q } = ui(t, [{ id: "home", title: "Home" }]);
+  // jsdom provides focus and events, but cannot lay out visible elements.
+  window.HTMLElement.prototype.getClientRects = () => ({ length: 1 });
+  window.HTMLElement.prototype.getBoundingClientRect = () => new window.DOMRect(8, 8, 24, 24);
+  const key = (target, key) => target.dispatchEvent(new window.KeyboardEvent("keydown", {
+    key,
+    bubbles: true,
+    cancelable: true,
+  }));
+  const create = q("aside [data-a=new]");
+  create.focus();
+  key(create, "ArrowDown");
+  assert.equal(q("#app-menu [data-a=make]"), window.document.activeElement);
+  const restricted = q("#app-menu [data-a=restricted]");
+  restricted.focus();
+  key(restricted, "ArrowRight");
+  const createRestricted = q("#app-menu-1 [data-a=make-restricted]");
+  assert.equal(createRestricted, window.document.activeElement);
+  key(createRestricted, "Escape");
+  assert.equal(q("#app-menu-1"), null);
+  assert.equal(restricted, window.document.activeElement);
+  key(restricted, "Escape");
+  assert.equal(q("#app-menu"), null);
+  assert.equal(create, window.document.activeElement);
+
+  const profile = q("footer [data-a=account]");
+  profile.click();
+  const settings = q("#app-menu [data-a=settings]");
+  settings.click();
+  assert.equal(q("#modal").open, true);
+  assert.equal(q("#app-menu"), null);
+  q("#modal [data-a=return]").click();
+  assert.equal(q("#modal").open, false);
+  assert.equal(q("#app-menu [data-a=settings]"), settings);
+  assert.equal(window.document.activeElement, settings);
+  assert.equal(profile.getAttribute("aria-expanded"), "true");
 });
 
 test("A large sidebar keeps the selected path, pages siblings in order and rechecks the visible projection", (t) => {

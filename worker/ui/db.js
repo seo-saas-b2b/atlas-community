@@ -579,40 +579,7 @@
     function positionMenu() {
       if (!isOpen()) return;
       if (!anchor?.isConnected && !anchorPoint) return pop.hidePopover();
-      const bounds = anchor.getBoundingClientRect();
-      const viewport = window.visualViewport;
-      const left = viewport?.offsetLeft || 0,
-        top = viewport?.offsetTop || 0;
-      const width = viewport?.width || innerWidth,
-        height = viewport?.height || innerHeight;
-      const panel = pop.classList.contains("ndb-settings-panel");
-      if (panel && width <= 580) {
-        pop.style.maxHeight = Math.max(100, height * 0.88) + "px";
-        pop.style.width = width + "px";
-        pop.style.left = left + "px";
-        pop.style.top = top + height - pop.offsetHeight + "px";
-        return;
-      }
-      pop.style.removeProperty("width");
-      const room = top + height - bounds.bottom - 13;
-      pop.style.maxHeight =
-        Math.max(100, panel && room >= 410 ? room : height - 16) + "px";
-      const preferredX = anchorPoint
-        ? anchorPoint.x
-        : alignRight
-          ? bounds.right - pop.offsetWidth
-          : bounds.left;
-      const below = anchorPoint ? anchorPoint.y : bounds.bottom + 5;
-      const above =
-        (anchorPoint ? anchorPoint.y : bounds.top) - 5 - pop.offsetHeight;
-      const limitY = top + height - 8 - pop.offsetHeight;
-      const preferredY = below > limitY && above >= top + 8 ? above : below;
-      pop.style.left =
-        Math.max(
-          left + 8,
-          Math.min(preferredX, left + width - pop.offsetWidth - 8),
-        ) + "px";
-      pop.style.top = Math.max(top + 8, Math.min(preferredY, limitY)) + "px";
+      window.AtlasDropdown.position(pop, anchor, { alignRight, point: anchorPoint });
     }
     pop.ontoggle = () => {
       if (!isOpen()) {

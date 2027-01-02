@@ -130,6 +130,15 @@
     }
     return template.innerHTML;
   }
+  function writeEvent(clipboard, html) {
+    const data = normalize(html);
+    if (!data.html && !data.text) return false;
+    clipboard.setData("text/plain", data.text);
+    clipboard.setData("text/html", portableHTML(data.html));
+    saved = { ...data, mode: "rich" };
+    revision++;
+    return true;
+  }
   async function copy(html, textAlternative) {
     const data = normalize(html, textAlternative);
     if (!data.html && !data.text) return false;
@@ -223,6 +232,7 @@
   window.addEventListener("pagehide", clear);
   globalThis.AtlasClipboard = {
     copy,
+    writeEvent,
     paste,
     clear,
     hasCopy: () => !!saved,

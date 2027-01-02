@@ -197,6 +197,7 @@ test(
       "clean",
       "row-content",
       "editor",
+      "dropdown",
       "picker",
       "record",
       "views",
