@@ -23,6 +23,12 @@ export function annotateBundledJose(source) {
   if (!source.slice(position, position + 400).includes("Invalid base64url"))
     throw Error("JOSE base64 decoder anchor changed");
   replace(from, `if((${base64}).fromBase64)return (${base64}).fromBase64(`);
+  // Some older Workers editor declarations require ignoreBOM. Match the
+  // optional flag in the pinned Worker definitions without changing decoding.
+  replace(
+    'new TextDecoder("utf-8",{fatal:!0})',
+    'new (/** @type {new (label: string, options: {fatal: boolean, ignoreBOM?: boolean}) => TextDecoder} */ (TextDecoder))("utf-8",{fatal:!0})',
+  );
   const capture = "Error.captureStackTrace?.(this,this.constructor)";
   const cap = unique(capture),
     joseError = unique('static code="ERR_JOSE_GENERIC"');

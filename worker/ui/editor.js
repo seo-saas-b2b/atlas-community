@@ -2826,15 +2826,21 @@
       }
       return true;
     }
-    listen(area, "focusout", releaseCaret);
+    let composing = false;
+    listen(area, "focusout", () => {
+      // Some mobile keyboards dismiss suggestions without a compositionend.
+      composing = false;
+      releaseCaret();
+    });
     listen(area, "pointerdown", releaseCaret);
     function onInput(e) {
-      if (!e.isComposing) releaseCaret();
+      const inComposition = composing || e.isComposing;
+      if (!inComposition) releaseCaret();
       const body = e.target.closest('[contenteditable="true"]');
       const row = body?.closest(".ne-row");
       if (!row) return;
       if (
-        !e.isComposing &&
+        !inComposition &&
         row.dataset.type !== "pre" &&
         (!e.inputType ||
           [
@@ -2845,7 +2851,7 @@
       )
         finishMark(body);
       emit(row);
-      if (e.isComposing || row.dataset.type === "pre" || body !== row.body)
+      if (inComposition || row.dataset.type === "pre" || body !== row.body)
         return;
       const range = currentRange(body);
       if (!range?.collapsed || range.startContainer.nodeType !== 3)
@@ -3008,7 +3014,7 @@
       return true;
     }
     function key(e) {
-      if (e.isComposing) return;
+      if (composing || e.isComposing || e.keyCode === 229) return;
       const k = e.key,
         mod = e.metaKey || e.ctrlKey;
       if (
@@ -3596,7 +3602,11 @@
 
     listen(host, "keydown", key);
     listen(area, "input", onInput);
+    listen(area, "compositionstart", () => {
+      composing = true;
+    });
     listen(area, "compositionend", (e) => {
+      composing = false;
       const body = e.target.closest('[contenteditable="true"]');
       const row = body?.closest(".ne-row");
       if (row && row.dataset.type !== "pre" && finishMark(body)) emit(row);
@@ -3614,7 +3624,7 @@
       });
     listen(host, "paste", paste);
     listen(area, "beforeinput", (e) => {
-      if (!e.cancelable || e.isComposing) return;
+      if (!e.cancelable || composing || e.isComposing) return;
       const row = e.target.closest(".ne-row");
       if (
         row &&

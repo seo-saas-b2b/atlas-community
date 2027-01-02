@@ -1,0 +1,101 @@
+name: Atlas platforms
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+
+env:
+  WRANGLER_SEND_METRICS: 'false'
+
+jobs:
+  desktop:
+    name: ${{ matrix.label }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-2025
+            label: Windows Edge
+            engine: msedge
+          - os: macos-15
+            label: macOS Chrome and WebKit
+            engine: chromium
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 16
+    env:
+      ATLAS_TEST_BROWSER: ${{ matrix.engine }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Select the installed Chrome on macOS
+        if: runner.os == 'macOS'
+        run: |
+          test -x "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+          echo "ATLAS_CHROMIUM=/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" >> "$GITHUB_ENV"
+      - name: Sign in, save, reopen and change themes
+        run: node scripts/platform-browser.mjs desktop
+      - name: Check block selection, copy, paste and menus
+        run: node scripts/editor-browser.mjs
+      - name: Check accounts, permissions and encrypted pages
+        run: node scripts/sealed-comments-browser.mjs
+      - name: Exercise WebKit on macOS
+        if: runner.os == 'macOS'
+        run: |
+          node_modules/.bin/playwright-core install webkit
+          ATLAS_TEST_BROWSER=webkit node scripts/platform-browser.mjs desktop
+
+  android:
+    name: Android 15 emulator with Chrome
+    runs-on: ubuntu-24.04
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Check the narrow Pixel layout separately
+        run: |
+          node_modules/.bin/playwright-core install --with-deps chromium --only-shell
+          node scripts/platform-browser.mjs pixel
+      - name: Start a disposable emulator and run Chrome for Android
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/atlas-avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          test -c /dev/kvm
+          if ! test -w /dev/kvm; then
+            sudo chgrp "$(id -gn)" /dev/kvm
+            sudo chmod g+rw /dev/kvm
+          fi
+          image="system-images;android-35;google_apis;x86_64"
+          sdkmanager --install "$image" "emulator" "platform-tools"
+          echo no | avdmanager create avd --name atlas-test --package "$image" --device pixel_6
+          adb start-server
+          emulator -avd atlas-test -port 5554 -accel on -cores 2 -memory 3072 -gpu swiftshader_indirect -no-window -no-audio -no-snapshot -no-boot-anim > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          for i in {1..120}; do
+            if ! kill -0 "$pid"; then tail -30 "$RUNNER_TEMP/emulator.log"; exit 1; fi
+            if [[ "$(adb -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == 1 ]]; then break; fi
+            sleep 3
+          done
+          test "$(adb -s emulator-5554 shell getprop sys.boot_completed | tr -d '\r')" = 1
+          adb -s emulator-5554 shell input keyevent 82
+          timeout 180 node scripts/platform-browser.mjs android

@@ -155,3 +155,28 @@ check("Range deletion keeps empty columns editable, and a cross-column range inc
   const read = setup(t, "<p>Readonly</p>", true);
   assert.equal(read.q(".ne-grip,[contenteditable],[data-block-selected]"), null);
 });
+
+check("IME composition does not trigger block editing shortcuts", (t) => {
+  const { w, d, rows, key, editor } = setup(t, "<p>First</p><p>Second</p>");
+  const body = rows[0].body;
+  body.focus();
+  const range = d.createRange();
+  range.selectNodeContents(body);
+  range.collapse(false);
+  w.getSelection().removeAllRanges();
+  w.getSelection().addRange(range);
+  const initial = editor.getHTML();
+  body.dispatchEvent(new w.CompositionEvent("compositionstart", { bubbles: true }));
+  assert.equal(key("Enter"), true);
+  const before = new w.InputEvent("beforeinput", {
+    bubbles: true, cancelable: true, inputType: "insertParagraph",
+  });
+  body.dispatchEvent(before);
+  assert.equal(before.defaultPrevented, false);
+  assert.equal(editor.getHTML(), initial);
+  body.dispatchEvent(new w.CompositionEvent("compositionend", { bubbles: true }));
+  assert.equal(key("Enter", { keyCode: 229 }), true);
+  assert.equal(editor.getHTML(), initial);
+  assert.equal(key("Enter"), false);
+  assert.equal(d.querySelectorAll(".ne-blocks > .ne-row").length, 3);
+});

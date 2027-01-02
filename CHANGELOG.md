@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.12.1 - 2027-01-02
+
+- Keep keyboard composition separate from block commands and search shortcuts. Add cross-platform checks for Android Chrome, Windows Edge, macOS Chrome and WebKit.
+- Resume first-time [encrypted page setup](docs/sealed-pages.md) after switching to a password manager. The browser clears the visible key and verifies the key you bring back to the same tab.
+- Clarify the optional text decoder setting for older Cloudflare dashboard type definitions. The build still checks that the compiled behavior is unchanged.
+
 ## 0.12.0 - 2027-01-02
 
 - Create a restricted [encrypted page](docs/sealed-pages.md) with a client-side key. Protect titles and formatted text, share access with existing members and lock on backgrounding.

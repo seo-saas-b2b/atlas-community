@@ -1,4 +1,4 @@
-# Atlas Community 0.12.0 security review
+# Atlas Community 0.12.1 security review
 
 **Release engineering self-review · 2 January 2027**
 
@@ -16,7 +16,7 @@ The review considered unauthorized web requests, overbroad agent permissions, st
 
 ## Controls and changes verified in source
 
-| Area | Behavior in 0.12.0 |
+| Area | Behavior in 0.12.1 |
 | --- | --- |
 | First use | Standard setup requires an empty database, binds it to a key fingerprint and consumes a one-time activation code. Repeating setup cannot reset the owner. |
 | [Encrypted pages](sealed-pages.md) | The browser encrypts rich text and the title with a per-page key. The server checks page access, session, snapshot and revision. The service sees access metadata. |

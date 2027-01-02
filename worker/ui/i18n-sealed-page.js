@@ -1,4 +1,22 @@
 window.AtlasI18n.register({
+  "Recommencer la configuration": ["Reset setup", "Reiniciar la configuración"],
+  "Abandonner cette clé de configuration et recommencer ?": [
+    "Discard this setup key and start again?",
+    "¿Descartar esta clave de configuración y empezar de nuevo?",
+  ],
+  "Cette page a déjà été créée. Entrez sa clé.": [
+    "This page has already been created. Enter its key.",
+    "Esta página ya se creó. Introduce su clave.",
+  ],
+  "Cette page a déjà été créée. Abandonnez la configuration locale pour entrer sa clé.":
+    [
+      "This page has already been created. Reset local setup to enter its key.",
+      "Esta página ya se creó. Reinicia la configuración local para introducir su clave.",
+    ],
+  "Impossible de préparer la page chiffrée.": [
+    "Could not prepare the encrypted page.",
+    "No se pudo preparar la página cifrada.",
+  ],
   "Impossible de vérifier l’accès à cette page.": [
     "Could not verify access to this page.",
     "No se pudo verificar el acceso a esta página.",

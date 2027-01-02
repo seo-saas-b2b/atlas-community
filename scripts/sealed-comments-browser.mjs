@@ -205,8 +205,22 @@ try {
   await owner.waitForSelector(".asp-code");
   code = await owner.inputValue(".asp-code");
   assert.equal(Buffer.from(code, "base64").length, 32);
-  await owner.check(".asp-confirm");
-  await owner.click('[data-asp="confirm"]');
+  step("Switch to a password manager before the first save on a phone");
+  await owner.setViewportSize({ width: 390, height: 844 });
+  await background(owner);
+  await owner.waitForSelector(".asp-key");
+  assert.equal(await owner.locator(".asp-code").count(), 0);
+  await checkPersistence(owner);
+  await owner.fill(".asp-key", randomBytes(32).toString("base64"));
+  await owner.click('[data-asp="unlock"]');
+  await owner
+    .locator(".asp-status")
+    .filter({ hasText: "Incorrect key" })
+    .waitFor();
+  assert.equal(await owner.locator(".asp-editor").count(), 0);
+  await owner.fill(".asp-key", code);
+  await owner.click('[data-asp="unlock"]');
+  await owner.waitForSelector(".asp-editor");
   await owner.fill(".asp-title", "Title " + message);
   await owner.fill(".asp-editor", message);
   await background(owner);
@@ -326,5 +340,5 @@ try {
     server.closeAllConnections();
     await new Promise((resolve) => server.close(resolve));
   }
-  rmSync(dir, { recursive: true, force: true });
+  rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 150 });
 }

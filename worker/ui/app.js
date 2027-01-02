@@ -18,7 +18,7 @@ const $ = (s) => document.querySelector(s),
     ),
   id = () => crypto.randomUUID();
 const params = new URLSearchParams(location.hash.slice(1));
-const communityVersion = document.documentElement.dataset.version || "0.12.0";
+const communityVersion = document.documentElement.dataset.version || "0.12.1";
 const shared = false; // Public views are disabled on private installations.
 // Capture this document's session precondition once. Never send it to an
 // external site, an agent transport, persistent storage or another tab.
@@ -1562,7 +1562,7 @@ function openLibrary(initial = "all") {
     list.scrollTop = 0;
   };
   query.onkeydown = (e) => {
-    if (e.key === "Enter" && !e.isComposing) {
+    if (e.key === "Enter" && !e.isComposing && e.keyCode !== 229) {
       e.preventDefault();
       list.querySelector(".al-page")?.click();
     }
@@ -2052,7 +2052,7 @@ function content() {
       save();
     };
     $("#title").onkeydown = (e) => {
-      if (e.key === "Enter" && !e.isComposing) {
+      if (e.key === "Enter" && !e.isComposing && e.keyCode !== 229) {
         e.preventDefault();
         const next = $("#body [contenteditable=true],#desc:not([hidden])");
         if (next) next.focus();
@@ -3094,6 +3094,8 @@ modal.addEventListener("keydown", (e) => {
 });
 document.addEventListener("keydown", (e) => {
   if (
+    e.isComposing ||
+    e.keyCode === 229 ||
     e.defaultPrevented ||
     e.target.closest?.(
       ".ah-dialog, #atlas-import, #atlas-security, #atlas-members",
@@ -3692,7 +3694,7 @@ function catalogSearch() {
     };
   }
   query.onkeydown = (e) => {
-    if (e.isComposing || e.defaultPrevented || !current()) return;
+    if (e.isComposing || e.keyCode === 229 || e.defaultPrevented || !current()) return;
     if (e.key === "Enter") {
       e.preventDefault();
       list.children[Math.max(0, selected)]?.click();

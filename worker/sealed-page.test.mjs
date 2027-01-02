@@ -244,14 +244,18 @@ test(
     x.q(".asp-key").value = code;
     x.click('[data-asp="unlock"]');
     await x.wait(() => x.q(".asp-status").textContent.includes("vérifier"));
-    assert.equal(reads, 2);
+    assert.equal(reads, 3);
     assert.equal(x.q(".asp-editor"), null);
     assert.equal(x.q(".asp-key").value, "");
     allowed = true;
     x.win.confirm = () => true;
     x.click('[data-asp="discard-locked"]');
     await x.wait(() => !x.cleanup.dirty());
-    assert.ok(x.q('[data-asp="create"]'));
+    assert.ok(x.q('[data-asp="reset-setup"]'));
+    x.q(".asp-key").value = code;
+    x.click('[data-asp="unlock"]');
+    await x.wait(() => x.q(".asp-editor"));
+    assert.equal(x.q(".asp-editor").textContent, "");
   },
 );
 
@@ -309,4 +313,84 @@ test("clear a pasted key on pagehide before unlock", options, async (t) => {
   x.q(".asp-key").value = "test input";
   x.win.dispatchEvent(new x.win.Event("pagehide"));
   assert.equal(x.q(".asp-key").value, "");
+});
+
+test(
+  "setup survives backgrounding, rejects wrong key and resets or cancels",
+  options,
+  async (t) => {
+    const x = setup(t);
+    await x.wait(() => x.q('[data-asp="create"]'));
+    x.click('[data-asp="create"]');
+    await x.wait(() => x.q(".asp-code"));
+    const code = x.q(".asp-code").value;
+    x.win.dispatchEvent(new x.win.Event("pagehide"));
+    assert.equal(x.q(".asp-code"), null);
+    assert.ok(x.q('[data-asp="reset-setup"]'));
+    x.q(".asp-key").value = "A".repeat(43) + "=";
+    x.click('[data-asp="unlock"]');
+    await x.wait(() => x.q(".asp-status").textContent.includes("incorrecte"));
+    assert.equal(x.q(".asp-editor"), null);
+    x.q(".asp-key").value = code;
+    x.click('[data-asp="unlock"]');
+    await x.wait(() => x.q(".asp-editor"));
+    assert.equal(x.q(".asp-editor").textContent, "");
+    x.click('[data-asp="lock"]');
+    x.win.confirm = () => false;
+    x.click('[data-asp="reset-setup"]');
+    assert.ok(x.q(".asp-key"));
+    x.win.confirm = () => true;
+    x.click('[data-asp="reset-setup"]');
+    await x.wait(() => x.q('[data-asp="create"]'));
+    x.click('[data-asp="create"]');
+    await x.wait(() => x.q(".asp-code"));
+    x.click('[data-asp="cancel-setup"]');
+    assert.ok(x.q('[data-asp="create"]'));
+  },
+);
+
+test(
+  "discard on a new page clears old draft and retains the key across another lock",
+  options,
+  async (t) => {
+    const x = setup(t);
+    const code = await create(x);
+    input(x, ".asp-editor", "old private draft");
+    x.click('[data-asp="lock"]');
+    x.q(".asp-key").value = code;
+    x.click('[data-asp="unlock"]');
+    await x.wait(() => x.q(".asp-editor"));
+    x.win.confirm = () => true;
+    x.click('[data-asp="discard"]');
+    await x.wait(() => !x.cleanup.dirty());
+    assert.equal(x.q(".asp-editor").textContent, "");
+    x.win.dispatchEvent(new x.win.Event("pagehide"));
+    x.q(".asp-key").value = code;
+    x.click('[data-asp="unlock"]');
+    await x.wait(() => x.q(".asp-editor"));
+    assert.equal(x.q(".asp-editor").textContent, "");
+    input(x, ".asp-editor", "new content");
+    x.click('[data-asp="save"]');
+    await x.wait(() => x.calls.length === 1 && !x.cleanup.dirty());
+    x.click('[data-asp="lock"]');
+    x.q(".asp-key").value = code;
+    x.click('[data-asp="unlock"]');
+    await x.wait(() => x.q(".asp-editor"));
+    assert.equal(x.q(".asp-editor").textContent, "new content");
+  },
+);
+
+test("reset detects a page created elsewhere", options, async (t) => {
+  let revision = 0;
+  const x = setup(t, undefined, { read: async () => ({ revision }) });
+  await x.wait(() => x.q('[data-asp="create"]'));
+  x.click('[data-asp="create"]');
+  await x.wait(() => x.q(".asp-code"));
+  x.win.dispatchEvent(new x.win.Event("pagehide"));
+  revision = 1;
+  x.win.confirm = () => true;
+  x.click('[data-asp="reset-setup"]');
+  await x.wait(() => x.q(".asp-status").textContent.includes("déjà"));
+  assert.ok(x.q(".asp-key"));
+  assert.equal(x.q('[data-asp="reset-setup"]'), null);
 });

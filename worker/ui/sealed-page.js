@@ -110,8 +110,10 @@
       dirty = false,
       busy = false,
       draft = null,
+      setupProof = null,
       draftPromise = null,
-      draftError = false;
+      draftError = false,
+      creating = false;
     const h = (s) => esc(tr(s));
     const valid = () => alive && current();
     async function guarded(operation, ...args) {
@@ -142,7 +144,7 @@
     function gate(message = "") {
       if (!valid()) return;
       base(
-        `<div class="asp-gate"><p>${h(message || (revision || dirty ? "Entrez la clé de cette page." : "Créez une clé pour cette page."))}</p>${revision || dirty || draft || draftPromise ? `<label>${h("Clé de la page")}<input class="asp-key" type="password" autocomplete="off" spellcheck="false"></label><button type="button" data-asp="unlock">${h("Déverrouiller")}</button>` : editable ? `<button type="button" data-asp="create">${h("Créer une clé")}</button>` : `<p>${h("Cette page n’a pas encore été créée.")}</p>`}${dirty ? `<button type="button" data-asp="discard-locked">${h("Abandonner les modifications")}</button>` : ""}</div>`,
+        `<div class="asp-gate"><p>${h(message || (revision || dirty || draft || draftPromise || setupProof ? "Entrez la clé de cette page." : "Créez une clé pour cette page."))}</p>${revision || dirty || draft || draftPromise || setupProof ? `<label>${h("Clé de la page")}<input class="asp-key" type="password" autocomplete="off" spellcheck="false"></label><button type="button" data-asp="unlock">${h("Déverrouiller")}</button>` : editable ? `<button type="button" data-asp="create">${h("Créer une clé")}</button>` : `<p>${h("Cette page n’a pas encore été créée.")}</p>`}${dirty ? `<button type="button" data-asp="discard-locked">${h("Abandonner les modifications")}</button>` : revision === 0 && (draft || draftPromise || setupProof) ? `<button type="button" data-asp="reset-setup">${h("Recommencer la configuration")}</button>` : ""}</div>`,
       );
     }
     function clearView() {
@@ -334,7 +336,7 @@
     function onVisibility(event) {
       if (
         (document.hidden || event.type === "pagehide") &&
-        (key || q(".asp-editor") || q(".asp-code") || q(".asp-key"))
+        (creating || key || q(".asp-editor") || q(".asp-code") || q(".asp-key"))
       )
         lock();
     }
@@ -360,19 +362,82 @@
         lock();
         return;
       }
-      if (command === "create") {
+      if (command === "create" && editable && revision === 0) {
+        busy = true;
+        creating = true;
         try {
+          const latest = await read();
+          if (!valid() || token !== generation || document.hidden) return;
+          if (!Number.isSafeInteger(latest?.revision) || latest.revision < 0)
+            throw Error("format");
+          if (latest.revision !== 0) {
+            revision = latest.revision;
+            gate();
+            status("Cette page a déjà été créée. Entrez sa clé.");
+            return;
+          }
           const bytes = random(32),
             code = b64(bytes);
           const newKey = await importKey(bytes);
+          const proof = await encrypt({ title: "", html: "" }, newKey, 1, true);
           if (!valid() || token !== generation || document.hidden) return;
           key = newKey;
+          setupProof = proof;
+          draftError = false;
           base(
-            `<div class="asp-gate"><p>${h("Enregistrez cette clé séparément. Elle ne sera plus affichée.")}</p><input class="asp-code" aria-label="${h("Clé de la page")}" readonly><p>${h("La copie place la clé dans le presse-papiers de cet appareil.")}</p><button type="button" data-asp="copy">${h("Copier la clé")}</button><label><input type="checkbox" class="asp-confirm"> ${h("J’ai enregistré la clé séparément.")}</label><button type="button" data-asp="confirm" disabled>${h("Continuer")}</button><button type="button" data-asp="lock">${h("Annuler")}</button></div>`,
+            `<div class="asp-gate"><p>${h("Enregistrez cette clé séparément. Elle ne sera plus affichée.")}</p><input class="asp-code" aria-label="${h("Clé de la page")}" readonly><p>${h("La copie place la clé dans le presse-papiers de cet appareil.")}</p><button type="button" data-asp="copy">${h("Copier la clé")}</button><label><input type="checkbox" class="asp-confirm"> ${h("J’ai enregistré la clé séparément.")}</label><button type="button" data-asp="confirm" disabled>${h("Continuer")}</button><button type="button" data-asp="cancel-setup">${h("Annuler")}</button></div>`,
           );
           q(".asp-code").value = code;
         } catch {
-          status("Le chiffrement est indisponible.");
+          if (valid() && token === generation)
+            status("Impossible de préparer la page chiffrée.");
+        } finally {
+          creating = false;
+          busy = false;
+        }
+      } else if (
+        command === "cancel-setup" &&
+        revision === 0 &&
+        q(".asp-code")
+      ) {
+        generation++;
+        key = null;
+        draft = null;
+        setupProof = null;
+        draftError = false;
+        clearView();
+        gate();
+      } else if (
+        command === "reset-setup" &&
+        revision === 0 &&
+        !dirty &&
+        (draft || draftPromise || setupProof)
+      ) {
+        if (
+          !window.confirm(
+            tr("Abandonner cette clé de configuration et recommencer ?"),
+          )
+        )
+          return;
+        busy = true;
+        try {
+          const latest = await read();
+          if (!valid() || token !== generation || document.hidden) return;
+          if (!Number.isSafeInteger(latest?.revision) || latest.revision < 0)
+            throw Error("format");
+          if (draftPromise) await draftPromise;
+          if (!valid() || token !== generation || document.hidden) return;
+          draft = null;
+          setupProof = null;
+          draftError = false;
+          revision = latest.revision;
+          gate();
+          if (revision) status("Cette page a déjà été créée. Entrez sa clé.");
+        } catch {
+          if (valid() && token === generation)
+            status("Impossible de vérifier l’accès à cette page.");
+        } finally {
+          busy = false;
         }
       } else if (command === "copy") {
         try {
@@ -400,6 +465,7 @@
           revision = record.revision;
           dirty = false;
           draft = null;
+          if (revision) setupProof = null;
           draftError = false;
           gate();
           status("Modifications abandonnées.");
@@ -429,6 +495,7 @@
           revision = record.revision;
           dirty = false;
           draft = null;
+          if (revision) setupProof = null;
           draftError = false;
           editor(value);
           status("Modifications abandonnées.");
@@ -459,13 +526,20 @@
           const candidate = await importKey(un64(code, 32));
           const pending = draftPromise ? await draftPromise : draft;
           if (draftError) throw Error("draft");
-          const record = pending || latest;
+          const record = pending || setupProof || latest;
           if (!valid() || token !== generation || document.hidden) return;
-          if (!pending && record.revision < 1) throw Error("format");
-          const value = await decrypt(record, candidate, !!pending);
+          if (!record || record.revision < 1) throw Error("format");
+          const value = await decrypt(record, candidate, record !== latest);
           if (!valid() || token !== generation || document.hidden) return;
-          const conflict = !!pending && latest.revision !== revision;
-          if (!pending) revision = record.revision;
+          const conflict =
+            !!(pending || setupProof) && latest.revision !== revision;
+          if (conflict && !dirty) {
+            status(
+              "Cette page a déjà été créée. Abandonnez la configuration locale pour entrer sa clé.",
+            );
+            return;
+          }
+          if (!pending && record === latest) revision = record.revision;
           key = candidate;
           editor(value);
           if (conflict)
@@ -511,6 +585,7 @@
           revision = result.revision;
           dirty = false;
           draft = null;
+          setupProof = null;
           status("Enregistré.");
         } catch (err) {
           if (valid() && token === generation)
@@ -538,6 +613,7 @@
       generation++;
       key = null;
       draft = null;
+      setupProof = null;
       clearView();
       host.replaceChildren();
       host.removeEventListener("click", onClick);

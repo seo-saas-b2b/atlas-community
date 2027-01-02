@@ -6,7 +6,7 @@
 
 [Notion import](docs/notion.md) · [Install](#choose-an-installation) · [Releases](docs/releases.md) · [Agent quickstart](docs/agents.md) · [Production review](docs/production-review.md) · [Architecture](docs/architecture.md) · [Account recovery](docs/account.md) · [Backups](docs/backup.md) · [Security](SECURITY.md)
 
-**0.12.0 · MIT · Private team workspaces · English by default**
+**0.12.1 · MIT · Private team workspaces · English by default**
 
 A client brief sits next to internal pricing. An assistant needs the brief to produce a summary. In Atlas, issue a seven-day read token for that one page, check the response and revoke it after delivery. A database token also includes its records. Other pages stay outside that token’s scope.
 
@@ -135,6 +135,8 @@ node_modules/.bin/playwright-core install chromium webkit --only-shell
 npm run test:browser
 ATLAS_TEST_BROWSER=webkit npm run test:browser
 ```
+
+Follow the [platform test guide](docs/platforms.md) for Windows Edge, macOS Chrome, WebKit and Chrome on an Android emulator.
 
 Use `ATLAS_CHROMIUM` or `ATLAS_WEBKIT` to point to a compatible existing Playwright executable. To measure navigation with the same engine selection, run `npm run benchmark -- --mobile`. These checks emulate a phone viewport and touch input. A physical iPhone remains useful for checking keyboard behavior, autofill and backgrounding.
 
