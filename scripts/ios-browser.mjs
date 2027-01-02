@@ -79,7 +79,7 @@ async function openSafari(device, link, served) {
     if (served()) return;
     let timeout;
     try {
-      await sim(["openurl", device, link], 20000);
+      await sim(["openurl", device, link], 35000);
     } catch (error) {
       if (!error.retryable) throw error;
       timeout = error;
@@ -93,7 +93,7 @@ async function openSafari(device, link, served) {
     console.log("Waiting for Mobile Safari after launch attempt", attempt);
     if (attempt === 1) {
       try {
-        await sim(["launch", device, "com.apple.mobilesafari"]);
+        await sim(["launch", device, "com.apple.mobilesafari"], 35000);
       } catch (error) {
         // A warm-up failure can be recovered by opening the URL again.
         console.warn("Mobile Safari warm-up", error.message);
@@ -163,14 +163,18 @@ try {
     await browser.close();
     browser = null;
     device = await simulator();
+    await sim(["bootstatus", device, "-b"], 200000);
+    console.log("iPhone Simulator booted");
+    // The simulator can report a successful boot before SpringBoard is
+    // responsive. A slow appearance change must not prevent sign-in testing.
+    // WebKit also exercises dark mode in the preceding mandatory test suite.
     try {
-      await sim(["bootstatus", device, "-b"], 140000);
+      await sim(["ui", device, "appearance", "dark"], 60000);
+      console.log("iPhone Simulator requested dark appearance");
     } catch (error) {
       if (!error.retryable) throw error;
-      console.log("Waiting again for the iPhone Simulator to finish booting");
-      await sim(["bootstatus", device, "-b"], 30000);
+      console.warn("Appearance change timed out, testing Safari in the current appearance");
     }
-    await sim(["ui", device, "appearance", "dark"]);
   }
   const expected = ["/_atlas/login", "/api/me", "/api/load", "/api/seen"];
   const events = [];
@@ -232,7 +236,7 @@ try {
   if (device) {
     for (const command of ["shutdown", "delete"]) {
       try {
-        await sim([command, device]);
+        await sim([command, device], command === "shutdown" ? 60000 : 30000);
       } catch (error) {
         reportFailure("iPhone Simulator cleanup failed", error);
       }
