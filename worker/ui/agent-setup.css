@@ -64,6 +64,54 @@
   overflow: auto;
   tab-size: 2;
 }
+#modal .agent-hub .agent-oauth {
+  border-top: 1px solid var(--line);
+  margin-top: 14px;
+  padding-top: 8px;
+}
+#modal .agent-hub .agent-oauth dl {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  margin: 10px 0;
+  padding: 8px 10px;
+}
+#modal .agent-hub .agent-oauth dt {
+  font-weight: 550;
+}
+#modal .agent-hub .agent-oauth dd {
+  margin: 2px 0 8px;
+}
+#modal .agent-hub .agent-oauth dd:last-child {
+  margin-bottom: 0;
+}
+#modal .agent-hub .agent-oauth fieldset {
+  border: 0;
+  margin: 0;
+  min-inline-size: 0;
+  padding: 0;
+}
+#modal .agent-hub .agent-oauth-confirm {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+  min-height: 44px;
+  margin-bottom: 8px;
+}
+#modal .agent-hub .agent-oauth-confirm input {
+  width: 18px;
+  height: 18px;
+  min-height: 0;
+  padding: 0;
+  margin: 0;
+  flex: none;
+}
+#modal .agent-hub .agent-oauth button:disabled {
+  opacity: 0.6;
+}
+#modal .agent-hub .agent-oauth-status:not(:empty) {
+  margin-top: 8px;
+}
 #modal .agent-hub label {
   font-size: 14px;
   font-weight: 550;

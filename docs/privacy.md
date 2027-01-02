@@ -16,8 +16,9 @@ Set these optional environment variables on the server or in your deployment's r
 
 | Variable | Default | Effect |
 | --- | --- | --- |
+| `ATLAS_MCP_OAUTH` | Unset | Opt in to [read-only MCP OAuth](oauth.md). The public discovery response identifies the external issuer. The server stores an identity digest and a readable approval label. |
 | `ATLAS_SESSION_IDLE_MINUTES` | `0` | Unset or `0` leaves idle sign-out optional. Set an integer from 1 to 1440 to enforce a maximum idle period in minutes. Owners and members can shorten this limit. Invalid nonempty settings fall back to 60. Enabling or shortening a limit can sign out existing sessions. |
-| `ATLAS_LOCAL_ONLY` | `0` | Set to `1` to block the built-in Gemini integration, Unsplash search and remote image loading. Unset it or use `0` to allow users to opt in again. |
+| `ATLAS_LOCAL_ONLY` | `0` | Set to `1` to block the built-in Gemini integration, Unsplash search, remote image loading and external MCP OAuth access. Unset it or use `0` to allow users to opt in again. |
 
 The provider switch does not remove previously stored credentials. Delete unwanted keys separately. It does not isolate your network, prevent opening external links, disable imports or revoke MCP and REST credentials. Use the [data flow table](architecture.md) to review hosting and third-party access.
 

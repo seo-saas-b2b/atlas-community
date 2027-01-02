@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.7.0 - 2027-01-02
+
+- Add an optional OAuth resource server for read-only MCP access on a canonical HTTPS installation. Check signed access tokens locally against configured public keys.
+- Let owners approve one page or database for an external client and subject, review the expiry and revoke the connection. Support English, French and Spanish.
+- Test the compiled Worker with two signing algorithms, SQLite and local D1. Keep ordinary Atlas tokens available on existing routes.
+- Keep the local test server responsive while Mobile Safari opens on a new iPhone Simulator.
+
+No provider is enabled by default. Existing credentials and accounts keep their scope. The first OAuth approval adds two nullable columns and a partial index. See the [operator guide](docs/oauth.md) before configuring a provider.
+
 ## 0.6.0 - 2027-01-02
 
 - Give one agent permission to read one database and add or edit its records. Check the effective tools from the connection panel and revoke the grant independently.

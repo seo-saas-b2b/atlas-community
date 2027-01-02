@@ -18,7 +18,7 @@ const $ = (s) => document.querySelector(s),
     ),
   id = () => crypto.randomUUID();
 const params = new URLSearchParams(location.hash.slice(1));
-const communityVersion = document.documentElement.dataset.version || "0.6.0";
+const communityVersion = document.documentElement.dataset.version || "0.7.0";
 const shared = false; // Public views are disabled on private installations.
 // Capture this document's session precondition once. Never send it to an
 // external site, an agent transport, persistent storage or another tab.
@@ -3121,10 +3121,22 @@ async function integrations(start = "connect") {
   const target = w;
   if (shared || w.role !== "owner") return;
   const previous = modal.firstChild;
-  const keys = await api("keys", { id: w.id });
+  const [keys, oauth] = await Promise.all([
+    api("keys", { id: w.id }),
+    me.oauthAvailable ? api("oauthInfo", { id: w.id }) : null,
+  ]);
   if (w !== target || previous !== modal.firstChild) return;
   window.AtlasAgentSetup.connect({
     w, pages, p, keys, box, btn, mini, esc, me, modal, start,
+    oauth,
+    approveOAuth: async ({ clientId, subject, pageId, label, days }) => {
+      if (!oauth?.issuer || target !== w || !modal.open) return;
+      await api("oauthGrant", {
+        id: target.id, clientId, subject, pageId, label, days,
+        issuer: oauth.issuer, resource: oauth.resource,
+      });
+      if (target === w && modal.open) await integrations("access");
+    },
     revoke: async (hashes) => {
       if (target !== w || !modal.open) return;
       try {

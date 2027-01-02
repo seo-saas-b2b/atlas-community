@@ -1,4 +1,5 @@
 import { vault } from "./vault.mjs";
+import { oauthProvider, verifyOAuth } from "./mcp-oauth.mjs";
 import { memberAuth, memberLogout, memberPrincipal } from "./members.mjs";
 import { imagePrivacy, imagesAllowed } from "./image-privacy.mjs";
 import { legacyProfile, legacyMedia } from "./legacy.mjs";
@@ -137,6 +138,24 @@ async function dispatch(request, env) {
       runtime: env.ATLAS_RUNTIME ?? "Cloudflare Workers",
     });
   const mcp = path === "/v1/mcp" || path === "/mcp";
+  const localOnly = String(env.ATLAS_LOCAL_ONLY ?? "0") !== "0";
+  const canonicalMcp = path === "/v1/mcp";
+  const discovery = path === "/.well-known/oauth-protected-resource/v1/mcp";
+  const provider =
+    !localOnly &&
+    env.ATLAS_MCP_OAUTH &&
+    (canonicalMcp ||
+      discovery ||
+      path === "/api/oauthInfo" ||
+      path === "/api/oauthGrant" ||
+      path === "/api/me")
+      ? oauthProvider(env, u.origin)
+      : null;
+  if (discovery) {
+    if (!provider) return deny(404);
+    if (request.method !== "GET") return deny(405);
+    return Response.json(provider.metadata);
+  }
   if (mcp && request.method !== "POST")
     return new Response(null, { status: 405, headers: { Allow: "POST" } });
   if (!db) return deny(503);
@@ -163,8 +182,23 @@ async function dispatch(request, env) {
     return deny(403);
   // Reject invalid agent envelopes before reading a profile or provisioning storage.
   const apiKey = request.headers.get("Authorization");
-  if (agent && (!post || !/^Bearer [^\s]{24,256}$/i.test(apiKey || "")))
-    return deny();
+  const challenge = () => {
+    const res = deny();
+    if (provider && canonicalMcp)
+      res.headers.set("WWW-Authenticate", provider.challenge);
+    return res;
+  };
+  let oauthIdentity = null;
+  if (agent) {
+    if (!post) return challenge();
+    if (provider && canonicalMcp && apiKey?.includes(".")) {
+      if (apiKey.length > 8200 || !/^Bearer \S+$/i.test(apiKey))
+        return challenge();
+      oauthIdentity = await verifyOAuth(provider, apiKey.slice(7));
+      if (!oauthIdentity) return challenge();
+    } else if (!/^Bearer [^\s]{24,256}$/i.test(apiKey || ""))
+      return challenge();
+  }
   const isAgent = agent;
   const idle = env.ATLAS_SESSION_IDLE_MINUTES;
   // Only authenticated UI clients send this optional precondition. A stale
@@ -176,7 +210,6 @@ async function dispatch(request, env) {
     request.headers.get("x-atlas-document") !== (await documentContext(request))
   )
     return deny();
-  const localOnly = String(env.ATLAS_LOCAL_ONLY ?? "0") !== "0";
   if (localOnly && path === "/api/calm") return deny(403);
   if (env.ATLAS_PROFILE && env.ATLAS_PROFILE !== "legacy-v18") return deny(503);
   const legacy =
@@ -263,7 +296,7 @@ async function dispatch(request, env) {
   ]) {
     if (request.headers.has(name)) h.set(name, request.headers.get(name));
   }
-  if (isAgent) h.set("Authorization", apiKey);
+  if (isAgent && !oauthIdentity) h.set("Authorization", apiKey);
   if (mcp) {
     for (const name of [
       "accept",
@@ -277,6 +310,11 @@ async function dispatch(request, env) {
   const bindings = {
     DB: db,
     BUCKET: bucket,
+    oauthIdentity,
+    oauthProvider:
+      owner && provider
+        ? { issuer: provider.issuer, resource: provider.resource }
+        : null,
     // Carry only a digest across the trusted server boundary. The grant
     // INSERT verifies the session again, inside the same SQL statement.
     browserSession:
@@ -291,6 +329,8 @@ async function dispatch(request, env) {
           "/api/upload",
           "/api/inbox",
           "/api/keys",
+          "/api/oauthInfo",
+          "/api/oauthGrant",
         ].includes(path))
         ? await cookieHash(request)
         : null,
@@ -298,6 +338,7 @@ async function dispatch(request, env) {
       owner &&
       [
         "/api/agent",
+        "/api/oauthGrant",
         "/api/unkey",
         "/api/importStart",
         "/api/importRotate",
@@ -320,7 +361,9 @@ async function dispatch(request, env) {
     ATLAS_KEY: legacy?.key ?? env.ATLAS_KEY,
     UNSPLASH_ACCESS_KEY: env.UNSPLASH_ACCESS_KEY,
   };
-  return atlas(new Request(request, { headers: h }), bindings);
+  const response = await atlas(new Request(request, { headers: h }), bindings);
+  if (canonicalMcp && provider && response.status === 401) return challenge();
+  return response;
 }
 export default {
   async fetch(request, env) {

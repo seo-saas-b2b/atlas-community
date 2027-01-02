@@ -38,6 +38,7 @@ There is no background synchronization with other workspaces or document provide
 | Remote image or cover | Blocked until the viewer allows external images for the current browser session. Remote previews and Unsplash thumbnails can contact the image host. Upload local images to avoid third-party image requests. |
 | Unsplash search | When configured and allowed for this session, the Worker sends the query to Unsplash. Photo attribution and usage terms still apply. |
 | Calm with Gemini | After review, the Worker sends the prompt, edited excerpt and response language to Google. See [privacy controls](privacy.md) to disable built-in providers. |
+| [OAuth for MCP](oauth.md) | The client signs in at the configured issuer. The issuer sees the resource and client. Atlas checks the signed access token locally. The issuer URL appears in public discovery metadata. |
 | MCP or REST | The operator’s chosen client receives the permitted results. Its own retention and model policies apply. |
 
 The installation key protects saved provider keys and authenticator secrets. Only the [personal vault](vault.md) and its encrypted transfers use end-to-end encryption. The database operator can read ordinary workspace content and its backups. Operators with database access must be trusted. The app does not require Gemini, Unsplash or an external agent for ordinary editing.

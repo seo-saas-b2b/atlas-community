@@ -1,4 +1,5 @@
 import { databaseAgentRole } from "./agent_contract.mjs";
+import { oauthRole } from "./oauth-grants.mjs";
 
 const updateInterval = 15 * 60 * 1000;
 const cleanupInterval = 60 * 60 * 1000;
@@ -85,6 +86,7 @@ export async function listAgentGrants(db, wid, now = Date.now()) {
   if (!rows) ({ results: rows } = await read(false));
   return rows.map((row) => ({
     ...row,
+    ...(row.role === oauthRole ? { role: "viewer", oauth: true } : {}),
     ...(row.role === databaseAgentRole
       ? { role: "editor", scope: "database" }
       : {}),

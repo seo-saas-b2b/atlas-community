@@ -2,13 +2,14 @@
 // All state is fictional. The fixture can only use a new private loopback
 // installation. No production profile, account, URL or export is accepted.
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFile } from "node:child_process";
 import { randomBytes, randomInt } from "node:crypto";
 import { once } from "node:events";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
+import { promisify } from "node:util";
 import worker from "../dist/worker.mjs";
 import { atlasServer, serverConfig } from "./serve.mjs";
 import { launchBrowser } from "./test-browser.mjs";
@@ -16,15 +17,31 @@ import { launchBrowser } from "./test-browser.mjs";
 const fixtureOnly = process.argv.includes("--check-fixture");
 if (!fixtureOnly && process.platform !== "darwin")
   throw new Error("Run on macOS with Xcode or use --check-fixture");
-const sim = (...args) =>
-  execFileSync("xcrun", ["simctl", ...args], {
-    encoding: "utf8",
-    timeout: 180000,
-    maxBuffer: 8 * 1024 * 1024,
-  }).trim();
+const run = promisify(execFile);
+async function sim(args, timeout = 15000) {
+  try {
+    const { stdout } = await run("xcrun", ["simctl", ...args], {
+      encoding: "utf8",
+      timeout,
+      killSignal: "SIGKILL",
+      maxBuffer: 8 * 1024 * 1024,
+    });
+    return stdout.trim();
+  } catch (error) {
+    const retryable =
+      error.killed ||
+      error.code === 60 ||
+      /\bcode[=:\s]+60\b|operation timed out/i.test(error.stderr || "");
+    // Child-process errors can embed the command line and the fixture URL.
+    throw Object.assign(
+      new Error("simctl " + args[0] + (retryable ? " timed out" : " failed")),
+      { code: error.code ?? error.signal, retryable },
+    );
+  }
+}
 
-function simulator() {
-  const data = JSON.parse(sim("list", "-j"));
+async function simulator() {
+  const data = JSON.parse(await sim(["list", "-j"]));
   const runtime = data.runtimes
     .filter((r) => r.isAvailable && r.name.startsWith("iOS "))
     .sort((a, b) =>
@@ -40,14 +57,63 @@ function simulator() {
     data.devicetypes.find((d) => d.name === "iPhone 16")?.identifier;
   assert.ok(type, "No compatible iPhone simulator device type");
   console.log("Simulator ·", runtime.name, type.split(".").pop());
-  const id = sim(
+  const id = await sim([
     "create",
     "Atlas-QA-" + randomBytes(6).toString("hex"),
     type,
     runtime.identifier,
-  );
+  ]);
   assert.match(id, /^[0-9a-f-]{36}$/i);
   return id;
+}
+
+async function waitFor(check, timeout) {
+  const deadline = performance.now() + timeout;
+  while (!check() && performance.now() < deadline) await delay(200);
+  return check();
+}
+
+async function openSafari(device, link, served) {
+  // Keep the loopback server responsive while simctl waits on Mobile Safari.
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    if (served()) return;
+    let timeout;
+    try {
+      await sim(["openurl", device, link], 20000);
+    } catch (error) {
+      if (!error.retryable) throw error;
+      timeout = error;
+    }
+    if (await waitFor(served, 10000)) {
+      if (timeout) console.log("Mobile Safari reached the fixture despite a simctl timeout");
+      return;
+    }
+    if (attempt === 3)
+      throw timeout || new Error("Mobile Safari never requested the sign-in fixture");
+    console.log("Waiting for Mobile Safari after launch attempt", attempt);
+    if (attempt === 1) {
+      try {
+        await sim(["launch", device, "com.apple.mobilesafari"]);
+      } catch (error) {
+        // A warm-up failure can be recovered by opening the URL again.
+        console.warn("Mobile Safari warm-up", error.message);
+      }
+    }
+  }
+}
+
+function reportFailure(label, error) {
+  process.exitCode = 1;
+  console.error(
+    label,
+    error.name,
+    error.code || "",
+    error.message
+      .split("\n")[0]
+      .replace(/https?:\/\/[^\s"'<>]+/gi, "[redacted URL]")
+      .replace(/[a-f0-9]{24,}/gi, "[redacted]")
+      .slice(0, 155),
+  );
 }
 
 const dataDir = mkdtempSync(join(tmpdir(), "atlas-ios-"));
@@ -96,10 +162,15 @@ try {
   if (!fixtureOnly) {
     await browser.close();
     browser = null;
-    device = simulator();
-    sim("boot", device);
-    sim("bootstatus", device, "-b");
-    sim("ui", device, "appearance", "dark");
+    device = await simulator();
+    try {
+      await sim(["bootstatus", device, "-b"], 140000);
+    } catch (error) {
+      if (!error.retryable) throw error;
+      console.log("Waiting again for the iPhone Simulator to finish booting");
+      await sim(["bootstatus", device, "-b"], 30000);
+    }
+    await sim(["ui", device, "appearance", "dark"]);
   }
   const expected = ["/_atlas/login", "/api/me", "/api/load", "/api/seen"];
   const events = [];
@@ -125,13 +196,13 @@ try {
     });
     await test.goto(link);
     await test.waitForSelector("#body.notion-editor");
-  } else sim("openurl", device, link);
-  for (
-    let i = 0;
-    i < 180 && !events.some((e) => e.status !== 200 || e.path === "/api/seen");
-    i++
-  )
-    await delay(500);
+  } else {
+    await openSafari(device, link, () => !armed);
+  }
+  await waitFor(
+    () => events.some((e) => e.status !== 200 || e.path === "/api/seen"),
+    60000,
+  );
   for (const event of events) {
     console.log(event.path, event.status, "same origin", event.sameOrigin);
     assert.equal(event.status, 200);
@@ -150,17 +221,7 @@ try {
       : "OK · Mobile Safari on iPhone Simulator",
   );
 } catch (error) {
-  // Never print form contents, URL parameters, request bodies or cookies.
-  console.error(
-    "iOS startup check failed",
-    error.name,
-    error.code || "",
-    error.message
-      .split("\n")[0]
-      .replace(/[a-f0-9]{24,}/gi, "[redacted]")
-      .slice(0, 155),
-  );
-  process.exitCode = 1;
+  reportFailure("iOS startup check failed", error);
 } finally {
   await browser?.close().catch(() => {});
   if (server?.listening) {
@@ -169,10 +230,12 @@ try {
   }
   rmSync(dataDir, { force: true, recursive: true });
   if (device) {
-    try {
-      sim("shutdown", device);
-    } finally {
-      sim("delete", device);
+    for (const command of ["shutdown", "delete"]) {
+      try {
+        await sim([command, device]);
+      } catch (error) {
+        reportFailure("iPhone Simulator cleanup failed", error);
+      }
     }
   }
 }

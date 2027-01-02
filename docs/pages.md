@@ -23,7 +23,7 @@ npm run pages:prepare -- --init
 | Secret | `ATLAS_KEY` | Contents of `.atlas/pages-private/atlas.key` |
 | Secret | `ATLAS_ACTIVATION_CODE` | Contents of `.atlas/pages-private/activation.txt` |
 
-5. Upload only `dist/atlas-pages-v0.6.0.zip` as a production deployment. Check that the dashboard recognizes `_worker.js`. A deployment created before configuration needs another upload after saving the bindings. Keep preview environments separate. Only the exact production origin serves the application.
+5. Upload only `dist/atlas-pages-v0.7.0.zip` as a production deployment. Check that the dashboard recognizes `_worker.js`. A deployment created before configuration needs another upload after saving the bindings. Keep preview environments separate. Only the exact production origin serves the application.
 6. Visit `/release.json` at that origin and verify the version. Open the site and choose your private activation file. Set a unique password. Follow the [account guide](account.md) to enable two-step verification and protect your recovery code.
 7. Test a new page, file access, a scoped agent and a [D1 restore](deploy.md) with disposable data before adding client records. A successful visit to the login page verifies only the initial deployment.
 

@@ -1,6 +1,8 @@
-# Production review · Atlas Community 0.6.0
+# Production review · Atlas Community 0.7.0
 
 **2 January 2027 · Engineering review**
+
+An optional [OAuth resource server](oauth.md) accepts narrowly scoped MCP reads. The provider handles external sign-in and consent. The owner independently approves the client and target in Atlas. OAuth is disabled on a default installation.
 
 The owner can review backup and restore dates, check recent grant use and issue an agent editor for one database. A failed save now offers per-page encrypted export. Installation owners must still run and verify their actual backup procedures.
 
@@ -24,8 +26,8 @@ The engineering pass used fictional owners, collaborators, agent grants, content
 | Saving, recovery and migration | Optimistic version checks, conflicts, backup validation, restoration on disposable data and replay of the import flow were exercised. Tests cover a previously activated v18 installation. | Establish scheduled backups and test recovery into an isolated copy using the actual host's tooling. Define recovery objectives with the team. |
 | Search and navigation | Title matches appear before content hits. Results can be filtered by page, database or record. Arrow navigation, narrow layouts, virtual keyboard sizing and access changes have regression coverage. | Check iOS Safari and Android on real devices, especially input composition and the virtual keyboard. |
 | Editing and databases | Test suites cover block editing, forms, clipboard, CSV, formulas, calendar, gallery, filters, sorts, templates, discussion and history. | Run a representative, anonymized agency project with large attachments. Concurrent changes use version reconciliation. Live character-by-character co-editing is outside this release. |
-| Agent setup | Chromium verified secret-free examples, a real local read with a synthetic credential and both single and group revocation. A Node child process exercised stdio against a loopback service. The CLI checks server metadata without opening documents. | Confirm each target client against a sample page. OAuth-only clients and separate SSE subscriptions are unsupported. |
-| Delivery | Type-check the compiled Worker, verify package sources, run the dependency advisory check, build the Vercel adapter and compare archive checksums. | Review production settings and role separation after each release. The Vercel adapter remains experimental. |
+| Agent setup | Chromium verified secret-free examples, a real local read with a synthetic credential and both single and group revocation. A Node child process exercised stdio against a loopback service. The CLI checks server metadata without opening documents. | Confirm each target client against a sample page. Test each external provider on a dedicated sample installation. Separate SSE subscriptions remain unsupported. |
+| Delivery | Check Worker syntax, type-check both Worker targets using the published jose declarations, verify package sources, run the dependency advisory check, build the Vercel adapter and compare archive checksums. | Review production settings and role separation after each release. The Vercel adapter remains experimental. |
 
 See the [security review](security-review.md), [agent setup guide](agents.md), [data flows](architecture.md), [vault limits](vault.md) and [release procedure](releases.md).
 
@@ -40,6 +42,12 @@ Separate tests simulated a 403 during account lookup or workspace loading and ve
 The [Mobile Safari check](../scripts/ios-browser.mjs) creates a disposable workspace on the Mac's loopback interface with external providers disabled. After activation it opens a single-use local URL in a new iPhone Simulator. An in-memory test driver fills and submits the fictional owner's sign-in form. The app still handles password derivation, sign-in, cookies, workspace loading and page visibility. The server checks for Mobile Safari, the expected Origin and successful responses for all four requests. No credentials, screenshots or workspace content are uploaded.
 
 The test shuts down and deletes only its own simulator. Use `--check-fixture` to exercise the form driver locally in Playwright without starting an iPhone Simulator. That mode does not count as an iOS run. Neither mode checks a physical keyboard, Face ID or iCloud Keychain.
+
+## Changes in 0.7.0
+
+The four initial scripts and styles total 1,048,122 bytes, or 342,622 bytes with gzip level 9. The additional OAuth controls account for most of the increase over 0.6.0. The signing library runs on the server. A fresh 6,000-page permission benchmark measured 2.470 ms for the previous full-tree check and 0.315 ms for the current scoped path. See the methodology below.
+
+The compiled Worker tests exercise the protected resource on local SQLite and Miniflare D1. They cover disabled discovery, owner-only approval, a single target, expired access, replacement grants, the read-only tool set and ordinary Atlas credentials. No external provider or customer account participates.
 
 ## Measured changes from 0.5.3 to 0.6.0
 
@@ -92,5 +100,5 @@ The extra filters cost a fraction of a millisecond on opening. Most savings come
 | 1 | Verify the actual hosting setup | Restore a protected provider backup to an isolated target and document operator checks. Confirm production account recovery and MFA. |
 | 1 | Scope by field | Permit record updates only to owner-selected fields. Today a database grant covers all eligible records and writable fields. |
 | 2 | Recover larger drafts | Support recovery beyond the encrypted note size limit. Preserve conflict review and keep export explicit. |
-| 2 | Support more agent clients | Add a reviewed OAuth authorization flow for clients that cannot supply bearer headers. Include clear consent, expiry and revocation. |
+| 2 | Verify provider interoperability | Test sign-in, consent, key rotation and revocation with the chosen provider and clients. The automated checks use local signing fixtures. |
 | 2 | Make mobile work predictable | Test native keyboards and assistive technologies on physical devices. Keep primary actions visible at large text sizes. |

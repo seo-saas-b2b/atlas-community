@@ -100,6 +100,39 @@
     ],
     "Suivi indisponible": ["Usage unavailable", "Seguimiento no disponible"],
     "Expire sous 72 h": ["Expires within 72 hours", "Caduca en 72 h o menos"],
+    "Autoriser un client OAuth": ["Approve an OAuth client", "Autorizar un cliente OAuth"],
+    "Utilisez les identifiants fournis par votre fournisseur OAuth.": [
+      "Use the client ID and subject from your OAuth provider.",
+      "Usa el ID de cliente y el identificador de sujeto de tu proveedor OAuth.",
+    ],
+    "Émetteur OAuth": ["OAuth issuer", "Emisor OAuth"],
+    "Ressource OAuth": ["OAuth resource", "Recurso OAuth"],
+    "Identifiant du client": ["Client ID", "ID de cliente"],
+    "Identifiant du sujet OAuth": ["OAuth subject ID", "ID de sujeto OAuth"],
+    "Nom du client OAuth": ["OAuth client name", "Nombre del cliente OAuth"],
+    "Choisissez une seule page ou base dans la portée ci-dessus.": [
+      "Choose one page or database in the access scope above.",
+      "Elige una sola página o base en el alcance de acceso de arriba.",
+    ],
+    "J’autorise ce client à consulter uniquement {0}.": [
+      "I approve read-only access to {0} for this client.",
+      "Autorizo a este cliente a consultar únicamente {0}.",
+    ],
+    "Autoriser l’accès en lecture": ["Approve read-only access", "Autorizar acceso de lectura"],
+    "Autorisation en cours…": ["Approving access…", "Autorizando acceso…"],
+    "Impossible de confirmer l’autorisation OAuth.": [
+      "Could not confirm OAuth approval.",
+      "No se pudo confirmar la autorización OAuth.",
+    ],
+    "Révoquez l’autorisation existante dans Accès avant de changer la portée de ce client.": [
+      "Revoke the existing approval in Access before changing this client’s scope.",
+      "Revoca la autorización existente en Accesos antes de cambiar el alcance de este cliente.",
+    ],
+    "OAuth en lecture seule": ["Read-only OAuth", "OAuth de solo lectura"],
+    "Révoquer les {0} connexions affichées pour cet espace ? Les clients concernés devront être autorisés à nouveau.": [
+      "Revoke the {0} listed connections for this workspace? These clients will need new approval.",
+      "¿Revocar las {0} conexiones de este espacio? Estos clientes necesitarán una nueva autorización.",
+    ],
     "Sans accès au coffre chiffré. L’import Notion utilise un jeton distinct.":
       [
         "No access to the encrypted vault. Notion import uses a separate token.",
@@ -217,6 +250,96 @@
     return allowed;
   }
 
+  const durations = [1, 7, 30, 90];
+  const durationOptions = () =>
+    durations
+      .map((days) =>
+        `<option value="${days}" ${days === 7 ? "selected" : ""}>${days === 1 ? t("1 jour") : t("{0} jours", days)}</option>`,
+      )
+      .join("");
+
+  function oauthSetup(oauth, esc) {
+    return `<details class="agent-guide agent-oauth"><summary>${t("Autoriser un client OAuth")}</summary>
+      <small>${t("Utilisez les identifiants fournis par votre fournisseur OAuth.")}</small>
+      <dl><dt>${t("Émetteur OAuth")}</dt><dd><code dir="ltr">${esc(oauth.issuer)}</code></dd>
+      <dt>${t("Ressource OAuth")}</dt><dd><code dir="ltr">${esc(oauth.resource)}</code></dd></dl>
+      <form autocomplete="off" aria-label="${esc(t("Autoriser un client OAuth"))}">
+        <fieldset>
+          <label>${t("Nom du client OAuth")}<input name="label" required maxlength="80" autocomplete="off"></label>
+          <label>${t("Identifiant du client")}<input name="clientId" required maxlength="255" autocomplete="off" spellcheck="false"></label>
+          <label>${t("Identifiant du sujet OAuth")}<input name="subject" required maxlength="255" autocomplete="off" spellcheck="false"></label>
+          <label>${t("Durée de l’accès")}<select name="days" data-native>${durationOptions()}</select></label>
+          <label class="agent-oauth-confirm"><input type="checkbox" name="confirmed" required><span></span></label>
+          <button type="submit" class="act blue" disabled>${t("Autoriser l’accès en lecture")}</button>
+        </fieldset>
+        <small class="agent-oauth-status" role="status"></small>
+      </form>
+    </details>`;
+  }
+
+  function attachOAuth(form, scopeLabel, approve, onApproved) {
+    const { label, clientId, subject, days, confirmed } = form.elements;
+    const checkboxText = form.querySelector(".agent-oauth-confirm span");
+    const fieldset = form.querySelector("fieldset");
+    const submit = form.querySelector('button[type="submit"]');
+    const status = form.querySelector(".agent-oauth-status");
+    let selected;
+    const valid = ({ value, maxLength }) =>
+      value.trim().length > 0 && value.trim().length <= maxLength && !/[\x00-\x1f\x7f]/.test(value);
+    const ready = () =>
+      selected && confirmed.checked && [label, clientId, subject].every(valid) &&
+      durations.includes(Number(days.value));
+    const sync = () => {
+      confirmed.disabled = !selected;
+      checkboxText.textContent = selected
+        ? t("J’autorise ce client à consulter uniquement {0}.", scopeLabel(selected))
+        : t("Choisissez une seule page ou base dans la portée ci-dessus.");
+      submit.disabled = fieldset.disabled || !ready();
+    };
+    form.oninput = (event) => {
+      if (event.target !== confirmed) confirmed.checked = false;
+      status.textContent = "";
+      sync();
+    };
+    days.onchange = () => {
+      confirmed.checked = false;
+      sync();
+    };
+    form.onsubmit = async (event) => {
+      event.preventDefault();
+      if (fieldset.disabled || !ready() || !form.checkValidity()) return;
+      const details = {
+        clientId: clientId.value.trim(),
+        subject: subject.value.trim(),
+        pageId: selected.id,
+        label: label.value.trim(),
+        days: Number(days.value),
+      };
+      fieldset.disabled = true;
+      sync();
+      status.textContent = t("Autorisation en cours…");
+      try {
+        const keys = await approve(details);
+        form.reset();
+        status.textContent = "";
+        onApproved(keys);
+      } catch (error) {
+        confirmed.checked = false;
+        status.textContent = error?.status === 409
+          ? t("Révoquez l’autorisation existante dans Accès avant de changer la portée de ce client.")
+          : t("Impossible de confirmer l’autorisation OAuth.");
+      } finally {
+        fieldset.disabled = false;
+        sync();
+      }
+    };
+    return (page) => {
+      if (selected?.id !== page?.id) confirmed.checked = false;
+      selected = page;
+      sync();
+    };
+  }
+
   function connect({
     w,
     pages,
@@ -230,6 +353,8 @@
     modal,
     revoke,
     start,
+    oauth,
+    approveOAuth,
   }) {
     const eligible = accessChoices(w, pages);
     const everyone = t("Toutes les pages autorisées de cet espace");
@@ -238,7 +363,7 @@
     const origin = location.origin;
     const endpoint = (caption, path) =>
       `<div class="endpoint"><div><b>${caption}</b><code>${esc(origin + path)}</code></div>${mini("copy-url", "copy", t("Copier ") + caption, origin + path)}</div>`;
-    const byExpiry = [...keys].sort((a, b) => a.expires - b.expires);
+    const oauthEnabled = Boolean(oauth?.issuer && oauth?.resource && typeof approveOAuth === "function");
     const formatTime = new Intl.DateTimeFormat(window.AtlasI18n.locale, {
       dateStyle: "medium",
       timeStyle: "short",
@@ -261,7 +386,7 @@
     };
     const tabs = {
       connect: t("Connexion"),
-      access: t("Accès actifs") + " (" + keys.length + ")",
+      access: t("Accès actifs"),
       apps: t("Applications"),
     };
     box(
@@ -288,32 +413,11 @@
           <small id="agent-limit" role="status"></small>
         </div>
         <small id="scope-note" aria-live="polite"></small>
-        <label>${t("Durée de l’accès")}<select data-native id="keydays">${[
-          1, 7, 30, 90,
-        ]
-          .map(
-            (days) =>
-              `<option value="${days}" ${days === 7 ? "selected" : ""}>${days === 1 ? t("1 jour") : t("{0} jours", days)}</option>`,
-          )
-          .join("")}</select></label>
+        <label>${t("Durée de l’accès")}<select data-native id="keydays">${durationOptions()}</select></label>
         <div class="agent-buttons">${btn("key", "book", t("Créer un jeton de lecture"), "viewer", "blue")}${btn("key", "pen", t("Créer un jeton d’édition"), "editor")}</div>
+        ${oauthEnabled ? oauthSetup(oauth, esc) : ""}
       </section>
-      <section data-pane="access" hidden>
-        <div class="conn-heading">${esc(w.name)}</div>
-        ${
-          byExpiry
-            .map(
-              (k) =>
-                `<div class="line agent-token"><div><strong>${esc(k.label)}</strong><small>${esc(k.pid ? titleOf(eligible.get(k.pid)) : everyone)}</small>
-          <small><span class="agent-role ${k.role === "editor" ? "write" : ""}">${k.scope === "database" && k.role === "editor" ? t("Ajout et modification de fiches") : k.role === "editor" ? t("Accès en écriture") : t("Lecture")}</span> · ${t("expire le")} ${esc(formatTime.format(k.expires))}</small>
-          <small class="agent-last-used">${esc(usage(k))}</small>
-          ${k.expiringSoon ? `<small class="agent-expiry">${t("Expire sous 72 h")}</small>` : ""}</div>
-          ${mini("unkey", "trash", t("Révoquer") + " · " + k.label, k.hash)}</div>`,
-            )
-            .join("") || `<small>${t("Aucune connexion active")}</small>`
-        }
-        ${keys.length > 1 && keys.length <= 1000 ? `<button type="button" class="act agent-bulk">${t("Révoquer les {0} accès affichés", keys.length)}</button>` : ""}
-      </section>
+      <section data-pane="access" hidden></section>
       <section data-pane="apps" hidden>
         ${btn("prefs", "bolt", me.gemini ? t("Gemini connecté") : t("Configurer Gemini"), "", "nest")}
         ${btn("unsplash-settings", "li:image", "Unsplash", "", "nest")}
@@ -336,26 +440,49 @@
     }
     for (const tab of root.querySelectorAll("[data-tab]"))
       tab.onclick = () => open(tab.dataset.tab);
-    open(start || "connect");
-    const bulk = get(".agent-bulk");
-    if (bulk)
-      bulk.onclick = async () => {
-        if (
-          !confirm(
-            t(
-              "Révoquer les {0} jetons affichés pour cet espace ? Les agents concernés devront se reconnecter.",
-              keys.length,
-            ),
-          )
-        )
-          return;
+    const accessTab = get('[data-tab="access"]');
+    const accessPane = get('[data-pane="access"]');
+    function renderAccess(grants) {
+      accessTab.textContent = `${tabs.access} (${grants.length})`;
+      const rows = [...grants].sort((a, b) => a.expires - b.expires).map((k) => {
+        const writable = k.role === "editor" && k.oauth !== true;
+        const mode = k.oauth === true
+          ? t("OAuth en lecture seule")
+          : writable
+            ? k.scope === "database" ? t("Ajout et modification de fiches") : t("Accès en écriture")
+            : t("Lecture");
+        return `<div class="line agent-token"><div><strong>${esc(k.label)}</strong><small>${esc(k.pid ? titleOf(eligible.get(k.pid)) : everyone)}</small>
+          <small><span class="agent-role ${writable ? "write" : ""}">${mode}</span> · ${t("expire le")} ${esc(formatTime.format(k.expires))}</small>
+          <small class="agent-last-used">${esc(usage(k))}</small>
+          ${k.expiringSoon ? `<small class="agent-expiry">${t("Expire sous 72 h")}</small>` : ""}</div>
+          ${mini("unkey", "trash", t("Révoquer") + " · " + k.label, k.hash)}</div>`;
+      });
+      accessPane.innerHTML = `<div class="conn-heading">${esc(w.name)}</div>
+        ${rows.join("") || `<small>${t("Aucune connexion active")}</small>`}
+        ${grants.length > 1 && grants.length <= 1000 ? `<button type="button" class="act agent-bulk">${t("Révoquer les {0} accès affichés", grants.length)}</button>` : ""}`;
+      const bulk = get(".agent-bulk");
+      if (bulk) bulk.onclick = async () => {
+        const message = grants.some((k) => k.oauth === true)
+          ? "Révoquer les {0} connexions affichées pour cet espace ? Les clients concernés devront être autorisés à nouveau."
+          : "Révoquer les {0} jetons affichés pour cet espace ? Les agents concernés devront se reconnecter.";
+        if (!confirm(t(message, grants.length))) return;
         bulk.disabled = true;
         try {
-          await revoke(keys.map((k) => k.hash));
+          await revoke(grants.map((k) => k.hash));
         } finally {
           bulk.disabled = false;
         }
       };
+    }
+    renderAccess(keys);
+    open(start || "connect");
+    const oauthForm = get(".agent-oauth form");
+    const syncOAuth = oauthForm && attachOAuth(oauthForm, label, approveOAuth, (grants) => {
+      if (!root.isConnected || !modal.open) return;
+      if (Array.isArray(grants)) renderAccess(grants);
+      open("access");
+      accessTab.focus();
+    });
     const type = get("#agent-scope"),
       scope = get("#keyscope"),
       filter = get("#agent-filter");
@@ -363,6 +490,7 @@
       const editing = get('[data-v="editor"]');
       const all = type.value === "all";
       const chosen = eligible.get(scope.value);
+      syncOAuth?.(all ? undefined : chosen);
       editing.disabled = editing.hidden = !all && !chosen?.db;
       get('[data-v="viewer"]').disabled = !all && !chosen;
       get("#scope-note").textContent = all

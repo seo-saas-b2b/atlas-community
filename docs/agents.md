@@ -40,7 +40,7 @@ Use `https://YOUR-HOST/v1/mcp`. The dashboard already fills in your installation
 | [VS Code](https://code.visualstudio.com/docs/agents/reference/mcp-configuration) | Merge the `inputs` and `servers` entries in `mcp.json`. Enter the raw token at the password prompt. |
 | Other HTTP clients | Use the HTTP template only if the client supports bearer headers. Adapt the placeholder to the client’s secret syntax. |
 | Local stdio clients | Launch `node` with the absolute path to [scripts/mcp-stdio.mjs](../scripts/mcp-stdio.mjs) as the sole argument. Pass `ATLAS_URL` and `ATLAS_TOKEN` through the local process environment. Use the origin only, without `/v1/mcp` or a trailing slash. |
-| OAuth-only clients | Native OAuth registration and account discovery are unavailable. Use a supported client. |
+| OAuth clients | [Configure an external authorization server](oauth.md) and approve a client and subject for one page or database. Read-only on the canonical HTTPS MCP endpoint. |
 
 The stdio adapter runs on Node.js 24 without extra packages. It forwards calls to one configured Atlas origin, refuses redirects, caps replies at 4 MiB and allows eight simultaneous calls. Each call times out after 15 seconds. Use smaller pages of results if a reply is too large. Cancelling or timing out does not undo a write. Read the current version before retrying. Never put tokens on the command line or in project files.
 

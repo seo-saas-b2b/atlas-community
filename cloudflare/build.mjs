@@ -12,6 +12,7 @@ import { build } from "esbuild";
 export async function compile(
   origin = "http://127.0.0.1:8787",
   out = "dist/worker.mjs",
+  typeCheck = false,
 ) {
   const url = new URL(origin);
   if (url.origin !== origin || !["http:", "https:"].includes(url.protocol))
@@ -48,6 +49,9 @@ export async function compile(
   };
   const r = await build({
     entryPoints: ["cloudflare/main.mjs"],
+    // Use the dependency's published declarations in both TypeScript checks.
+    // Deployable builds always inline the implementation, including its license.
+    external: typeCheck ? ["jose"] : [],
     bundle: true,
     format: "esm",
     platform: "browser",
@@ -83,6 +87,9 @@ export async function compile(
     "// Atlas Community " +
     version +
     " | Workers + D1\n" +
+    "/*!\n" +
+    read("node_modules/jose/LICENSE.md", "utf8") +
+    "*/\n" +
     r.outputFiles[0].text.trim() +
     "\n";
   mkdirSync(dirname(out), { recursive: true });
@@ -99,4 +106,6 @@ if (
   process.argv[1] &&
   pathToFileURL(resolve(process.argv[1])).href === import.meta.url
 )
-  await compile();
+  await (process.argv.includes("--types")
+    ? compile(undefined, "dist/worker.types.mjs", true)
+    : compile());

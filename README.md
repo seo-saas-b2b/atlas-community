@@ -6,7 +6,7 @@
 
 [Notion import](docs/notion.md) · [Install](#choose-an-installation) · [Releases](docs/releases.md) · [Agent quickstart](docs/agents.md) · [Production review](docs/production-review.md) · [Architecture](docs/architecture.md) · [Account recovery](docs/account.md) · [Backups](docs/backup.md) · [Security](SECURITY.md)
 
-**0.6.0 · MIT · Private team workspaces · English by default**
+**0.7.0 · MIT · Private team workspaces · English by default**
 
 A client brief sits next to internal pricing. An assistant needs the brief to produce a summary. In Atlas, issue a seven-day read token for that one page, check the response and revoke it after delivery. A database token also includes its records. Other pages stay outside that token’s scope.
 
@@ -94,7 +94,7 @@ External images start blocked. Review what Calm sends to Gemini, enable optional
 
 ## Test a connection
 
-Choose **Settings → Agents & apps** in the account menu. Select a page, choose **Create read token**, then **Test read access**. The [agent guide](docs/agents.md) covers Codex, VS Code, other HTTP clients and the local stdio adapter. To check a token without reading documents, run `node scripts/read-pages.mjs --check` with the environment variables in the guide.
+Choose **Settings → Agents & apps** in the account menu. Select a page, choose **Create read token**, then **Test read access**. For clients using an external identity provider, see [optional read-only OAuth](docs/oauth.md). The [agent guide](docs/agents.md) covers Codex, VS Code, other HTTP clients and the local stdio adapter. To check a token without reading documents, run `node scripts/read-pages.mjs --check` with the environment variables in the guide.
 
 ```sh
 npm run check

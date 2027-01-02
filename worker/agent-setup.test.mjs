@@ -232,3 +232,170 @@ for (const [lang, scopeText, expired, unavailable] of [
     assert.ok(!root.textContent.includes("Hidden"));
   });
 }
+
+const oauthProvider = {
+  issuer: "https://identity.example.invalid/teams/alpine",
+  resource: "https://demo.example/v1/mcp",
+};
+
+for (const [language, heading, mode] of [
+  ["en", "Approve an OAuth client", "Read-only OAuth"],
+  ["fr", "Autoriser un client OAuth", "OAuth en lecture seule"],
+  ["es", "Autorizar un cliente OAuth", "OAuth de solo lectura"],
+]) {
+  test("OAuth approval confirms one page and opens Access in " + language, async (t) => {
+    const { w, root, env, ui, q } = open(t, language);
+    const page = { id: "project", title: "Project <draft>" };
+    const database = { id: "records", title: "Project", db: {} };
+    const hidden = { id: "hidden", title: "Private fixture" };
+    const active = {
+      hash: "oauth-revoke-id",
+      label: "Team client",
+      oauth: true,
+      role: "viewer",
+      pid: database.id,
+      expires: Date.now() + 90 * 24 * 60 * 60 * 1000,
+      lastUsed: null,
+    };
+    const old = { ...active, hash: "bearer-revoke-id", oauth: false, label: "Old connection" };
+    let finish;
+    const approve = t.mock.fn(() => new Promise((resolve) => { finish = resolve; }));
+    const revoke = t.mock.fn(() => Promise.resolve());
+    ui.connect({
+      ...env,
+      mini: (action, _icon, title, id) =>
+        `<button type="button" data-a="${action}" data-v="${env.esc(id)}" aria-label="${env.esc(title)}"></button>`,
+      w: { name: "Sample", restricted: [hidden.id] },
+      me: {},
+      pages: [page, database, hidden],
+      p: page,
+      keys: [old],
+      oauth: oauthProvider,
+      approveOAuth: approve,
+      revoke,
+    });
+    const details = q(".agent-oauth");
+    assert.equal(details.open, false);
+    assert.equal(details.querySelector("summary").textContent, heading);
+    details.open = true;
+    assert.deepEqual([...details.querySelectorAll("code")].map((item) => item.textContent), [oauthProvider.issuer, oauthProvider.resource]);
+    const form = details.querySelector("form");
+    const { label, clientId, subject, days, confirmed } = form.elements;
+    assert.deepEqual([...form.querySelectorAll("input")].map((field) => field.type), ["text", "text", "text", "checkbox"]);
+    assert.deepEqual([...days.options].map((option) => option.value), ["1", "7", "30", "90"]);
+    const button = form.querySelector('button[type="submit"]');
+    assert.equal(button.disabled, true);
+    assert.ok(confirmed.parentElement.textContent.includes(page.title));
+    assert.equal(q("draft"), null);
+    assert.ok(!root.textContent.includes(hidden.title));
+
+    label.value = " Team client ";
+    clientId.value = " registered-client ";
+    subject.value = " subject-001 ";
+    days.value = "90";
+    confirmed.click();
+    assert.equal(button.disabled, false);
+    const scopeType = q("#agent-scope");
+    scopeType.value = "all";
+    scopeType.dispatchEvent(new w.Event("change"));
+    assert.ok(confirmed.disabled && button.disabled);
+    assert.equal(approve.mock.callCount(), 0);
+    scopeType.value = "one";
+    scopeType.dispatchEvent(new w.Event("change"));
+    assert.ok(!confirmed.checked && button.disabled);
+    confirmed.click();
+
+    const picker = q("#keyscope");
+    picker.value = database.id;
+    picker.dispatchEvent(new w.Event("change"));
+    assert.ok(confirmed.parentElement.textContent.includes(picker.selectedOptions[0].textContent));
+    assert.ok(!confirmed.checked && button.disabled);
+    confirmed.click();
+    clientId.dispatchEvent(new w.Event("input", { bubbles: true }));
+    assert.ok(!confirmed.checked && button.disabled);
+    confirmed.click();
+    button.click();
+    button.click();
+    assert.equal(approve.mock.callCount(), 1);
+    const [payload] = approve.mock.calls[0].arguments;
+    assert.deepEqual({ ...payload }, {
+      clientId: "registered-client",
+      subject: "subject-001",
+      pageId: "records",
+      label: "Team client",
+      days: 90,
+    });
+    finish([old, { ...active, token: "synthetic-credential-not-for-the-ui" }]);
+    await new Promise(setImmediate);
+    assert.equal(q('[data-tab="access"]').getAttribute("aria-pressed"), "true");
+    assert.equal(q('[data-pane="access"]').hidden, false);
+    assert.ok(q('[data-tab="access"]').textContent.endsWith("(2)"));
+    const entry = q('[data-v="oauth-revoke-id"]').closest(".agent-token");
+    assert.equal(entry.querySelector(".agent-role").textContent, mode);
+    assert.ok(entry.textContent.includes(database.title));
+    assert.ok(!root.innerHTML.includes("synthetic-credential-not-for-the-ui"));
+    assert.ok(!root.innerHTML.includes("subject-001"));
+    assert.equal(form.elements.subject.value, "");
+    assert.equal(w.localStorage.length, 1);
+    assert.equal(w.sessionStorage.length, 0);
+    w.confirm = () => true;
+    q(".agent-bulk").click();
+    assert.deepEqual([...revoke.mock.calls[0].arguments[0]], [old.hash, active.hash]);
+  });
+}
+
+test("Disabled OAuth hides approval but existing connections can still be revoked", (t) => {
+  const { env, q, ui } = open(t);
+  ui.connect({
+    ...env,
+    mini: (action) => `<button type="button" data-a="${action}"></button>`,
+    w: { name: "Sample" },
+    me: {},
+    pages: [],
+    keys: [{ oauth: true, role: "viewer", label: "Old OAuth client", expires: Date.now() + 60000 }],
+    approveOAuth: () => assert.fail("OAuth is disabled"),
+    start: "access",
+  });
+  assert.equal(q(".agent-oauth"), null);
+  assert.equal(q(".agent-role").textContent, "Read-only OAuth");
+  assert.ok(q('[data-pane="access"] [data-a="unkey"]'));
+});
+
+test("OAuth approval from an eligible page shows a private-data-free error and requires reconfirmation", async (t) => {
+  const { w, env, ui, root, q } = open(t);
+  const page = { id: "sample", title: "Sample page" };
+  const approve = t.mock.fn(async () => {
+    throw Object.assign(Error("sensitive-looking upstream diagnostic"), { status: 409 });
+  });
+  ui.connect({
+    ...env,
+    w: { name: "Sample" },
+    me: {},
+    pages: [page],
+    p: page,
+    keys: [],
+    oauth: oauthProvider,
+    approveOAuth: approve,
+  });
+  q(".agent-oauth").open = true;
+  const form = q(".agent-oauth form");
+  const { label, clientId, subject, confirmed } = form.elements;
+  const button = form.querySelector('button[type="submit"]');
+  label.value = "Sample client";
+  clientId.value = "client-fixture";
+  subject.value = "incomplete\tvalue";
+  confirmed.click();
+  assert.equal(button.disabled, true);
+  assert.equal(approve.mock.callCount(), 0);
+  subject.value = "subject-fixture";
+  subject.dispatchEvent(new w.Event("input", { bubbles: true }));
+  confirmed.click();
+  button.click();
+  await new Promise(setImmediate);
+  assert.equal(approve.mock.callCount(), 1);
+  assert.equal(q('[data-tab="connect"]').getAttribute("aria-pressed"), "true");
+  assert.match(q(".agent-oauth-status").textContent, /Revoke the existing approval/);
+  assert.ok(!root.textContent.includes("sensitive-looking upstream diagnostic"));
+  assert.ok(!confirmed.checked && button.disabled);
+  assert.equal(clientId.value, "client-fixture");
+});

@@ -30,6 +30,13 @@ import { pageReaders } from "./readers.mjs";
 import { agents } from "./agents.mjs";
 import { databaseAgentRole } from "./agent_contract.mjs";
 import { listAgentGrants, recordAgentUse } from "./agent-activity.mjs";
+import {
+  oauthRole,
+  findApproval,
+  approvalsReady,
+  identityKey,
+  opaqueIdentifier,
+} from "./oauth-grants.mjs";
 import { boundedText } from "./request-body.mjs";
 const utf = new TextEncoder(),
   decode = (x) => new TextDecoder().decode(x);
@@ -313,14 +320,17 @@ export async function atlas(req, env) {
       // Both aliases and REST require an explicit credential. A browser
       // session never supplies a fallback identity or team memberships.
       const bearer = h.get("authorization");
-      if (!/^Bearer [^\s]{24,256}$/i.test(bearer || ""))
+      const oauth = path === "/v1/mcp" && env.oauthIdentity;
+      if (!oauth && !/^Bearer [^\s]{24,256}$/i.test(bearer || ""))
         error("Jeton requis", 401);
-      const s = await one(
-        "SELECT s.*,g.role AS agentRole,g.hash AS agentHash,g.pid AS agentPage FROM grants g JOIN spaces s ON s.id=g.wid WHERE g.hash=? AND g.kind='agent' AND (g.role IN ('editor','viewer') OR (g.role=? AND g.pid IS NOT NULL)) AND g.expires>?",
-        await digest(bearer.slice(7)),
-        databaseAgentRole,
-        Date.now(),
-      );
+      const s = oauth
+        ? await findApproval(db, oauth, digest)
+        : await one(
+            "SELECT s.*,g.role AS agentRole,g.hash AS agentHash,g.pid AS agentPage FROM grants g JOIN spaces s ON s.id=g.wid WHERE g.hash=? AND g.kind='agent' AND (g.role IN ('editor','viewer') OR (g.role=? AND g.pid IS NOT NULL)) AND g.expires>?",
+            await digest(bearer.slice(7)),
+            databaseAgentRole,
+            Date.now(),
+          );
       if (!s) error("Jeton invalide", 401);
       const databaseEdit = s.agentRole === databaseAgentRole;
       s.role =
@@ -342,7 +352,8 @@ export async function atlas(req, env) {
             `SELECT s.version,s.accessVersion FROM grants g JOIN spaces s ON s.id=g.wid WHERE ${agentGrantSQL}`,
             ...agentGrantArgs(s),
           );
-          if (!active) error("Jeton invalide", 401);
+          if (!active || (oauth && Date.now() >= oauth.expires))
+            error("Jeton invalide", 401);
           if (
             active.version !== s.version ||
             active.accessVersion !== s.accessVersion
@@ -363,7 +374,12 @@ export async function atlas(req, env) {
           save(
             s,
             v,
-            mergeScoped(source, d, scope.roles, databaseEdit ? "viewer" : s.role),
+            mergeScoped(
+              source,
+              d,
+              scope.roles,
+              databaseEdit ? "viewer" : s.role,
+            ),
           ),
       });
     }
@@ -477,7 +493,7 @@ export async function atlas(req, env) {
       req,
       a === "calm"
         ? 640000
-        : ["settings", "photos"].includes(a)
+        : ["settings", "photos", "oauthInfo", "oauthGrant"].includes(a)
           ? 8192
           : 13000000,
     );
@@ -537,6 +553,7 @@ export async function atlas(req, env) {
           ...(env.isMember ? { isMember: true } : {}),
         },
         workspaces,
+        ...(env.oauthProvider ? { oauthAvailable: true } : {}),
         language: profile?.language || "en",
         gemini: !!profile?.hasGemini && !env.localOnly,
         ...(env.localOnly
@@ -922,6 +939,73 @@ export async function atlas(req, env) {
       return json({ text: out, model: model.name });
     }
     if (s.role !== "owner") error("Propriétaire uniquement", 403);
+    if (a === "oauthInfo") {
+      if (!(await current(s))) error("Conflit de versions", 409);
+      return json(env.oauthProvider || { enabled: false });
+    }
+    if (a === "oauthGrant") {
+      const provider = env.oauthProvider;
+      if (!provider || !env.ownerSession || env.isMember)
+        error("Accès refusé", 403);
+      if (provider.issuer !== b.issuer || provider.resource !== b.resource)
+        error("Configuration changed. Reopen the connection panel.", 409);
+      if (
+        !opaqueIdentifier(b.clientId) ||
+        !opaqueIdentifier(b.subject) ||
+        !opaqueIdentifier(b.label, 80) ||
+        !opaqueIdentifier(b.pageId, 279) ||
+        ![1, 7, 30, 90].includes(b.days) ||
+        Object.keys(b).some(
+          (key) =>
+            ![
+              "id",
+              "issuer",
+              "resource",
+              "clientId",
+              "subject",
+              "label",
+              "pageId",
+              "days",
+            ].includes(key),
+        )
+      )
+        error("Invalid OAuth approval.");
+      checkAgentPage(s, await read(s), b.pageId);
+      await approvalsReady(db, true);
+      const handle = await digest(token());
+      const identity = await digest(identityKey(provider, b));
+      const now = Date.now();
+      // Each approval has exactly one target. Grant only after a fresh
+      // external sign-in, including when a previous grant has been revoked.
+      const inserted = await run(
+        `INSERT INTO grants(hash,wid,kind,role,pid,expires,label,issuedBy,oauthIdentity,oauthFrom)
+         SELECT ?,?,'agent',?,?,?,?,?,?,?
+         WHERE EXISTS (${currentSQL})
+         AND EXISTS (SELECT 1 FROM atlas_sessions WHERE hash=? AND expires>?)
+         AND NOT EXISTS (SELECT 1 FROM grants WHERE kind='agent' AND role=? AND oauthIdentity=? AND expires>?)`,
+        handle,
+        s.id,
+        oauthRole,
+        b.pageId,
+        now + 86400000 * b.days,
+        b.label,
+        uid,
+        identity,
+        (Math.floor(now / 1000) + 1) * 1000,
+        ...currentArgs(s),
+        env.ownerSession,
+        now,
+        oauthRole,
+        identity,
+        now,
+      );
+      if (inserted.meta.changes !== 1)
+        error(
+          "This identity already has access or the workspace changed.",
+          409,
+        );
+      return json({ ok: true });
+    }
     if (a === "keys") {
       const grants = await listAgentGrants(db, s.id);
       if (!(await current(s))) error("Conflit de versions", 409);

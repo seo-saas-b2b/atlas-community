@@ -8,6 +8,10 @@ import { join } from "node:path";
 import { launchBrowser } from "./test-browser.mjs";
 import { atlasServer, serverConfig } from "./serve.mjs";
 import { exampleArchive } from "./notion-fixture.mjs";
+import { openSQLite } from "./sqlite.mjs";
+import { bootstrap, ownerProfile } from "../cloudflare/bootstrap.mjs";
+import { d1Bucket } from "../cloudflare/d1-bucket.mjs";
+import { atlas } from "../worker/atlas.mjs";
 
 import { authenticator } from "./browser-authenticator.mjs";
 const dataDir = mkdtempSync(join(tmpdir(), "atlas-browser-"));
@@ -32,11 +36,9 @@ function step(value) {
   stage = value;
   console.log("• " + value);
 }
-async function client(mobile = false) {
+async function browserPage(mobile = false, width = mobile ? 390 : 1320) {
   const context = await browser.newContext({
-    viewport: mobile
-      ? { width: 390, height: 844 }
-      : { width: 1320, height: 910 },
+    viewport: { width, height: mobile ? 844 : 910 },
     isMobile: mobile,
     hasTouch: mobile,
     locale: mobile ? "fr-FR" : "en-US",
@@ -53,6 +55,10 @@ async function client(mobile = false) {
   const page = await context.newPage();
   page.setDefaultTimeout(12000);
   page.on("pageerror", (error) => errors.push(error.message));
+  return page;
+}
+async function client(mobile = false) {
+  const page = await browserPage(mobile);
   await page.goto(origin);
   await page.waitForSelector("#submit:enabled");
   assert.equal(await page.inputValue("#lang"), "en");
@@ -87,6 +93,164 @@ async function fits(page, selector) {
 }
 const action = (page, name) => page.click(`[data-security="${name}"]`);
 const submit = (page) => page.click("#atlas-security button[type=submit]");
+
+async function oauthFlow(mobile) {
+  step(`Approve one OAuth page and verify scoped reads at ${mobile ? "320px" : "desktop width"}`);
+  const width = mobile ? 320 : 1320;
+  const page = await browserPage(mobile, width);
+  const db = openSQLite(":memory:");
+  try {
+    const id = "workspace";
+    const provider = {
+      issuer: "https://identity.example.invalid/organizations/studio/departments/creative",
+      resource: origin + "/v1/mcp",
+    };
+    const identity = {
+      ...provider,
+      clientId: "studio-example-client",
+      subject: "studio-example-subject",
+      issuedAt: Date.now() - 60000,
+      expires: Date.now() + 60000,
+    };
+    const pages = [
+      { id: "home", title: "Approved studio projects", db: { rows: [] } },
+      { id: "other", title: "Unapproved page" },
+      { id: "private", title: "Restricted example" },
+    ];
+    await bootstrap(db, {
+      ATLAS_KEY: randomBytes(32).toString("base64"),
+      ATLAS_ACTIVATION_CODE: randomBytes(32).toString("hex"),
+    });
+    const bucket = d1Bucket(db);
+    const ref = await db.prepare("SELECT ref FROM spaces WHERE id=?").bind(id).first("ref");
+    await bucket.put(ref, JSON.stringify({ pages }));
+    await db.prepare("UPDATE spaces SET acl=? WHERE id=?").bind(JSON.stringify({
+      pages: { private: { mode: "restricted", grants: [] } },
+    }), id).run();
+    const session = "synthetic-smoke-session";
+    await db.prepare("INSERT INTO atlas_sessions(hash,expires) VALUES(?,?)")
+      .bind(session, identity.expires).run();
+    const prefix = "/__oauth_smoke";
+    const approvals = [];
+    await page.route(origin + prefix + "/**", async (route) => {
+      const incoming = route.request();
+      const path = new URL(incoming.url()).pathname.slice(prefix.length);
+      if (path === "/fixture") {
+        return route.fulfill({
+          contentType: "text/html",
+          body: `<!doctype html><html lang="en"${mobile ? ' data-theme="dark"' : ""}>
+            <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+            <body><dialog id="modal"></dialog></body></html>`,
+        });
+      }
+      if (!["/api/keys", "/api/oauthGrant", "/v1/mcp"].includes(path)) return route.abort();
+      if (path === "/api/oauthGrant") approvals.push(incoming.postDataJSON());
+      // Supply the fictional verified identity at the server boundary. No IdP
+      // or real token is needed to exercise consent and actual scope enforcement.
+      const caller = path === "/v1/mcp"
+        ? { oauthIdentity: identity }
+        : { principal: ownerProfile({}), ownerSession: session, browserSession: session, oauthProvider: provider };
+      const response = await atlas(new Request(origin + path, {
+        method: incoming.method(), headers: incoming.headers(), body: incoming.postData(),
+      }), { DB: db, BUCKET: bucket, ...caller });
+      return route.fulfill({ status: response.status, contentType: "application/json", body: await response.text() });
+    });
+    await page.goto(origin + prefix + "/fixture");
+    const uiFile = (file) => readFileSync(new URL("../worker/ui/" + file, import.meta.url), "utf8");
+    for (const name of ["style.css", "agent-setup.css"])
+      await page.addStyleTag({ content: uiFile(name) });
+    for (const name of ["i18n.js", "i18n-app.js", "i18n-sharing.js", "agent-setup.js"])
+      await page.addScriptTag({ content: uiFile(name) });
+    await page.evaluate(({ pages, prefix, provider, id }) => {
+      window.AtlasI18n.use("en");
+      const modal = document.querySelector("#modal");
+      const esc = (value) => String(value).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll('"', "&quot;");
+      async function api(path, body) {
+        const result = await fetch(prefix + path, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        });
+        return { status: result.status, body: await result.json() };
+      }
+      window.openOAuthFixture = (enabled) => AtlasAgentSetup.connect({
+        w: { name: "Example studio", restricted: ["private"] }, pages, p: pages[0], keys: [],
+        me: {}, modal, esc, mini: () => "",
+        box: (_, html) => {
+          modal.innerHTML = html;
+          if (!modal.open) modal.showModal();
+        },
+        btn: (action, _icon, label, value) => `<button type="button" class="act" data-a="${action}" data-v="${value}">${esc(label)}</button>`,
+        oauth: enabled ? provider : null,
+        approveOAuth: async (details) => {
+          const approval = await api("/api/oauthGrant", { id, ...provider, ...details });
+          if (approval.status !== 200) throw Error("Fixture approval failed");
+          return (await api("/api/keys", { id })).body;
+        },
+      });
+      window.runOAuthFixtureTool = (name, args = {}) => api("/v1/mcp", {
+        jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args },
+      });
+    }, { pages, prefix, provider, id });
+    const rpc = (name, args = {}) => page.evaluate(({ name, args }) => window.runOAuthFixtureTool(name, args), { name, args });
+    assert.equal((await rpc("list_pages")).status, 401);
+    await page.evaluate(() => window.openOAuthFixture(false));
+    assert.equal(await page.locator(".agent-oauth").count(), 0);
+    await page.evaluate(() => window.openOAuthFixture(true));
+    await page.locator(".agent-oauth summary").click();
+    const form = page.getByRole("form", { name: "Approve an OAuth client" });
+    const confirm = form.getByRole("checkbox");
+    const approve = form.getByRole("button", { name: "Approve read-only access" });
+    assert.deepEqual(await page.locator(".agent-oauth code").allTextContents(), [provider.issuer, provider.resource]);
+    assert.equal(await form.locator('input[type="password"]').count(), 0);
+    await form.getByLabel("OAuth client name").fill("Studio report reader");
+    await form.getByLabel("Client ID", { exact: true }).fill(identity.clientId);
+    await form.getByLabel("OAuth subject ID").fill(identity.subject);
+    await form.getByLabel("Access duration").selectOption("1");
+    await page.selectOption("#agent-scope", "all");
+    assert.ok(await confirm.isDisabled());
+    assert.ok(await approve.isDisabled());
+    await page.selectOption("#agent-scope", "one");
+    assert.equal(await page.locator('#keyscope option[value="private"]').count(), 0);
+    assert.ok(await approve.isDisabled());
+    await fits(page, "#modal");
+    assert.equal(await page.evaluate(() => innerWidth), width);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+    assert.ok(await form.evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
+    await form.getByRole("checkbox", { name: /Approved studio projects/ }).check();
+    await page.selectOption("#keyscope", "other");
+    assert.equal(await confirm.isChecked(), false);
+    assert.ok(await approve.isDisabled());
+    assert.deepEqual(approvals, []);
+    await page.selectOption("#keyscope", "home");
+    await form.getByRole("checkbox", { name: /Approved studio projects/ }).check();
+    await approve.click();
+    const grant = page.locator('[data-pane="access"] .agent-token').filter({ hasText: "Studio report reader" });
+    await grant.getByText("Read-only OAuth").waitFor();
+    assert.deepEqual(approvals, [{
+      id, ...provider, clientId: identity.clientId, subject: identity.subject,
+      pageId: "home", label: "Studio report reader", days: 1,
+    }]);
+    await fits(page, "#modal");
+    assert.equal(await page.locator("#agent-secret").count(), 0);
+    assert.equal(await page.inputValue('.agent-oauth input[name="subject"]'), "");
+    assert.equal((await rpc("list_pages")).status, 401);
+    const issuedAt = await db.prepare("SELECT oauthFrom FROM grants WHERE kind='agent'").first("oauthFrom");
+    assert.ok(Number.isSafeInteger(issuedAt) && issuedAt <= Date.now() + 1000);
+    // A timer can wake slightly before the first valid issue second.
+    while (Date.now() < issuedAt)
+      await new Promise((resolve) => setTimeout(resolve, Math.max(5, issuedAt - Date.now())));
+    identity.issuedAt = issuedAt;
+    const result = await rpc("list_pages");
+    assert.equal(result.status, 200);
+    assert.deepEqual(JSON.parse(result.body.result.content[0].text).map(({ id }) => id), ["home"]);
+    assert.equal((await rpc("get_page", { id: "other" })).body.result.isError, true);
+  } finally {
+    await page.context().close();
+    db.close();
+  }
+}
+
 async function databaseGrant(page) {
   step("Preview, confirm and revoke a database-only agent on mobile");
   await page.evaluate(async () => {
@@ -340,7 +504,7 @@ async function verifySignedOut(page) {
   await page.waitForSelector("#toggle:enabled", { timeout: 18000 });
   assert.equal(await page.locator("#body").count(), 0);
 }
-try {
+async function smoke() {
   step("Activate a disposable workspace");
   const app = await atlasServer(config);
   server = app.server;
@@ -349,6 +513,8 @@ try {
   server.listen(config.port, config.bind);
   await once(server, "listening");
   browser = await launchBrowser();
+  await oauthFlow(false);
+  await oauthFlow(true);
   const desktop = await client();
   const initial = password(),
     replacement = password(),
@@ -518,6 +684,13 @@ try {
   await action(phone, "confirm");
   await phone.waitForSelector("#toggle:enabled");
   await verifySignedOut(phone);
+}
+try {
+  if (process.argv.includes("--oauth-only")) {
+    browser = await launchBrowser();
+    await oauthFlow(false);
+    await oauthFlow(true);
+  } else await smoke();
   assert.deepEqual(errors, []);
   assert.deepEqual(attempts, []);
   console.log("OK · Desktop and mobile, no external requests");

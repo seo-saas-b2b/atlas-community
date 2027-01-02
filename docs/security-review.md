@@ -1,4 +1,4 @@
-# Atlas Community 0.6.0 security review
+# Atlas Community 0.7.0 security review
 
 **Release engineering self-review · 2 January 2027**
 
@@ -16,7 +16,7 @@ The review considered unauthorized web requests, overbroad agent permissions, st
 
 ## Controls and changes verified in source
 
-| Area | Behavior in 0.6.0 |
+| Area | Behavior in 0.7.0 |
 | --- | --- |
 | First use | Standard setup requires an empty database, binds it to a key fingerprint and consumes a one-time activation code. Repeating setup cannot reset the owner. |
 | Encrypted vault | Session-bound reads and writes recheck account identity, enforce a size limit and reject stale revisions. Only ciphertext and envelope metadata enter the vault table. The client handles encryption, search, rotation and note transfer. |
@@ -33,6 +33,10 @@ The review considered unauthorized web requests, overbroad agent permissions, st
 | Existing installations | The optional `legacy-v18` profile verifies the active owner, membership and snapshot metadata before opening an existing installation. Legacy media requires the owner session. Only files with a WebP signature display inline. |
 
 ## Release-specific controls
+
+Optional [OAuth for MCP](oauth.md) accepts provider-signed JWT access tokens only on the canonical HTTPS resource. The server verifies the token locally with pinned public keys and requires an active, owner-approved, single-target reader grant matching the issuer, resource, client and subject. A fresh grant requires a token issued in a later second. The first approval adds two nullable fields and a partial index to the grant table. Removing the configuration disables token acceptance. Explicit revocation removes the local approval.
+
+The provider remains responsible for external authentication, client registration, consent and token issuance. A provider-side revocation may take until token expiry to affect a locally verified token. Revoke in Atlas for immediate denial of future calls. The deployment operator must rotate pinned public keys. Test results use synthetic issuers.
 
 Each database editor has a separate stored role and a required database ID. The server checks the target and its ancestors on each document operation. It verifies grant identity, role, scope, expiration, workspace revision and access revision when publishing a change. Older grants keep their previous behavior.
 
