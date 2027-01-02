@@ -148,6 +148,7 @@ async function dispatch(request, env) {
       discovery ||
       path === "/api/oauthInfo" ||
       path === "/api/oauthGrant" ||
+      path === "/api/oauthColumnGrant" ||
       path === "/api/me")
       ? oauthProvider(env, u.origin)
       : null;
@@ -331,6 +332,12 @@ async function dispatch(request, env) {
           "/api/keys",
           "/api/oauthInfo",
           "/api/oauthGrant",
+          "/api/oauthColumnGrant",
+          "/api/columnMemberGrant",
+          "/api/columnMemberRevoke",
+          "/api/columnMemberInfo",
+          "/api/columnMemberRead",
+          "/api/columnMemberList",
         ].includes(path))
         ? await cookieHash(request)
         : null,
@@ -339,6 +346,9 @@ async function dispatch(request, env) {
       [
         "/api/agent",
         "/api/oauthGrant",
+        "/api/oauthColumnGrant",
+        "/api/columnMemberGrant",
+        "/api/columnMemberRevoke",
         "/api/unkey",
         "/api/importStart",
         "/api/importRotate",

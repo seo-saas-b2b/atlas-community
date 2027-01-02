@@ -1,3 +1,4 @@
+import { memberExcerpts } from "./member-excerpts.mjs";
 import { addDisplayHints } from "./display-hints.mjs";
 import { migration } from "./migration.mjs";
 import { photos } from "./photos.mjs";
@@ -32,7 +33,7 @@ import { databaseAgentRole } from "./agent_contract.mjs";
 import { validateWriteFields, validateReadFields } from "./agent_fields.mjs";
 import {
   ensureFieldGrants, fieldAgentRole, storedFields,
-  columnReader, columnEditor, columnRole, columnPolicy,
+  columnReader, columnEditor, oauthColumnReader, columnRole, columnPolicy,
 } from "./agent-field-grants.mjs";
 import { listAgentGrants, recordAgentUse } from "./agent-activity.mjs";
 import {
@@ -146,6 +147,8 @@ const collaboratorActions = new Set([
   "teamJoin",
   "newRestricted",
   "accessInfo",
+  "columnMemberList",
+  "columnMemberRead",
 ]);
 
 // Only the surrounding Worker can provide the authenticated principal.
@@ -317,7 +320,7 @@ export async function atlas(req, env) {
         (staged.expired || []).map((k) => bucket.delete(k).catch(() => {})),
       );
       const grants = await all(
-        "SELECT hash,pid FROM grants WHERE wid=? AND kind IN ('share','invite','request','agent') AND pid IS NOT NULL",
+        "SELECT hash,pid FROM grants WHERE wid=? AND kind IN ('share','invite','request','agent','columnMember') AND pid IS NOT NULL",
         s.id,
       );
       const liveIds = grants.length
@@ -536,9 +539,13 @@ export async function atlas(req, env) {
       req,
       a === "calm"
         ? 640000
-        : ["settings", "photos", "oauthInfo", "oauthGrant"].includes(a)
-          ? 8192
-          : 13000000,
+        : ["columnMemberGrant", "oauthColumnGrant"].includes(a)
+          ? 20000
+          : a.startsWith("columnMember")
+            ? 4096
+            : ["settings", "photos", "oauthInfo", "oauthGrant"].includes(a)
+              ? 8192
+              : 13000000,
     );
     let b;
     try {
@@ -672,7 +679,11 @@ export async function atlas(req, env) {
       error("Paramètres invalides");
     const s = await access(b.id);
     if (!s) error("Espace inaccessible", 404);
-    const ctx = { ...common, s };
+    const ctx = { ...common, s, currentSQL, currentArgs, browserSession: env.browserSession };
+    if (a === "columnMemberList" || a === "columnMemberRead") {
+      if (!env.isMember || !env.browserSession) error("Accès refusé", 403);
+      return json(await memberExcerpts(ctx));
+    }
     if (a === "photos") {
       if (s.role !== "owner") error("Propriétaire uniquement", 403);
       if (Object.hasOwn(b, "key")) {
@@ -986,7 +997,8 @@ export async function atlas(req, env) {
       if (!(await current(s))) error("Conflit de versions", 409);
       return json(env.oauthProvider || { enabled: false });
     }
-    if (a === "oauthGrant") {
+    if (a === "oauthGrant" || a === "oauthColumnGrant") {
+      const columns = a === "oauthColumnGrant";
       const provider = env.oauthProvider;
       if (!provider || !env.ownerSession || env.isMember)
         error("Accès refusé", 403);
@@ -997,6 +1009,7 @@ export async function atlas(req, env) {
         !opaqueIdentifier(b.subject) ||
         !opaqueIdentifier(b.label, 80) ||
         !opaqueIdentifier(b.pageId, 279) ||
+        (columns && (b.scope !== "database-columns" || !Array.isArray(b.readFields) || !b.readFields.length)) ||
         ![1, 7, 30, 90].includes(b.days) ||
         Object.keys(b).some(
           (key) =>
@@ -1009,11 +1022,18 @@ export async function atlas(req, env) {
               "label",
               "pageId",
               "days",
+              ...(columns ? ["scope", "readFields"] : []),
             ].includes(key),
         )
       )
         error("Invalid OAuth approval.");
-      checkAgentPage(s, await read(s), b.pageId);
+      const page = checkAgentPage(s, await read(s), b.pageId);
+      let readPolicy;
+      if (columns) {
+        if (!Array.isArray(page.db?.rows)) error("Select a page that contains a database.");
+        readPolicy = JSON.stringify(validateReadFields(page.db, b.readFields));
+        await ensureFieldGrants(db, true);
+      }
       await approvalsReady(db, true);
       const handle = await digest(token());
       const identity = await digest(identityKey(provider, b));
@@ -1021,24 +1041,26 @@ export async function atlas(req, env) {
       // Each approval has exactly one target. Grant only after a fresh
       // external sign-in, including when a previous grant has been revoked.
       const inserted = await run(
-        `INSERT INTO grants(hash,wid,kind,role,pid,expires,label,issuedBy,oauthIdentity,oauthFrom)
-         SELECT ?,?,'agent',?,?,?,?,?,?,?
+        `INSERT INTO grants(hash,wid,kind,role,pid,expires,label,issuedBy,oauthIdentity,oauthFrom${columns ? ",readFields,writeFields" : ""})
+         SELECT ?,?,'agent',?,?,?,?,?,?,?${columns ? ",?,NULL" : ""}
          WHERE EXISTS (${currentSQL})
          AND EXISTS (SELECT 1 FROM atlas_sessions WHERE hash=? AND expires>?)
-         AND NOT EXISTS (SELECT 1 FROM grants WHERE kind='agent' AND role=? AND oauthIdentity=? AND expires>?)`,
+         AND NOT EXISTS (SELECT 1 FROM grants WHERE kind='agent' AND role IN (?,?) AND oauthIdentity=? AND expires>?)`,
         handle,
         s.id,
-        oauthRole,
+        columns ? oauthColumnReader : oauthRole,
         b.pageId,
         now + 86400000 * b.days,
         b.label,
         uid,
         identity,
         (Math.floor(now / 1000) + 1) * 1000,
+        ...(columns ? [readPolicy] : []),
         ...currentArgs(s),
         env.ownerSession,
         now,
         oauthRole,
+        oauthColumnReader,
         identity,
         now,
       );

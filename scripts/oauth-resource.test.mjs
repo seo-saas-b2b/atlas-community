@@ -38,6 +38,7 @@ const pages = [
   },
   { id: "child", parent: "shared", title: "Hidden child" },
   { id: "other", title: "Unrelated private notes" },
+  { id: "database", title: "Synthetic database", db: { rows: [{ id: "row1", title: "Secret title", status: "Open" }] } },
 ];
 
 async function database(t, adapter) {
@@ -402,6 +403,35 @@ test("Compiled Workers enforce opt-in, one-page read consent and OAuth token sco
       assert.equal(revoked.revoked, 1);
       assert.deepEqual(await json(await call("keys")), []);
       challenge(await rpc(token));
+
+      const narrow = (extra = {}, cookie = owner) => call("oauthColumnGrant", {
+        issuer, resource, ...identity, pageId: "database", label: "Column reader", days: 1,
+        scope: "database-columns", readFields: ["status"], ...extra,
+      }, cookie);
+      for (const extra of [{ scope: "database" }, { readFields: [] }, { readFields: ["unknown"] }, { readFields: ["status", "status"] }, { role: "editor" }, { writeFields: ["status"] }])
+        assert.equal((await narrow(extra)).status, 400);
+      assert.equal((await narrow({}, member)).status, 403);
+      assert.equal((await grant({ pageId: "database", scope: "database-columns", readFields: ["status"] })).status, 400);
+      assert.deepEqual(await json(await narrow()), { ok: true });
+      assert.equal((await grant()).status, 409);
+      clock.tick(1000);
+      const limitedToken = await ec.sign();
+      const listing = await json(await call("keys"));
+      assert.equal(listing.length, 1);
+      assert.equal(listing[0].oauth, true);
+      assert.deepEqual(listing[0].readFields, ["status"]);
+      const schema = await tool(limitedToken, "get_schema", { id: "database" });
+      assert.deepEqual(JSON.parse(schema.result.content[0].text).readFields, ["status"]);
+      const rowsResponse = await tool(limitedToken, "list_rows", { id: "database" });
+      assert.match(rowsResponse.result.content[0].text, /Open/);
+      assert.doesNotMatch(rowsResponse.result.content[0].text, /Secret title/);
+      const deniedWrite = await tool(limitedToken, "update_row", { id: "database", rowId: "row1", status: "Closed" });
+      assert.ok(deniedWrite.result?.isError || deniedWrite.error);
+      assert.equal((await rpc(listing[0].hash)).status, 401);
+      await db.prepare("UPDATE grants SET readFields=? WHERE hash=?").bind("invalid", listing[0].hash).run();
+      challenge(await rpc(limitedToken));
+      assert.equal((await json(await call("unkey", { hash: listing[0].hash }))).revoked, 1);
+      challenge(await rpc(limitedToken));
 
       assert.deepEqual(await json(await grant()), { ok: true });
       clock.tick(1000);

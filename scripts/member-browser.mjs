@@ -51,7 +51,7 @@ async function client(mobile) {
   return page;
 }
 async function account(page) {
-  if (page.viewportSize().width < 700)
+  if (page.viewportSize().width < 700 && !(await page.locator('#root').evaluate((el) => el.classList.contains('toggle'))))
     await page.click('main > header [data-a="menu"]');
   await page.click('footer [data-a="account"]');
 }
@@ -125,6 +125,49 @@ try {
   step("Claim on mobile and change the member password");
   const member = await client(true);
   await login(member, password, { code });
+  step("Grant selected columns on a private database to a member");
+  await owner.evaluate(async () => {
+    const id = "workspace";
+    const { version, accessVersion, data } = await api("load", { id });
+    data.pages.push({ id: "excerpt-db", title: "Private projects", db: {
+      rows: [{ id: "excerpt-row", title: "Visible project", secret: "Hidden value", notes: "Hidden record body" }],
+      properties: [{ id: "secret", name: "Private field", type: "text" }],
+    } });
+    await api("save", { id, version, accessVersion, data });
+    await api("pageAccess", { id, pageId: "excerpt-db", mode: "restricted", grants: [] });
+    await load(id);
+    openPage("excerpt-db");
+    window.AtlasSharing.share("excerpt-db");
+  });
+  await owner.getByRole("button", { name: /Share columns/ }).click();
+  await owner.waitForSelector("[data-column-member]");
+  await owner.locator('[data-column-field][value="title"]').check();
+  await owner.getByRole("button", { name: "Grant read access" }).click();
+  await owner.getByRole("button", { name: "Revoke" }).waitFor();
+  const ordinaryPages = await member.evaluate(async () => (await api("load", { id: "workspace" })).data.pages.map((p) => p.id));
+  assert.ok(!ordinaryPages.includes("excerpt-db"));
+  await account(member);
+  await member.click('[data-a="column-excerpts"]');
+  await member.waitForSelector('#modal [data-excerpt-id]');
+  await member.click('#modal [data-excerpt-id]');
+  await member.waitForSelector('#modal .excerpt-table');
+  const excerpt = await member.locator('#modal .excerpt-table').innerText();
+  assert.match(excerpt, /Visible project/);
+  assert.doesNotMatch(excerpt, /Hidden value|Hidden record body|Private field/);
+  assert.ok(await member.locator('#modal').evaluate((el) => el.scrollWidth <= el.clientWidth + 1 && el.getBoundingClientRect().right <= innerWidth + 1));
+  step("Revoke the selected-column grant");
+  const revoked = owner.waitForResponse((r) => new URL(r.url()).pathname === "/api/columnMemberRevoke");
+  await owner.getByRole("button", { name: "Revoke" }).click();
+  assert.equal((await revoked).status(), 200);
+  await owner.getByRole("button", { name: "Revoke" }).waitFor({state:"detached"});
+  await owner.waitForSelector('[data-column-member]');
+  assert.equal(await owner.getByRole("button", { name: "Revoke" }).count(), 0);
+  await member.evaluate(() => document.querySelector('#modal').close());
+  await account(member);
+  await member.click('[data-a="column-excerpts"]');
+  await member.getByText('No columns have been shared with you.').waitFor();
+  assert.equal(await member.locator('#modal [data-excerpt-id]').count(), 0);
+  await member.evaluate(() => document.querySelector('#modal').close());
   await account(member);
   await member.click(".settings-entry");
   assert.equal(await member.locator("[data-a=notion-import]").count(), 0);

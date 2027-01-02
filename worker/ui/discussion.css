@@ -560,3 +560,11 @@ dialog.atlas-discussion {
 .ad-compact .ad-fragment span {
   -webkit-line-clamp: 1;
 }
+
+.ad-seal-option { display: flex; align-items: center; gap: .45rem; font-size: .85rem; }
+.ad-seal-hint, .ad-seal-ready { font-size: .8rem; color: var(--muted, #777); }
+.ad-seal-ready, .ad-sealed { overflow-wrap: anywhere; }
+.ad-seal-ready input, .ad-sealed input { max-width: 100%; color: inherit; background: transparent; border: 1px solid currentColor; border-radius: 4px; padding: .35rem; }
+.ad-seal-ready button, .ad-sealed button { color: inherit; background: transparent; border: 1px solid currentColor; border-radius: 4px; padding: .35rem .55rem; cursor: pointer; }
+.ad-sealed label { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; margin: .4rem 0; }
+.ad-sealed p { white-space: pre-wrap; }

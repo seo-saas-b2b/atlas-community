@@ -1,4 +1,15 @@
 window.AtlasI18n.register({
+  "Accès actifs": ["Active grants", "Permisos activos"],
+  "Lecture de colonnes": ["Column access", "Acceso a columnas"],
+  "Partager des colonnes": ["Share columns", "Compartir columnas"],
+  "Lecture séparée pour un membre": ["Separate read access for a member", "Lectura separada para un miembro"],
+  "Cette lecture séparée donne accès uniquement aux colonnes choisies pendant 30 jours. Elle ne modifie pas les accès existants. Une personne qui dispose déjà d’un accès plus large le conserve.": ["This separate view gives access only to the selected columns for 30 days. It does not change existing permissions. Anyone with broader access keeps it.", "Esta vista separada da acceso solo a las columnas seleccionadas durante 30 días. No cambia los permisos existentes. Quien ya tenga acceso más amplio lo conserva."],
+  "Expire le {0}": ["Expires {0}", "Caduca el {0}"],
+  "Autorisation invalide": ["Invalid grant", "Permiso no válido"],
+  "Colonnes lisibles": ["Readable columns", "Columnas legibles"],
+  "Autoriser la lecture": ["Grant read access", "Autorizar lectura"],
+  "Choisissez un membre et au moins une colonne.": ["Choose a member and at least one column.", "Elige un miembro y al menos una columna."],
+  "Aucun autre membre.": ["No other members.", "No hay otros miembros."],
   "Ex. Marketing": ["e.g. Marketing", "Ej. Marketing"],
   "Gère l’espace et ses accès.": [
     "Manages the workspace and its permissions.",

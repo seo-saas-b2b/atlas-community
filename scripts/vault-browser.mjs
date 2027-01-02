@@ -371,3 +371,5 @@ try {
   }
   rmSync(dataDir, { recursive: true, force: true });
 }
+
+if (!process.exitCode) await import("./sealed-comments-browser.mjs");

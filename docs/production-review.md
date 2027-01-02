@@ -1,4 +1,4 @@
-# Production review · Atlas Community 0.10.0
+# Production review · Atlas Community 0.11.0
 
 **2 January 2027 · Engineering review**
 
@@ -42,6 +42,14 @@ Separate tests simulated a 403 during account lookup or workspace loading and ve
 The [Mobile Safari check](../scripts/ios-browser.mjs) creates a disposable workspace on the Mac's loopback interface with external providers disabled. After activation it opens a single-use local URL in a new iPhone Simulator. An in-memory test driver fills and submits the fictional owner's sign-in form. The app still handles password derivation, sign-in, cookies, workspace loading and page visibility. The server checks for Mobile Safari, the expected Origin and successful responses for all four requests. No credentials, screenshots or workspace content are uploaded.
 
 The test shuts down and deletes only its own simulator. Use `--check-fixture` to exercise the form driver locally in Playwright without starting an iPhone Simulator. That mode does not count as an iOS run. Neither mode checks a physical keyboard, Face ID or iCloud Keychain.
+
+## Changes in 0.11.0
+
+Owners can restrict a new OAuth database approval or create an independent [read-only view for a member](column-member-access.md). Test a restricted database with a second account before sharing sensitive content. Existing permissions remain effective. [Encrypted discussion comments](sealed-comments.md) use a separate key per message. They do not encrypt page content or discussion metadata.
+
+Run `node scripts/concurrent-workspace.mjs` for a loopback HTTP check with two fictional workspaces. Each round sends three updates from the same starting version per workspace. One succeeds and two receive a conflict. Concurrent reads must be consistent. This exercises version checks on a single local server with one owner account.
+
+Run `node scripts/d1-backup-drill.mjs` for the [local D1 restore drill](d1-drill.md). The drill never connects to a hosted database. Schedule independent protected exports and verify a separate restore before relying on the installation for critical records.
 
 ## Changes in 0.10.0
 

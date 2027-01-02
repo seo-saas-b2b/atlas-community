@@ -5,6 +5,8 @@ import {
   targetAccess,
   projectData,
 } from "./access.mjs";
+import { validateReadFields } from "./agent_fields.mjs";
+import { ensureFieldGrants, storedFields } from "./agent-field-grants.mjs";
 
 const miss = (message = "Accès refusé", status = 403) => {
   throw Object.assign(Error(message), { status });
@@ -173,11 +175,16 @@ export async function grantsView(ctx, data) {
 
 // All access mutations use a single D1 batch. Every operation checks the same
 // policy and document revision, with the compare-and-swap always executed last.
-function transaction(ctx, acl) {
+function transaction(ctx, acl, checkCurrent = false) {
   const { db, s, stmt, name } = ctx;
+  const recipientGuard = ctx.a === "columnMemberGrant"
+    ? " AND EXISTS(SELECT 1 FROM members WHERE wid=? AND uid=?)" : "";
+  const currentGuard = checkCurrent && ctx.currentSQL && ctx.currentArgs
+    ? ` AND EXISTS (${ctx.currentSQL})` : "";
   const when =
-    "EXISTS(SELECT 1 FROM spaces WHERE id=? AND version=? AND accessVersion=?)";
-  const guard = [s.id, s.version, s.accessVersion],
+    "EXISTS(SELECT 1 FROM spaces WHERE id=? AND version=? AND accessVersion=?)" +
+    currentGuard + recipientGuard;
+  const guard = [s.id, s.version, s.accessVersion, ...(currentGuard ? ctx.currentArgs(s) : []), ...(recipientGuard ? [s.id, ctx.b.userId] : [])],
     ops = [];
   const add = (sql, ...args) =>
     ops.push(stmt(sql + " " + when, ...args, ...guard));
@@ -196,9 +203,9 @@ function transaction(ctx, acl) {
     );
     ops.push(
       stmt(
-        "UPDATE spaces SET acl=?,accessVersion=accessVersion+1 WHERE id=? AND version=? AND accessVersion=?",
-        text,
-        ...guard,
+        "UPDATE spaces SET acl=?,accessVersion=accessVersion+1 WHERE id=? AND version=? AND accessVersion=?" +
+          currentGuard + recipientGuard,
+        text, ...guard,
       ),
     );
     const changes = await db.batch(ops);
@@ -334,13 +341,16 @@ export const accessActions = new Set([
   "revoke",
   "revokeLink",
   "member",
+  "columnMemberInfo",
+  "columnMemberGrant",
+  "columnMemberRevoke",
 ]);
 export async function manage(ctx) {
   const { s, uid, b, a, read, all, one, token, digest } = ctx;
   const admin = isAdmin(s.role),
     owner = s.role === "owner";
   const acl = getACL(s),
-    tx = transaction(ctx, acl);
+    tx = transaction(ctx, acl, ["columnMemberGrant", "columnMemberRevoke"].includes(a));
   if (a === "accessHistory") {
     if (!admin) miss();
     return {
@@ -350,7 +360,7 @@ export async function manage(ctx) {
       ),
     };
   }
-  if (a !== "accessInfo") checkV(s, b);
+  if (a !== "accessInfo" && a !== "columnMemberInfo") checkV(s, b);
   const members = await activeMembers(ctx);
   const who = (id) => members.find((m) => m.id === id);
   const team = acl.teams.find((t) => t.id === b.teamId);
@@ -434,6 +444,8 @@ export async function manage(ctx) {
         s.id,
         b.userId,
       );
+    if (b.role === "remove")
+      tx.add("DELETE FROM grants WHERE wid=? AND kind='columnMember' AND label=? AND", s.id, b.userId);
     tx.add(
       "DELETE FROM grants WHERE wid=? AND kind='invite' AND (issuedBy=? OR email=?) AND",
       s.id,
@@ -577,6 +589,35 @@ export async function manage(ctx) {
     data = await read(s);
     page = requirePage(ctx, data, b.pageId, acl);
   } else if (!admin || !["accessInfo", "invite"].includes(a)) miss();
+  if (["columnMemberInfo", "columnMemberGrant", "columnMemberRevoke"].includes(a)) {
+    if (!owner || !page || !Array.isArray(page.db?.rows)) miss();
+    if (a === "columnMemberInfo") {
+      const columns = await ctx.db.prepare("PRAGMA table_info(grants)").all();
+      if (!columns.results.some((column) => column.name === "readFields"))
+        return { grants: [] };
+      const grants = await all(
+        "SELECT hash,label AS userId,readFields,expires FROM grants WHERE wid=? AND pid=? AND kind='columnMember' AND role='database-column-member' AND expires>? ORDER BY expires DESC",
+        s.id, page.id, Date.now(),
+      );
+      return { grants: grants.map((g) => ({ ...g, readFields: storedFields(g.readFields) || [] })) };
+    }
+    if (a === "columnMemberRevoke") {
+      if (!validKey(b.hash)) invalid();
+      tx.add("DELETE FROM grants WHERE hash=? AND wid=? AND pid=? AND kind='columnMember' AND", b.hash, s.id, page.id);
+      return tx.apply(a, page.title);
+    }
+    await ensureFieldGrants(ctx.db, true);
+    if (!validKey(b.userId) || b.userId === uid || !who(b.userId)) invalid();
+    const fields = validateReadFields(page.db, b.readFields);
+    if (!fields?.length) invalid();
+    const expires = Date.now() + 30 * 86400000;
+    tx.add("DELETE FROM grants WHERE wid=? AND pid=? AND kind='columnMember' AND label=? AND", s.id, page.id, b.userId);
+    tx.add(
+      "INSERT INTO grants(hash,wid,kind,role,pid,expires,label,issuedBy,readFields) SELECT ?,?,'columnMember','database-column-member',?,?,?,?,? WHERE EXISTS(SELECT 1 FROM members WHERE wid=? AND uid=?) AND",
+      key(), s.id, page.id, expires, b.userId, uid, JSON.stringify(fields), s.id, b.userId,
+    );
+    return tx.apply(a, page.title, { expires });
+  }
   if (a === "accessInfo") {
     const results = await all(
       "SELECT hash,kind,pid AS pageId,role,email,expires FROM grants WHERE wid=? AND kind IN ('share','invite') AND expires>? ORDER BY expires DESC",

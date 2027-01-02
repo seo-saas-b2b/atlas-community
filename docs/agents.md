@@ -31,7 +31,7 @@ A token has no implicit team membership. By default a database grant includes al
 
 A limited token can still identify the database, record IDs, visible row count, schema of approved fields and workspace version. It can read the selected values across all active rows, including any personal data contained within them. Search checks the database name and approved cells only. Record bodies, attachments, styling, aliases, calculated fields, templates and saved views are excluded. Specifying a `viewId` fails. Use a separate database for row-level separation.
 
-The same policy applies to REST, `/mcp` and `/v1/mcp`. Clients should obtain `readFields` and, for editors, `writeFields` from `get_schema`. A restricted response can omit the title and text of a row. OAuth approvals, workspace credentials and collaborator roles have independent scopes. Review or revoke them separately.
+The same policy applies to REST, `/mcp` and `/v1/mcp`. Clients should obtain `readFields` and, for editors, `writeFields` from `get_schema`. A restricted response can omit the title and text of a row. An [OAuth approval](oauth.md) can limit database reads to specific columns. Workspace credentials and [member views](column-member-access.md) have independent scopes. Review or revoke them separately.
 
 ## Delegate record updates
 

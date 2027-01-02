@@ -6,7 +6,7 @@
 
 [Notion import](docs/notion.md) · [Install](#choose-an-installation) · [Releases](docs/releases.md) · [Agent quickstart](docs/agents.md) · [Production review](docs/production-review.md) · [Architecture](docs/architecture.md) · [Account recovery](docs/account.md) · [Backups](docs/backup.md) · [Security](SECURITY.md)
 
-**0.10.0 · MIT · Private team workspaces · English by default**
+**0.11.0 · MIT · Private team workspaces · English by default**
 
 A client brief sits next to internal pricing. An assistant needs the brief to produce a summary. In Atlas, issue a seven-day read token for that one page, check the response and revoke it after delivery. A database token also includes its records. Other pages stay outside that token’s scope.
 
@@ -100,6 +100,12 @@ In a paragraph, press Ctrl + A (Command + A on Mac) once to select its text, the
 
 Menus open below their buttons when space allows. Near the bottom of the screen they can open above. Long menus scroll independently.
 
+## Share a database without sharing the full page
+
+Keep the database restricted. As the owner, choose **Share columns** in its sharing panel, select an existing member and choose the fields they need. The member opens **Shared columns** in the account menu. The [read-only view](docs/column-member-access.md) expires after 30 days. Check the member’s existing page, team and workspace access first. A narrower view cannot remove broader permissions.
+
+For a sensitive discussion, [encrypt an individual comment](docs/sealed-comments.md) and send the key separately. The host can still see who posted and when. Ordinary pages and comments remain readable to the server.
+
 ## Choose which columns an agent can see and edit
 
 A project tracker can contain both delivery dates and internal costs. In **Settings → Agents & apps**, select one database and enable **Restrict readable fields**. Select **Status** and **Due date** for a delivery report. Choose **Create read token** and use **Test read access** to verify the actual grant.
@@ -145,7 +151,7 @@ Run `npm run d1:verify -- /private/disposable/restored.sqlite` against a standal
 ## Scope of this release
 
 - One owner per installation and individual member accounts. Anonymous page links and public sign-up are disabled.
-- A single-page token is read-only. Database tokens support separate lists of readable and writable fields. OAuth approvals cover an entire target. Workspace-wide editing is a separate choice. Both edit options require confirmation.
+- A single-page token is read-only. Database tokens support separate lists of readable and writable fields. OAuth database approvals can also restrict readable columns. Workspace-wide editing is a separate choice. Both edit options require confirmation.
 - This is an early self-hosted release. It has no password reset by email, live multiplayer editing, automatic Notion synchronization or built-in scheduled backup.
 - Test your own hosted deployment, proxy and database recovery before using critical data. Vercel and Turso remain experimental.
 - Start with non-sensitive data. Read the [security review](docs/security-review.md) and [operating policy](SECURITY.md) before introducing client work.

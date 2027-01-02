@@ -41,7 +41,16 @@ async function sim(args, timeout = 15000) {
 }
 
 async function simulator() {
-  const data = JSON.parse(await sim(["list", "-j"]));
+  // A cold CoreSimulator service can take more than 15 seconds to enumerate
+  // runtimes. Retry only this read, never a sign-in or an assertion.
+  let runtimes;
+  try {
+    runtimes = await sim(["list", "-j"], 45000);
+  } catch (error) {
+    if (!error.retryable) throw error;
+    runtimes = await sim(["list", "-j"], 45000);
+  }
+  const data = JSON.parse(runtimes);
   const runtime = data.runtimes
     .filter((r) => r.isAvailable && r.name.startsWith("iOS "))
     .sort((a, b) =>

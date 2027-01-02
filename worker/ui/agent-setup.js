@@ -9,7 +9,7 @@
     "Champs lisibles : {0}": ["Readable fields: {0}", "Campos legibles: {0}"],
     "Choisissez au moins un champ lisible. Pour un jeton d’édition, choisissez aussi des champs modifiables parmi ces champs.": ["Select at least one readable field. For an edit token, also select writable fields from those fields.", "Selecciona al menos un campo legible. Para un token de edición, selecciona también campos editables entre ellos."],
     "Le nom de la base, les identifiants, la version et le nombre de fiches restent visibles. Notes, pièces jointes, vues enregistrées et formules sont exclues.": ["The database name, IDs, version and record count remain visible. Notes, attachments, saved views and formulas are excluded.", "El nombre de la base, los identificadores, la versión y el número de registros siguen visibles. Se excluyen notas, archivos adjuntos, vistas guardadas y fórmulas."],
-    "Ces limites concernent les jetons. Désactivez-les pour autoriser la lecture complète avec OAuth.": ["Column limits apply to tokens. Turn them off to approve full database reads with OAuth.", "Los límites se aplican a los tokens. Desactívalos para aprobar la lectura completa con OAuth."],
+    "J’autorise ce client à consulter uniquement {0}. {1}": ["I authorize this client to read only {0}. {1}", "Autorizo a este cliente a leer solo {0}. {1}"],
     "Limiter les champs modifiables": ["Restrict writable fields", "Restringir campos editables"],
     "Modifier les fiches existantes": ["Edit existing records", "Editar registros existentes"],
     "Autorisation invalide · révoquer": ["Invalid grant · revoke", "Permiso no válido · revocar"],
@@ -305,16 +305,16 @@
     const fieldset = form.querySelector("fieldset");
     const submit = form.querySelector('button[type="submit"]');
     const status = form.querySelector(".agent-oauth-status");
-    let selected;
+    let selected, reads;
     const valid = ({ value, maxLength }) =>
       value.trim().length > 0 && value.trim().length <= maxLength && !/[\x00-\x1f\x7f]/.test(value);
     const ready = () =>
-      selected && confirmed.checked && [label, clientId, subject].every(valid) &&
+      selected && (!reads || reads.length > 0) && confirmed.checked && [label, clientId, subject].every(valid) &&
       durations.includes(Number(days.value));
     const sync = () => {
       confirmed.disabled = !selected;
       checkboxText.textContent = selected
-        ? t("J’autorise ce client à consulter uniquement {0}.", scopeLabel(selected))
+        ? reads ? t("J’autorise ce client à consulter uniquement {0}. {1}", scopeLabel(selected), readSummary(reads, selected)) : t("J’autorise ce client à consulter uniquement {0}.", scopeLabel(selected))
         : t("Choisissez une seule page ou base dans la portée ci-dessus.");
       submit.disabled = fieldset.disabled || !ready();
     };
@@ -336,6 +336,7 @@
         pageId: selected.id,
         label: label.value.trim(),
         days: Number(days.value),
+        ...(reads ? { scope: "database-columns", readFields: [...reads] } : {}),
       };
       fieldset.disabled = true;
       sync();
@@ -355,9 +356,10 @@
         sync();
       }
     };
-    return (page) => {
-      if (selected?.id !== page?.id) confirmed.checked = false;
+    return (page, fields) => {
+      if (selected?.id !== page?.id || JSON.stringify(reads) !== JSON.stringify(fields)) confirmed.checked = false;
       selected = page;
+      reads = fields;
       sync();
     };
   }
@@ -491,7 +493,7 @@
           <div id="agent-read-detail" hidden><small>${t("Choisissez au moins un champ lisible. Pour un jeton d’édition, choisissez aussi des champs modifiables parmi ces champs.")}</small>
           <fieldset id="agent-read-fields" class="agent-fields-list" aria-label="${esc(t("Champs lisibles : {0}", ""))}"></fieldset>
           <small>${t("Le nom de la base, les identifiants, la version et le nombre de fiches restent visibles. Notes, pièces jointes, vues enregistrées et formules sont exclues.")}</small>
-          ${oauthEnabled ? `<small>${t("Ces limites concernent les jetons. Désactivez-les pour autoriser la lecture complète avec OAuth.")}</small>` : ""}</div>
+          </div>
         </div>
         <div id="agent-field-scope" hidden>
           <label class="agent-field-option"><input id="agent-restrict" type="checkbox"><span>${t("Limiter les champs modifiables")}</span></label>
@@ -539,7 +541,7 @@
             : t("Lecture");
         return `<div class="line agent-token"><div><strong>${esc(k.label)}</strong><small>${esc(k.pid ? titleOf(eligible.get(k.pid)) : everyone)}</small>
           <small><span class="agent-role ${writable ? "write" : ""}">${mode}</span> · ${t("expire le")} ${esc(formatTime.format(k.expires))}</small>
-          ${k.oauth !== true && Array.isArray(k.readFields) ? `<small>${esc(readSummary(k.readFields, eligible.get(k.pid)))}</small>` : ""}
+          ${Array.isArray(k.readFields) ? `<small>${esc(readSummary(k.readFields, eligible.get(k.pid)))}</small>` : ""}
           ${writable && k.scope === "database" ? `<small>${esc(fieldSummary(k.writeFields, eligible.get(k.pid)))}</small>` : ""}
           <small class="agent-last-used">${esc(usage(k))}</small>
           ${k.expiringSoon ? `<small class="agent-expiry">${t("Expire sous 72 h")}</small>` : ""}</div>
@@ -627,8 +629,8 @@
             !selected.length ||
             selected.some((id) => !reads.includes(id))));
     }
-    readList.onchange = fieldList.onchange = () =>
-      syncFields(eligible.get(scope.value), type.value === "all");
+    readList.onchange = () => summary();
+    fieldList.onchange = () => syncFields(eligible.get(scope.value), type.value === "all");
     const summary = () => {
       const editing = get('[data-v="editor"]');
       const all = type.value === "all";
@@ -636,11 +638,7 @@
       editing.disabled = editing.hidden = !all && !chosen?.db;
       get('[data-v="viewer"]').disabled = !all && !chosen;
       syncFields(chosen, all);
-      // OAuth approvals currently cover a whole target. Never let a checked
-      // column restriction look like it applies to an OAuth approval.
-      const oauthPanel = get(".agent-oauth");
-      if (oauthPanel) oauthPanel.hidden = readRestrict.checked;
-      syncOAuth?.(all || readRestrict.checked ? undefined : chosen);
+      syncOAuth?.(all ? undefined : chosen, readRestrict.checked ? selectedReadFields(root) : undefined);
       get("#scope-note").textContent = all
         ? t("Les pages restreintes sont exclues.")
         : !chosen

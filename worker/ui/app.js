@@ -18,7 +18,7 @@ const $ = (s) => document.querySelector(s),
     ),
   id = () => crypto.randomUUID();
 const params = new URLSearchParams(location.hash.slice(1));
-const communityVersion = document.documentElement.dataset.version || "0.10.0";
+const communityVersion = document.documentElement.dataset.version || "0.11.0";
 const shared = false; // Public views are disabled on private installations.
 // Capture this document's session precondition once. Never send it to an
 // external site, an agent transport, persistent storage or another tab.
@@ -583,6 +583,7 @@ function settingsMenuItem(from) {
 function workspaceTools(from) {
   return (
     settingsMenuItem(from) +
+    (me.user?.isMember ? btn("column-excerpts", "table", tr("Colonnes partagées"), "", "nest") : "") +
     btn("members", "team", tr("Membres"), "", "nest") +
     btn("trash", "trash", tr("Corbeille"), "", "nest")
   );
@@ -2330,6 +2331,14 @@ async function openVault() {
 }
 async function action(a, v, anchor = document.activeElement) {
   switch (a) {
+    case "column-excerpts": {
+      if (shared || !me.user?.isMember) return;
+      const workspace = w;
+      return window.AtlasExcerpts.open({
+        api, box, modal, esc, tr, wid: workspace.id,
+        current: () => !sessionEnded && workspace === w && !document.hidden,
+      });
+    }
     case "dismiss-tips":
       $(".home-tips")?.remove();
       localStorage.setItem(tipsKey, "1");
@@ -3360,10 +3369,12 @@ async function integrations(start = "connect") {
   window.AtlasAgentSetup.connect({
     w, pages, p, keys, box, btn, mini, esc, me, modal, start,
     oauth,
-    approveOAuth: async ({ clientId, subject, pageId, label, days }) => {
+    approveOAuth: async ({ clientId, subject, pageId, label, days, scope, readFields }) => {
       if (!oauth?.issuer || target !== w || !modal.open) return;
-      await api("oauthGrant", {
+      const limited = scope === "database-columns" || readFields !== undefined;
+      await api(limited ? "oauthColumnGrant" : "oauthGrant", {
         id: target.id, clientId, subject, pageId, label, days,
+        ...(limited ? { scope, readFields } : {}),
         issuer: oauth.issuer, resource: oauth.resource,
       });
       if (target === w && modal.open) await integrations("access");

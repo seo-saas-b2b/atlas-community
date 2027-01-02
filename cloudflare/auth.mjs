@@ -488,7 +488,7 @@ async function rotateCredential(
     // an operator has issued a new import token.
     changes.push(
       db
-        .prepare("DELETE FROM grants WHERE kind='agent' AND " + winner)
+        .prepare("DELETE FROM grants WHERE kind IN ('agent','columnMember') AND " + winner)
         .bind(fresh),
     );
     for (const statement of clear)

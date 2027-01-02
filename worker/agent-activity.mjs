@@ -5,6 +5,7 @@ import {
   columnRole,
   columnReader,
   columnEditor,
+  oauthColumnReader,
 } from "./agent-field-grants.mjs";
 import { oauthRole } from "./oauth-grants.mjs";
 
@@ -105,15 +106,15 @@ export async function listAgentGrants(db, wid, now = Date.now()) {
   if (rows.some((row) => columnRole(row.role))) {
     const { results } = await db
       .prepare(
-        "SELECT hash,readFields,writeFields FROM grants WHERE wid=? AND kind='agent' AND role IN (?,?) AND expires>?",
+        "SELECT hash,readFields,writeFields FROM grants WHERE wid=? AND kind='agent' AND role IN (?,?,?) AND expires>?",
       )
-      .bind(wid, columnReader, columnEditor, now)
+      .bind(wid, columnReader, columnEditor, oauthColumnReader, now)
       .all();
     for (const policy of results) policies.set(policy.hash, policy);
   }
   return rows.map((row) => ({
     ...row,
-    ...(row.role === oauthRole ? { role: "viewer", oauth: true } : {}),
+    ...((row.role === oauthRole || row.role === oauthColumnReader) ? { role: "viewer", oauth: true } : {}),
     ...(row.role === databaseAgentRole
       ? { role: "editor", scope: "database" }
       : {}),

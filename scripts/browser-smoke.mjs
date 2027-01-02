@@ -206,7 +206,7 @@ async function oauthFlow(mobile) {
     await fits(page, "#modal");
     await page.getByLabel("Restrict writable fields").uncheck();
     await page.locator("#agent-read-restrict").check();
-    assert.ok(await page.locator(".agent-oauth").isHidden());
+    assert.ok(await page.locator(".agent-oauth").isVisible());
     await page.locator("#agent-read-restrict").uncheck();
     await page.locator(".agent-oauth summary").click();
     const form = page.getByRole("form", { name: "Approve an OAuth client" });

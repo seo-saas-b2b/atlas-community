@@ -1,4 +1,4 @@
-# Atlas Community 0.10.0 security review
+# Atlas Community 0.11.0 security review
 
 **Release engineering self-review · 2 January 2027**
 
@@ -16,13 +16,13 @@ The review considered unauthorized web requests, overbroad agent permissions, st
 
 ## Controls and changes verified in source
 
-| Area | Behavior in 0.10.0 |
+| Area | Behavior in 0.11.0 |
 | --- | --- |
 | First use | Standard setup requires an empty database, binds it to a key fingerprint and consumes a one-time activation code. Repeating setup cannot reset the owner. |
 | Encrypted vault | Session-bound reads and writes recheck account identity, enforce a size limit and reject stale revisions. Only ciphertext and envelope metadata enter the vault table. The client handles encryption, search, rotation and note transfer. |
 | Browser sessions | Login uses a browser-derived password value, a salted verifier and database-backed throttling. Session tokens are random, stored as hashes and expire within 14 days. Idle sign-out is optional per session, subject to the administrator’s maximum idle period if configured. Restoring a hidden tab requires an identity check. HTTPS cookies use `Secure`, `HttpOnly` and `SameSite=Lax`. The owner can sign out the current owner session, all other owner sessions or all owner sessions. |
 | [Two-step verification](account.md) | Owners and members can enroll separate TOTP authenticators. Setup binds the pending secret to the current session for ten minutes. The browser generates the QR code locally. The server encrypts enrolled secrets, checks fresh six-digit codes and rejects reused time steps. Enabling or disabling verification ends the other sessions for that identity. |
-| Owner recovery | Enabling verification replaces the recovery code. Each code works once for up to 180 days. Recovery clears the owner factor, owner and member sessions, pending invitations, agent grants and MCP import approvals. Members keep their accounts and authenticators. Ordinary owner password changes invalidate the owner sessions and recovery code while preserving the authenticator and agent tokens. |
+| Owner recovery | Enabling verification replaces the recovery code. Each code works once for up to 180 days. Recovery clears the owner factor, owner and member sessions, pending invitations, agent grants, member column views and MCP import approvals. Members keep their accounts and authenticators. Ordinary owner password changes invalidate the owner sessions and recovery code while preserving the authenticator and agent tokens. |
 | Invitations | The owner issues a single-use code for one workspace, email and role. Codes expire after 24 hours. Reissuing a pending invitation replaces the code. Acceptance authenticates an existing account or assigns a new identity. Atlas sends no email or mailbox challenge. The owner must verify the recipient and deliver the code privately. |
 | Member access | The server checks active membership and restricts collaborator operations. Roles are viewer, commenter and editor. Changing access signs that member out. Removal clears team memberships and direct page grants in that workspace. Removing the last membership retires login credentials, including the authenticator. |
 | [SQLite backups](backup.md) | The installation key authenticates a manifest that includes the snapshot checksum. Restore checks file integrity and access metadata and requires a fresh directory. Active encrypted factors and memberships remain. Sessions, pending enrollment, invitations, recovery codes, agent grants and import credentials are excluded. Content is readable. Use encrypted storage. |
@@ -34,9 +34,13 @@ The review considered unauthorized web requests, overbroad agent permissions, st
 
 ## Release-specific controls
 
+The [member column view](column-member-access.md) requires an individual browser session and a current membership. Each read rechecks the owner, member, grant, expiration and workspace revisions after loading the snapshot. The view returns only the database title, grant identifier, expiry, selected field labels and IDs, projected cells and a pagination flag. Account recovery revokes the grants. Ordinary page and team permissions still apply separately.
+
+[Encrypted comments](sealed-comments.md) use a fresh client-side key per message. Anyone with both the key and the ciphertext can read a copy. The server still sees discussion metadata. This does not protect standard page content, a compromised browser or a malicious client build.
+
 The first limited write grant adds a nullable `writeFields` column to `grants`. The first restricted read grant ensures both `readFields` and `writeFields` exist. Only the installation owner can issue these tokens. Separate stored roles prevent a 0.9 server from treating a column-restricted credential as an ordinary database credential after rollback. Grant creation checks the current owner session and workspace version. Reads check both policy values again after loading the workspace. Writes require a subset of readable IDs and check both policies at the snapshot switch. Revocation removes the policy with its grant.
 
-Column restrictions apply only to newly selected database tokens. Full database reads remain the default. A restricted read excludes unselected cells, record bodies, attachments, formulas, aliases, views and templates. The database title, identifiers, schema for approved fields, counts and revision remain available. OAuth approvals and human roles have separate permissions. Granting access to a field exposes its contents across active records. Review field IDs after imports and schema changes.
+Column restrictions are opt-in for database tokens and OAuth database approvals. Full database reads remain the default. A restricted read excludes unselected cells, record bodies, attachments, formulas, aliases, views and templates. The database title, identifiers, schema for approved fields, counts and revision remain available. OAuth approvals and human roles have separate permissions. Granting access to a field exposes its contents across active records. Review field IDs after imports and schema changes.
 
 
 Optional [OAuth for MCP](oauth.md) accepts provider-signed JWT access tokens only on the canonical HTTPS resource. The server verifies the token locally with pinned public keys and requires an active, owner-approved, single-target reader grant matching the issuer, resource, client and subject. A fresh grant requires a token issued in a later second. The first approval adds two nullable fields and a partial index to the grant table. Removing the configuration disables token acceptance. Explicit revocation removes the local approval.

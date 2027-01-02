@@ -81,7 +81,8 @@ async function fixture(t) {
         DB: db,
         BUCKET: bucket,
         principal,
-        browserSession: principal === owner ? "test-owner-session" : null,
+        browserSession: principal === owner ? "test-owner-session" : principal?.session ?? null,
+        isMember: !!principal?.member,
         ownerSession: principal === owner ? "test-owner-session" : null,
       },
     );
@@ -624,4 +625,126 @@ test("Recheck column policies after loading and when saving", async (t) => {
   );
   assert.deepEqual(await read(), before);
   assert.deepEqual([...objects.keys()], [before.ref]);
+});
+
+test("Column excerpts recheck membership, grant and session after loading the snapshot", async (t) => {
+  const { api, db, send, id, bucket } = await fixture(t);
+  const member = (uid) => ({
+    uid,
+    member: true,
+    email: uid + "@example.test",
+    session: uid + "-browser",
+  });
+  const viewer = member("viewer"),
+    other = member("other");
+  const run = (sql, ...args) =>
+    db
+      .prepare(sql)
+      .bind(...args)
+      .run();
+  await db
+    .prepare(
+      "CREATE TABLE atlas_member_sessions(hash TEXT PRIMARY KEY,uid TEXT,expires INTEGER)",
+    )
+    .run();
+  for (const person of [viewer, other]) {
+    await run(
+      "INSERT INTO people (id,name,email) VALUES(?,?,?)",
+      person.uid,
+      person.uid,
+      person.email,
+    );
+    await run(
+      "INSERT INTO members (wid,uid,role) VALUES(?,?,'viewer')",
+      id,
+      person.uid,
+    );
+    await run(
+      "INSERT INTO atlas_member_sessions VALUES(?,?,4102444800000)",
+      person.session,
+      person.uid,
+    );
+  }
+  const list = () =>
+    send("/api/columnMemberList", { id }, { principal: viewer });
+  assert.deepEqual(await list(), { items: [] });
+  await api("columnMemberGrant", {
+    pageId: "tasks",
+    userId: viewer.uid,
+    readFields: ["status"],
+    accessVersion: 0,
+  });
+  const { items } = await list();
+  assert.equal(items.length, 1);
+  const [{ hash, title }] = items;
+  assert.equal(title, "Tasks");
+  const view = (status = 200, principal = viewer, params = {}) =>
+    send(
+      "/api/columnMemberRead",
+      { id, hash, ...params },
+      { principal, status },
+    );
+  const projection = await view();
+  assert.deepEqual(projection.rows, [["Todo"]]);
+  assert.deepEqual(projection.fields, [{ id: "status", name: "" }]);
+  assert.equal(projection.more, false);
+  assert.doesNotMatch(
+    JSON.stringify(projection),
+    /Visible task|source_1|card|brief.pdf|Archived|Discussion|Separate parent/,
+  );
+  assert.deepEqual((await view(200, viewer, { offset: 25 })).rows, []);
+  await view(400, viewer, { uid: "other" });
+  await view(400, viewer, { offset: -1 });
+  await view(403, other);
+  await view(403, { ...viewer, session: null });
+  await view(403, owner);
+  await send(
+    "/api/columnMemberGrant",
+    { id },
+    { principal: viewer, status: 403 },
+  );
+  const original = bucket.get;
+  for (const [sql, undo] of [
+    ["UPDATE grants SET expires=1", "UPDATE grants SET expires=4102444800000"],
+    [
+      "UPDATE grants SET readFields='[1]'",
+      "UPDATE grants SET readFields='[\"status\"]'",
+    ],
+    [
+      "UPDATE grants SET writeFields='[]'",
+      "UPDATE grants SET writeFields=NULL",
+    ],
+    [
+      "UPDATE grants SET role='viewer'",
+      "UPDATE grants SET role='database-column-member'",
+    ],
+    [
+      "UPDATE members SET role='guest' WHERE uid='viewer'",
+      "UPDATE members SET role='viewer' WHERE uid='viewer'",
+    ],
+    [
+      "UPDATE members SET role='admin' WHERE uid='owner'",
+      "UPDATE members SET role='owner' WHERE uid='owner'",
+    ],
+    [
+      "UPDATE atlas_member_sessions SET expires=1",
+      "UPDATE atlas_member_sessions SET expires=4102444800000",
+    ],
+    [
+      "UPDATE spaces SET accessVersion=accessVersion+1",
+      "UPDATE spaces SET accessVersion=accessVersion-1",
+    ],
+  ]) {
+    bucket.get = async (key) => {
+      await db.prepare(sql).run();
+      return original(key);
+    };
+    await view(403);
+    bucket.get = original;
+    await db.prepare(undo).run();
+    await view();
+  }
+  await api("columnMemberRevoke", { pageId: "tasks", hash, accessVersion: 1 });
+  await view(403);
+  assert.deepEqual(await list(), { items: [] });
 });

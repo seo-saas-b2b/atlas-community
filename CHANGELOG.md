@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.11.0 - 2027-01-02
+
+- Share a read-only selection of database columns with an existing member for 30 days. Revoke it from the database sharing panel. Existing page and workspace permissions stay in effect.
+- Limit new read-only OAuth database approvals to selected columns. Existing approvals remain unchanged.
+- Encrypt individual comments in the browser and give recipients the key through a separate trusted channel. The author, timestamp and thread remain visible.
+- Rehearse D1 export and recovery against disposable local databases. Test session and permission changes during reads, and allow more time for a cold iOS simulator to start.
+
+See the [operator review](docs/production-review.md#changes-in-0110) for deployment limits and test instructions.
+
 ## 0.10.0 - 2027-01-02
 
 - Choose readable columns for a database agent in Agents & apps. An edit token with limited reads can change only an explicit subset of those columns.

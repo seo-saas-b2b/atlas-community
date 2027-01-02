@@ -1084,6 +1084,34 @@
     );
   }
   const canSetAccess = (doc) => !me.user.isMember && canManage(doc);
+  function columnMemberPanel(pageId) {
+    const doc = page(pageId);
+    if (!doc?.db || !isOwner()) return;
+    const builtins = [["title", "Titre"], ["status", "Statut"], ["priority", "Priorité"], ["due", "Échéance"], ["assignee", "Responsable"]];
+    const reserved = new Set(["__proto__", "constructor", "prototype", "id", "deleted", "atlasArchived", "nextOffset", "notesHTML", "notionMedia", "recordSupplement", "comments", "attachments", "notes", "emoji", "icon", "cover", "coverPosition", "coverImage", "coverPhoto", "coverStyle", "cellStyles", "background", ...builtins.map(([id]) => id)]);
+    const aliases = new Set(Object.entries(doc.db.fieldAliases || {}).filter(([id]) => ["status", "priority", "due", "assignee"].includes(id)).map(([, id]) => id));
+    const types = new Set(["text", "number", "select", "multi_select", "status", "date", "datetime", "person", "checkbox", "url", "email", "phone"]);
+    const properties = Array.isArray(doc.db.properties) ? doc.db.properties : [];
+    const counts = new Map();
+    for (const f of properties) counts.set(f?.id, (counts.get(f?.id) || 0) + 1);
+    const fields = [...builtins.map(([id, name]) => ({ id, name: tr(name) })), ...properties.filter((f) => typeof f?.id === "string" && !reserved.has(f.id) && !aliases.has(f.id) && counts.get(f.id) === 1 && types.has(f.type)).map((f) => ({ id: f.id, name: f.name || f.id }))];
+    const members = (w.members || []).filter((m) => m.id !== me.user.id);
+    let grants = [];
+    panel(tr("Lecture de colonnes"), (ui) => {
+      const existing = grants.map((g) => ui.row(leading("user"), label(person(g.userId)) || g.userId,
+        tr("Expire le {0}", new Date(g.expires).toLocaleDateString(i18n.locale)) + " · " + (g.readFields.join(", ") || tr("Autorisation invalide")),
+        ui.button(esc(tr("Révoquer")), () => ui.change("columnMemberRevoke", { pageId, hash: g.hash }, () => columnMemberPanel(pageId)))));
+      return tip(tr("Cette lecture séparée donne accès uniquement aux colonnes choisies pendant 30 jours. Elle ne modifie pas les accès existants. Une personne qui dispose déjà d’un accès plus large le conserve.")) +
+        (existing.length ? section(tr("Accès actifs")) + list(existing) : "") +
+        (members.length ? `<label class="as-label">${esc(tr("Membre"))}<select data-column-member>${members.map((m) => `<option value="${esc(m.id)}">${esc(label(m))}</option>`).join("")}</select></label><fieldset class="as-column-fields"><legend>${esc(tr("Colonnes lisibles"))}</legend>${fields.map((f) => `<label><input type="checkbox" value="${esc(f.id)}" data-column-field> ${esc(f.name)} (${esc(f.id)})</label>`).join("")}</fieldset>` +
+        actions(ui.cta(tr("Autoriser la lecture"), () => {
+          const userId = ui.root.querySelector("[data-column-member]")?.value;
+          const readFields = [...ui.root.querySelectorAll("[data-column-field]:checked")].map((el) => el.value);
+          if (!userId || !readFields.length) return ui.message(tr("Choisissez un membre et au moins une colonne."), true);
+          return ui.change("columnMemberGrant", { pageId, userId, readFields }, () => columnMemberPanel(pageId));
+        })) : hint(tr("Aucun autre membre.")));
+    }, { popup: true, load: async () => { grants = (await api("columnMemberInfo", { id: w.id, pageId })).grants; } });
+  }
   function share(pageId = p?.id, suggestedTeamId = "") {
     if (!page(pageId)) return;
     let info, version;
@@ -1158,6 +1186,7 @@
           choice(ui, current[3], current[1], current[2], editor.changeMode) +
           (direct.length ? section(tr("Accès directs")) + list(direct) : "") +
           summary +
+          (isOwner() && Array.isArray(doc.db?.rows) ? section(tr("Lecture de colonnes")) + ui.row(leading("table"), tr("Partager des colonnes"), tr("Lecture séparée pour un membre"), arrow(), () => columnMemberPanel(pageId)) : "") +
           actions(internal, inviteAction())
         );
       },

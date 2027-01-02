@@ -1,0 +1,5 @@
+# Member access to selected database columns
+
+An owner can open a database's sharing panel, choose **Share columns**, select an existing workspace member and the readable columns, and grant access. The separate read-only view expires after 30 days. The owner can revoke it from the same panel. Issuing another selection for the same member and database replaces the previous selection.
+
+This grant is independent of page and workspace permissions. It does not narrow access the member already has through another permission. Recipients open **Shared columns** in the account menu and choose the database. They see the database title and selected columns across active rows, 25 rows at a time. This view omits record IDs. It clears on backgrounding and refreshes its access check every minute while open. Already viewed information cannot be recalled. Record bodies, child pages, attachments, saved views, aliases, formulas, and unselected columns are not included. Removing the member or deleting the database revokes its associated grants. A changed or invalid database schema can make a grant unavailable until the owner replaces it.

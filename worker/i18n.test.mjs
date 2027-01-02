@@ -86,6 +86,7 @@ test("messages are complete, cover the editable views and preserve placeholders"
     "app",
     "clean",
     "sharing",
+    "member-excerpts",
     "discussion",
     "history",
     "collab-ui",

@@ -205,3 +205,57 @@ test(
     assert.equal(q(".ad-write").hidden, true);
   },
 );
+
+test("sealed comments transmit only an envelope and clear revealed text on background", options, async (t) => {
+  const { webcrypto } = await import("node:crypto");
+  const { win, doc, q, btn, search } = setup(t);
+  Object.defineProperty(win, "crypto", { value: webcrypto });
+  win.TextEncoder = TextEncoder;
+  win.TextDecoder = TextDecoder;
+  win.eval(readFileSync(new URL("./ui/vault-crypto.js", import.meta.url), "utf8"));
+  const sent = [];
+  const comments = [];
+  win.api = async (action, args) => {
+    if (action === "discussionAdd") {
+      sent.push(args);
+      comments.push({ id: "sealed", author: "Ana", uid: "me", body: args.body, mentions: args.mentions, created: 1 });
+    }
+    return { comments, mentionable: [], canComment: true, canModerate: false, commentId: "sealed" };
+  };
+  await win.AtlasDiscussion.open();
+  q(".ad-seal").click();
+  q("textarea").value = "a private message";
+  q("textarea").dispatchEvent(new win.Event("input"));
+  q("form").requestSubmit();
+  const wait = async (predicate) => {
+    for (let i = 0; i < 100 && !predicate(); i++) await new Promise((r) => setTimeout(r, 5));
+    assert.ok(predicate());
+  };
+  await wait(() => !q(".ad-seal-ready").hidden);
+  const code = q(".ad-seal-code").value;
+  assert.match(code, /^[A-Za-z0-9_-]{43}$/);
+  assert.equal(sent.length, 0);
+  btn("publish-sealed").click();
+  await wait(() => sent.length === 1 && q(".ad-sealed"));
+  assert.ok(sent[0].body.startsWith("atlas-sealed:v1:"));
+  assert.equal(JSON.stringify(sent).includes("a private message"), false);
+  assert.equal(JSON.stringify(sent).includes(code), false);
+  assert.equal(sent[0].mentions.length, 0);
+  btn("back").click();
+  await win.AtlasDiscussion.open();
+  q(".ad-unseal-key").value = "A".repeat(43);
+  btn("open-sealed").click();
+  await wait(() => !q(".ad-status").hidden);
+  assert.equal(q(".ad-sealed p"), null);
+  q(".ad-unseal-key").value = code;
+  btn("open-sealed").click();
+  await wait(() => q(".ad-sealed p"));
+  assert.equal(q(".ad-sealed p").textContent, "a private message");
+  btn("search").click(); search("private message");
+  assert.equal(q(".ad-thread"), null);
+  search("");
+  Object.defineProperty(doc, "hidden", { configurable: true, value: true });
+  doc.dispatchEvent(new win.Event("visibilitychange"));
+  assert.equal(q(".ad-sealed p"), null);
+  assert.equal(q(".ad-unseal-key").value, "");
+});

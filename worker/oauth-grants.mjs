@@ -1,3 +1,4 @@
+import { oauthColumnReader } from "./agent-field-grants.mjs";
 // Only the outer Worker can provide a verified principal. Never identify
 // a caller by a client-supplied user, workspace, email or role header.
 export const oauthRole = "oauth-viewer";
@@ -65,10 +66,10 @@ export async function findApproval(db, identity, digest) {
       `
     SELECT s.*,g.role AS agentRole,g.hash AS agentHash,g.pid AS agentPage
     FROM grants g JOIN spaces s ON s.id=g.wid
-    WHERE g.oauthIdentity=? AND g.kind='agent' AND g.role=?
+    WHERE g.oauthIdentity=? AND g.kind='agent' AND g.role IN (?,?)
     AND g.pid IS NOT NULL AND g.oauthFrom<=? AND g.expires>?
   `,
     )
-    .bind(key, oauthRole, identity.issuedAt, now)
+    .bind(key, oauthRole, oauthColumnReader, identity.issuedAt, now)
     .first();
 }

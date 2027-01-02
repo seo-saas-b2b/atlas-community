@@ -1,0 +1,76 @@
+#modal:has(.excerpts) {
+  width: min(740px, 94vw);
+}
+.excerpts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  font-size: 14px;
+  color: var(--ink);
+}
+.excerpts :is(header, footer) {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.excerpts strong {
+  flex: 1;
+  min-width: 100px;
+  overflow-wrap: anywhere;
+}
+.excerpts :is(small, p) {
+  color: var(--muted);
+}
+.excerpts button {
+  text-align: left;
+  min-height: 40px;
+  padding: 6px 10px;
+  border-radius: 7px;
+  color: inherit;
+  overflow-wrap: anywhere;
+}
+.excerpts button:is(:hover, :focus-visible) {
+  background: var(--hover);
+}
+.excerpts [data-excerpt-next] {
+  margin-inline-start: auto;
+}
+.excerpt-scroll {
+  overflow: auto;
+  max-height: 50dvh;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.excerpt-table {
+  width: 100%;
+  text-align: left;
+  border-spacing: 0;
+}
+.excerpt-table :is(th, td) {
+  min-width: 95px;
+  max-width: 320px;
+  padding: 9px 12px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  vertical-align: top;
+  border-bottom: 1px solid var(--line);
+}
+.excerpt-table th {
+  position: sticky;
+  top: 0;
+  text-align: start;
+  background: var(--bg);
+}
+.excerpt-table tbody tr:last-child td {
+  border-bottom: none;
+}
+.excerpt-table tbody tr:hover {
+  background: var(--hover);
+}
+@media (pointer: coarse) {
+  .excerpts button {
+    min-height: 44px;
+  }
+}

@@ -53,7 +53,7 @@ const json = (v, status = 200) =>
     },
   });
 // Restricted reads build a fresh projection, never changing the save snapshot.
-function restrictedRead(state, ctx, name, args) {
+export function restrictedRead(state, ctx, name, args) {
   const pages = state.data?.pages?.filter((p) => !p.deleted);
   if (ctx.scope !== "database" || !Array.isArray(pages) || pages.length !== 1)
     fail("Politique de lecture invalide.", 403);

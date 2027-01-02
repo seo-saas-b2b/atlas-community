@@ -18,7 +18,7 @@ Use an HTTPS installation and a provider that supports MCP resource indicators a
 | Time | Integer `iat` and `exp` in Unix seconds, lifetime at most 3,600 seconds. Synchronize clocks. |
 | Transport | HTTP POST to `/v1/mcp` with the access token in the Bearer authorization header. Keep the full header value within 8,200 characters. |
 
-Only choose an issuer you trust to assert both client ID and subject. Check that it never reassigns these IDs. A separate identity or installation requires a separate approval. A database grant covers all readable fields and records in the database, regardless of view filters. Use a dedicated sample page for testing.
+Only choose an issuer you trust to assert both client ID and subject. Check that it never reassigns these IDs. A separate identity or installation requires a separate approval. A database grant covers all records regardless of view filters. By default it covers all readable fields; select **Restrict readable fields** and at least one field to approve only those fields. The database name, IDs, version and record count remain visible, while notes, attachments, saved views and formulas are excluded. Use a dedicated sample page for testing.
 
 ## Configure the server
 
@@ -49,7 +49,7 @@ The example is deliberately unusable. Use up to 32 distinct public keys within a
 ## Approve and test
 
 1. Check `https://YOUR-HOST/.well-known/oauth-protected-resource/v1/mcp`. It should list the expected resource, issuer and scope. The issuer and resource are public when enabled.
-2. As the owner, open **Settings → Agents & apps → Connect**. Pick **One page or database** and select a fictional page. Expand **Approve an OAuth client**. Check the issuer and resource, then enter a neutral label and the exact provider-issued client ID and subject. Choose the approval lifetime and confirm the target. Atlas permits one active target per issuer, resource, client and subject across the installation.
+2. As the owner, open **Settings → Agents & apps → Connect**. Pick **One page or database** and select a fictional page. Expand **Approve an OAuth client**. Check the issuer and resource, then enter a neutral label and the exact provider-issued client ID and subject. For a database, optionally select **Restrict readable fields** and choose at least one field. Choose the approval lifetime and confirm the target and selected fields. Atlas permits one active target per issuer, resource, client and subject across the installation.
 3. Wait until the next second, then authorize the application with the provider to obtain a newly issued access token. An earlier token cannot use the new approval. Verify that the client lists six read tools, sees only the approved page and can read its test content. The alias `/mcp`, REST, document editing and Notion import require separate Atlas credentials.
 4. Revoke the entry under **Access**. A new request with that same access token must be refused. Revoke at the provider as well if you are retiring the client. An Atlas grant cannot recall content already shared.
 

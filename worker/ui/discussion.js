@@ -32,6 +32,8 @@
   };
   const normalized = (s) =>
     String(s).normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+  const sealedPrefix = "atlas-sealed:v1:";
+  const isSealed = (c) => typeof c.body === "string" && c.body.startsWith(sealedPrefix);
   const keyOf = (c) => c.parent || c.id;
   const makeThreads = (posts) => {
     const replies = new Map(),
@@ -122,6 +124,8 @@
         <div class="ad-status" role="status" hidden></div>
         <div class="ad-readonly" hidden>${tr("Lecture seule")}</div>
         <form class="ad-write" hidden>
+          ${contextTarget ? "" : `<label class="ad-seal-option"><input type="checkbox" class="ad-seal"> ${tr("Chiffrer ce commentaire")}</label><div class="ad-seal-hint">${tr("Seul ce commentaire est chiffré. Partagez la clé séparément.")}</div>`}
+          <div class="ad-seal-ready" hidden><p>${tr("Enregistrez cette clé et partagez-la séparément avant de publier. Elle ne sera plus affichée ensuite.")}</p><input class="ad-seal-code" readonly aria-label="${tr("Clé du commentaire")}"><button type="button" data-disc="publish-sealed">${tr("Publier le commentaire chiffré")}</button><button type="button" data-disc="cancel-sealed">${tr("Annuler")}</button></div>
           <div class="ad-options" id="ad-people" role="listbox" aria-label="${tr("Mentionner une personne")}" hidden></div>
           <div class="ad-context" hidden><span></span>${button("cancel", "close", tr("Annuler"))}</div>
           <div class="ad-input">
@@ -142,7 +146,24 @@
       query = q(".ad-query"),
       options = q(".ad-options"),
       send = q(".ad-send"),
-      context = q(".ad-context");
+      context = q(".ad-context"),
+      sealOption = q(".ad-seal"),
+      sealReady = q(".ad-seal-ready"),
+      sealCode = q(".ad-seal-code");
+    const revealed = new Map();
+    let sealedPacket = "", privacyEpoch = 0;
+    function clearSealed() {
+      privacyEpoch++;
+      revealed.clear();
+      sealedPacket = "";
+      if (sealCode) sealCode.value = "";
+      if (sealReady) sealReady.hidden = true;
+      if (sealOption?.checked) text.value = "";
+      sheet.querySelectorAll(".ad-unseal-key").forEach((el) => { el.value = ""; });
+      if (sheet.open) { draw(); size(); }
+    }
+    function visibilityChanged() { if (document.hidden) clearSealed(); }
+    document.addEventListener("visibilitychange", visibilityChanged);
     const find = q(".ad-find");
     ctrl("search").setAttribute("aria-keyshortcuts", "Control+f Meta+f");
     ctrl("search").setAttribute("aria-expanded", "false");
@@ -183,6 +204,7 @@
     const byId = (id) => posts.find((c) => c.id === id);
     const activeDraft = () => (editing ? "edit-" + editing : reply);
     const saveDraft = () => {
+      if (sealOption?.checked) { drafts.delete(activeDraft()); return; }
       if (text.value.trim() && (!editing || text.value !== byId(editing)?.body))
         drafts.set(activeDraft(), { value: text.value, selected });
       else drafts.delete(activeDraft());
@@ -241,6 +263,7 @@
       return html + esc(c.body.slice(start));
     }
     function post(c, hit) {
+      const sealed = isSealed(c);
       const own = user === c.uid;
       const manage = !c.legacy && !c.deleted && writable && (own || moderate);
       const root = !c.legacy && !c.parent && writable;
@@ -255,12 +278,12 @@
               ${root && !c.resolved ? button("resolve", "resolve", tr("Résoudre la discussion")) : ""}
               ${manage ? button("more", "more", tr("Options du commentaire")) : ""}
             </div>
-            ${c.deleted ? "" : `<p dir="auto">${rich(c)}${edited ? ` <small>${tr("(modifié)")}</small>` : ""}</p>`}
+            ${c.deleted ? "" : sealed ? `<div class="ad-sealed"><strong>${tr("Commentaire chiffré")}</strong>${revealed.has(c.id) ? `<p dir="auto">${esc(revealed.get(c.id))}</p>${button("hide-sealed", "", tr("Masquer"), tr("Masquer"))}` : `<label>${tr("Clé du commentaire")} <input class="ad-unseal-key" type="password" autocomplete="off" spellcheck="false"></label>${button("open-sealed", "", tr("Déchiffrer"), tr("Déchiffrer"))}`}</div>` : `<p dir="auto">${rich(c)}${edited ? ` <small>${tr("(modifié)")}</small>` : ""}</p>`}
             ${c.legacy ? `<small>${tr("Ancien commentaire")}</small>` : ""}
             ${
               manage && (menu === c.id || confirm)
                 ? `<div class="ad-menu">
-              ${confirm ? `<span>${tr("Supprimer ce commentaire ?")}</span>` : own ? button("edit", "", tr("Modifier le commentaire"), tr("Modifier le commentaire")) : ""}
+              ${confirm ? `<span>${tr("Supprimer ce commentaire ?")}</span>` : own && !sealed ? button("edit", "", tr("Modifier le commentaire"), tr("Modifier le commentaire")) : ""}
               ${button(confirm ? "remove" : "delete", "", tr("Supprimer"), tr("Supprimer"))}
               ${button("dismiss", confirm ? "" : "close", tr("Annuler"), confirm ? tr("Annuler") : "")}
             </div>`
@@ -411,7 +434,9 @@
     function compose(mode, post, focus = true) {
       hidePeople();
       saveDraft();
+      if (sealOption) { sealOption.checked = false; sealedPacket = ""; sealReady.hidden = true; sealCode.value = ""; }
       editing = mode === "edit" ? post.id : "";
+      if (sealOption) sealOption.closest("label").hidden = !!editing;
       reply = mode === "reply" ? post.id : "";
       const draft = drafts.get(activeDraft());
       text.value = draft?.value ?? (editing ? post.body : "");
@@ -455,7 +480,7 @@
           participated: visible.some((c) => c.uid === user),
           index: visible.map((c) => [
             c.id,
-            normalized(c.author + " " + c.body + " " + (c.anchor?.quote || "")),
+            normalized(c.author + " " + (isSealed(c) ? "" : c.body) + " " + (c.anchor?.quote || "")),
           ]),
         };
       });
@@ -471,7 +496,7 @@
         selected = drafts.get("").selected;
       }
       q(".ad-readonly").hidden = writable;
-      ctrl("person").hidden = !people.length;
+      ctrl("person").hidden = !!sealOption?.checked || !people.length;
       const focus = byId(anchor);
       if (focus) {
         if (scope !== "all")
@@ -522,6 +547,7 @@
         locked =
           [401, 403].includes(err.status) || (err.status === 404 && !write);
         if (locked) {
+          clearSealed();
           form.hidden = true;
           feed.replaceChildren();
           posts = [];
@@ -577,10 +603,30 @@
           args.commentId,
         );
     }
-    form.onsubmit = (ev) => {
+    form.onsubmit = async (ev) => {
       ev.preventDefault();
       const body = text.value.trim();
       if (!writable || busy || !body) return;
+      if (sealOption?.checked) {
+        if (!window.AtlasVaultCrypto || !window.crypto?.subtle) return notify(tr("Le chiffrement est indisponible."), true);
+        const epoch = privacyEpoch;
+        busy = true; size();
+        try {
+          const { packet, code } = await window.AtlasVaultCrypto.pack({ title: "", body, files: [] });
+          if (epoch !== privacyEpoch || !sheet.open || document.hidden) return;
+          const envelope = sealedPrefix + packet;
+          if (envelope.length > 8000) return notify(tr("Commentaire trop long pour le chiffrement."));
+          sealedPacket = envelope;
+          sealCode.value = code;
+          sealReady.hidden = false;
+          text.value = "";
+          selected.clear();
+          hidePeople();
+          sealCode.focus();
+        } catch { notify(tr("Le chiffrement a échoué.")); }
+        finally { busy = false; size(); }
+        return;
+      }
       const mentions = people
         .filter((m) => selected.has(m.id) && body.includes("@" + m.name))
         .map((m) => m.id);
@@ -593,11 +639,16 @@
         ...(editing ? { commentId: editing } : { parentId: reply }),
       });
     };
+    if (sealOption) sealOption.onchange = () => {
+      sealedPacket = ""; sealReady.hidden = true; sealCode.value = "";
+      hidePeople();
+      ctrl("person").hidden = sealOption.checked || !people.length;
+    };
     text.oninput = () => {
       size();
-      suggestions();
+      if (!sealOption?.checked) suggestions();
     };
-    text.onclick = suggestions;
+    text.onclick = () => { if (!sealOption?.checked) suggestions(); };
     options.onpointerdown = (ev) => ev.preventDefault();
     function search(show) {
       find.hidden = !show;
@@ -617,7 +668,7 @@
       feed.scrollTop = 0;
       draw();
     };
-    sheet.onclick = (ev) => {
+    sheet.onclick = async (ev) => {
       if (ev.target === sheet) return back();
       const option = ev.target.closest("[data-person]");
       if (option) return choose(+option.dataset.person);
@@ -636,6 +687,29 @@
       }
       if (!cmd) return;
       switch (cmd) {
+        case "publish-sealed": {
+          if (!sealedPacket) return;
+          const body = sealedPacket;
+          sealedPacket = ""; sealReady.hidden = true; sealCode.value = "";
+          return request("Add", { body, mentions: [], parentId: reply });
+        }
+        case "cancel-sealed":
+          sealedPacket = ""; sealReady.hidden = true; sealCode.value = "";
+          break;
+        case "hide-sealed":
+          revealed.delete(item);
+          break;
+        case "open-sealed": {
+          const input = control.closest(".ad-sealed").querySelector(".ad-unseal-key");
+          const code = input.value; input.value = "";
+          const epoch = privacyEpoch;
+          try {
+            const note = await window.AtlasVaultCrypto.unpack(post.body.slice(sealedPrefix.length), code);
+            if (epoch !== privacyEpoch || !sheet.open || document.hidden) return;
+            revealed.set(item, note.body); draw();
+          } catch { if (epoch === privacyEpoch && sheet.open) notify(tr("Clé incorrecte ou commentaire invalide.")); }
+          return;
+        }
         case "back":
           return back();
         case "search":
@@ -792,6 +866,8 @@
     }, 25000);
     function close() {
       if (!sheet.isConnected) return;
+      clearSealed();
+      document.removeEventListener("visibilitychange", visibilityChanged);
       clearInterval(timer);
       clearTimeout(messageTimer);
       viewport?.removeEventListener("resize", fit);

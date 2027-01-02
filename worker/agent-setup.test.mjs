@@ -564,3 +564,29 @@ test("Grant check verifies readable schema for a viewer", async (t) => {
     ui.check("fake", "db", "viewer", () => {}, undefined, undefined, ["due"]),
   );
 });
+
+test("OAuth column consent follows the selected readable fields", async (t) => {
+  const { env, q, ui, w } = open(t);
+  const database = { id: "db", title: "Tasks", db: { rows: [] } };
+  const approve = t.mock.fn(async () => []);
+  ui.connect({ ...env, w: { name: "Sample" }, me: {}, pages: [database], p: database, keys: [], oauth: oauthProvider, approveOAuth: approve });
+  const form = q(".agent-oauth form");
+  const { label, clientId, subject, confirmed } = form.elements;
+  label.value = "Reader";
+  clientId.value = "client";
+  subject.value = "subject";
+  q("#agent-read-restrict").click();
+  assert.equal(q(".agent-oauth").hidden, false);
+  confirmed.click();
+  assert.equal(form.querySelector('button[type="submit"]').disabled, true);
+  q('#agent-read-fields input[value="status"]').click();
+  assert.equal(confirmed.checked, false);
+  assert.match(confirmed.parentElement.textContent, /status/i);
+  confirmed.click();
+  form.querySelector('button[type="submit"]').click();
+  assert.deepEqual({ ...approve.mock.calls[0].arguments[0], readFields: [...approve.mock.calls[0].arguments[0].readFields] }, {
+    label: "Reader", clientId: "client", subject: "subject", pageId: "db", days: 7,
+    scope: "database-columns", readFields: ["status"],
+  });
+  await new Promise(setImmediate);
+});

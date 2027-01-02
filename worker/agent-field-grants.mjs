@@ -2,9 +2,10 @@
 // policy must never be treated as an unrestricted database editor.
 export const fieldAgentRole = "database-fields";
 export const columnReader = "database-column-reader";
+export const oauthColumnReader = "oauth-column-reader";
 export const columnEditor = "database-column-editor";
 export const columnRole = (role) =>
-  role === columnReader || role === columnEditor;
+  role === columnReader || role === columnEditor || role === oauthColumnReader;
 const ready = new WeakMap();
 export async function ensureFieldGrants(db, withReads = false) {
   const columns = ready.get(db) || new Set();
@@ -32,7 +33,7 @@ export async function ensureFieldGrants(db, withReads = false) {
 export function columnPolicy(role, grant) {
   const readFields = storedFields(grant?.readFields);
   if (!readFields) return null;
-  if (role === columnReader)
+  if (role === columnReader || role === oauthColumnReader)
     return grant.writeFields == null ? { readFields } : null;
   const writeFields = storedFields(grant?.writeFields);
   const allowed = new Set(readFields);

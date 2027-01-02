@@ -43,6 +43,7 @@ export function frontend() {
     "/style.css": concatenate([
       "style.css",
       "sharing.css",
+      "member-excerpts.css",
       "discussion.css",
       "collab.css",
       "history.css",
@@ -122,6 +123,7 @@ export function frontend() {
       "decoration.js",
       "collab-ui.js",
       "sharing.js",
+      "member-excerpts.js",
       "discussion.js",
       "history.js",
       "inline-marks.js",

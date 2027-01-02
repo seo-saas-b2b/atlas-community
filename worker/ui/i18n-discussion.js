@@ -1,4 +1,16 @@
 window.AtlasI18n.register({
+  "Chiffrer ce commentaire": ["Encrypt this comment", "Cifrar este comentario"],
+  "Seul ce commentaire est chiffré. Partagez la clé séparément.": ["Only this comment is encrypted. Share the key separately.", "Solo se cifra este comentario. Comparte la clave por separado."],
+  "Enregistrez cette clé et partagez-la séparément avant de publier. Elle ne sera plus affichée ensuite.": ["Save this key and share it separately before publishing. It will not be shown again.", "Guarda esta clave y compártela por separado antes de publicar. No se volverá a mostrar."],
+  "Clé du commentaire": ["Comment key", "Clave del comentario"],
+  "Publier le commentaire chiffré": ["Publish encrypted comment", "Publicar comentario cifrado"],
+  "Commentaire chiffré": ["Encrypted comment", "Comentario cifrado"],
+  "Masquer": ["Hide", "Ocultar"],
+  "Déchiffrer": ["Decrypt", "Descifrar"],
+  "Le chiffrement est indisponible.": ["Encryption is unavailable.", "El cifrado no está disponible."],
+  "Commentaire trop long pour le chiffrement.": ["Comment is too long to encrypt.", "El comentario es demasiado largo para cifrarlo."],
+  "Le chiffrement a échoué.": ["Encryption failed.", "El cifrado ha fallado."],
+  "Clé incorrecte ou commentaire invalide.": ["Incorrect key or invalid comment.", "Clave incorrecta o comentario no válido."],
   "Passage sélectionné": ["Selected text", "Texto seleccionado"],
   Cellule: ["Cell", "Celda"],
   "Rechercher dans les commentaires": [
