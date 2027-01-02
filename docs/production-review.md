@@ -1,6 +1,8 @@
-# Production review · Atlas Community 0.5.3
+# Production review · Atlas Community 0.6.0
 
-**1 January 2027 · Engineering review**
+**2 January 2027 · Engineering review**
+
+The owner can review backup and restore dates, check recent grant use and issue an agent editor for one database. A failed save now offers per-page encrypted export. Installation owners must still run and verify their actual backup procedures.
 
 Version 0.5.3 reduces database work during account checks, speeds up sharing permission calculations and keeps unchanged sidebar rows mounted when switching pages. Navigation still checks the current workspace, language and visible actions on each render.
 
@@ -17,7 +19,7 @@ The engineering pass used fictional owners, collaborators, agent grants, content
 | Area | Evidence and result | Remaining work |
 | --- | --- | --- |
 | Identity and sessions | Chromium verified that a sign-out closes private content in another tab. A stale document cannot sign out a newly authenticated session. Automated tests cover owner recovery, second factors, idle limits and role changes. | Reload existing tabs. Enroll each person in MFA. Offline devices can retain previously displayed content. |
-| Permission boundaries | Scope tests cover restricted parents, members, teamspaces, archived records and agent reads. The owner can revoke a displayed group of tokens without deleting grants created concurrently elsewhere. | Independently review actual assignments. An editor grant can write across eligible workspace pages. No per-column access control exists. |
+| Permission boundaries | Scope tests cover restricted parents, members, teamspaces, archived records and agent reads. The owner can revoke a displayed group of tokens without deleting grants created concurrently elsewhere. | Independently review actual assignments. Workspace editors retain wider access than database editors. No per-column access control exists. |
 | Private content | The vault covers notes and small files. Mobile sync, rotation, local search and stale writes were tested. Browser checks cover remote image consent and a simulated outbound AI review. | Regular pages, uploads and backups remain readable to operators. Vault copies cannot be recalled. No external AI provider received customer data in these checks. |
 | Saving, recovery and migration | Optimistic version checks, conflicts, backup validation, restoration on disposable data and replay of the import flow were exercised. Tests cover a previously activated v18 installation. | Establish scheduled backups and test recovery into an isolated copy using the actual host's tooling. Define recovery objectives with the team. |
 | Search and navigation | Title matches appear before content hits. Results can be filtered by page, database or record. Arrow navigation, narrow layouts, virtual keyboard sizing and access changes have regression coverage. | Check iOS Safari and Android on real devices, especially input composition and the virtual keyboard. |
@@ -38,6 +40,14 @@ Separate tests simulated a 403 during account lookup or workspace loading and ve
 The [Mobile Safari check](../scripts/ios-browser.mjs) creates a disposable workspace on the Mac's loopback interface with external providers disabled. After activation it opens a single-use local URL in a new iPhone Simulator. An in-memory test driver fills and submits the fictional owner's sign-in form. The app still handles password derivation, sign-in, cookies, workspace loading and page visibility. The server checks for Mobile Safari, the expected Origin and successful responses for all four requests. No credentials, screenshots or workspace content are uploaded.
 
 The test shuts down and deletes only its own simulator. Use `--check-fixture` to exercise the form driver locally in Playwright without starting an iPhone Simulator. That mode does not count as an iOS run. Neither mode checks a physical keyboard, Face ID or iCloud Keychain.
+
+## Measured changes from 0.5.3 to 0.6.0
+
+The four initial CSS and JavaScript responses total 1,041,738 bytes before compression, down from 1,159,110. Gzip at level 9 yielded 340,600 bytes versus 351,117. Matching validators return HTTP 304 without a response body only after successful authentication. The initial HTML, workspace, attachments and on-demand vault UI are excluded. These are build measurements. Production latency varies by host.
+
+Run `node scripts/benchmark-agent-access.mjs` to compare permission evaluation for a scoped agent on 6,000 synthetic pages. In one Node.js 24 run, the median of 31 alternating samples fell from 2.451 ms to 0.301 ms. The new path validates the page index and evaluates the target ancestry only. This measures CPU time for one decision, excluding storage, network and document processing.
+
+Chromium and WebKit on a 390 px dark screen exercised a database grant, read check, expiry label, revocation, keyboard entry of backup dates and an interrupted save. The draft test disables network access, downloads a copy, checks its contents using the one-copy key, reconnects and verifies the saved page after reload.
 
 ## Measured changes from 0.5.2 to 0.5.3
 
@@ -79,9 +89,8 @@ The extra filters cost a fraction of a millisecond on opening. Most savings come
 
 | Priority | User need | Acceptance criterion |
 | --- | --- | --- |
-| 1 | Know that work survives an outage | Owner can see the last verified backup and restore drill dates, with an alert when overdue. |
-| 1 | Delegate edits to one project | Permit scoped database edits without workspace-wide writes. Make the effective rights preview identical to server enforcement. |
-| 1 | Diagnose a connection without reading documents | Add owner-visible last-use and expiry notices per grant with limited retention and no page titles, prompts or tokens. |
-| 2 | Finish work during a weak connection | Show pending changes per page and permit an explicit encrypted draft export before switching devices. |
+| 1 | Verify the actual hosting setup | Restore a protected provider backup to an isolated target and document operator checks. Confirm production account recovery and MFA. |
+| 1 | Scope by field | Permit record updates only to owner-selected fields. Today a database grant covers all eligible records and writable fields. |
+| 2 | Recover larger drafts | Support recovery beyond the encrypted note size limit. Preserve conflict review and keep export explicit. |
 | 2 | Support more agent clients | Add a reviewed OAuth authorization flow for clients that cannot supply bearer headers. Include clear consent, expiry and revocation. |
 | 2 | Make mobile work predictable | Test native keyboards and assistive technologies on physical devices. Keep primary actions visible at large text sizes. |

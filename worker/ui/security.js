@@ -360,7 +360,7 @@
     function conceal() {
       if (!document.hidden) return;
       showRecovery(false);
-      if ($("details")) $("details").open = false;
+      if ($("details[open]")) $("details[open]").open = false;
     }
     function dispose() {
       setupPassword = undefined;
@@ -532,6 +532,7 @@
         ${option("password", "lock")}
         ${option("mfa", "li:shield-check", summary.mfaEnabled ? t("active") : t("inactive"))}
         ${option("recovery", "li:key-round", summary.recoveryExpires ? expires(summary.recoveryExpires) : t("inactive"))}
+        ${window.AtlasRecoveryStatus ? "<section data-recovery-panel></section>" : ""}
         ${idleControl()}
         <section>
           <div class="as-heading"><h3>${esc(t("sessions"))} <span>${sessions.length}</span></h3>${mini("refresh", "refresh")}</div>
@@ -540,6 +541,8 @@
           <small>${esc(t("agents"))}</small>
         </section>`,
       );
+      if (window.AtlasRecoveryStatus)
+        window.AtlasRecoveryStatus.mount($("[data-recovery-panel]"), { post, esc });
     }
     const otpField = () =>
       `<label for="security-otp">${esc(t("otp"))}</label><input id="security-otp" autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required>`;

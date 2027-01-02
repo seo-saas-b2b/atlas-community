@@ -1,4 +1,9 @@
 window.AtlasI18n.register({
+  "Autoriser la lecture et l’ajout ou la modification de fiches dans « {0} » uniquement pendant {1} ?": [
+    "Allow reading, adding and editing records only in “{0}” for {1}?",
+    "¿Permitir leer, añadir y editar registros solo en «{0}» durante {1}?",
+  ],
+  "Modifications en attente": ["Pending changes", "Cambios pendientes"],
   "Images externes": ["External images", "Imágenes externas"],
   Autorisées: ["Allowed", "Permitidas"],
   Bloquées: ["Blocked", "Bloqueadas"],

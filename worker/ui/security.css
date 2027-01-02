@@ -188,6 +188,18 @@
 #atlas-security .as-actions + small {
   margin-top: 10px;
 }
+#atlas-security .as-recovery-check + .as-recovery-check {
+  margin-top: 12px;
+}
+#atlas-security [data-recovery-message] {
+  margin: 8px 0;
+}
+#atlas-security [data-recovery-message]:empty {
+  margin: 0;
+}
+#atlas-security [data-recovery-retry][hidden] {
+  display: none;
+}
 #atlas-security .as-message:not(:empty) {
   border-top: 1px solid var(--line);
   padding: 12px 20px;
@@ -205,6 +217,10 @@
   }
   #atlas-security button {
     min-height: 44px;
+  }
+  #atlas-security .as-recovery-check summary {
+    min-height: 44px;
+    padding-block: 11px;
   }
   #atlas-security .as-actions button {
     flex-grow: 1;

@@ -1,5 +1,11 @@
 import { colors, types, fail } from "./agent_fields.mjs";
 
+export const databaseAgentRole = "database-editor";
+const databaseWrites = new Set(["add_row", "update_row"]);
+export const canWriteAgent = (ctx, name) =>
+  ctx.role === "editor" &&
+  (ctx.scope !== "database" || databaseWrites.has(name));
+
 const id = {
   type: "string",
   minLength: 1,
@@ -227,7 +233,7 @@ export function validateArgs(name, args) {
   return !tool.annotations.readOnlyHint;
 }
 
-export const release = "0.5.3";
+export const release = "0.6.0";
 export const protocols = [
   "2026-07-28",
   "2025-11-25",

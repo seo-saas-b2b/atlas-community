@@ -20,6 +20,7 @@ export async function compile(
   // request origin matches the deployment binding.
   const brand = await makeBrand("https://atlas-origin.invalid");
   const assets = {};
+  const validators = {};
   for (const [name, raw] of Object.entries(frontend())) {
     const text =
       name === "/index.html"
@@ -33,10 +34,15 @@ export async function compile(
             )
         : raw;
     if (!text) throw new Error("Empty asset " + name);
+    // Only deployment-wide code is reusable. HTML includes session state.
+    if (/\.(?:js|css)$/.test(name))
+      validators[name] =
+        'W/"' + createHash("sha256").update(text).digest("hex") + '"';
     assets[name] = gzipSync(Buffer.from(text), { level: 9 }).toString("base64");
   }
   const release = {
     publicBrand: brand.files,
+    validators,
     assets,
     login: brand.inject(read("cloudflare/login.html", "utf8")),
   };

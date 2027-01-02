@@ -102,8 +102,20 @@
   font-weight: 550;
 }
 #modal .agent-hub .agent-role.write,
+#modal .agent-hub .agent-expiry,
 #modal .agent-hub .agent-bulk {
   color: var(--danger);
+}
+#modal .agent-hub .agent-expiry {
+  font-weight: 600;
+}
+#modal .agent-hub .agent-token {
+  padding-block: 9px;
+  gap: 12px;
+  border-bottom: 1px solid var(--line);
+}
+#modal .agent-hub .agent-token .act {
+  flex-shrink: 0;
 }
 #modal .agent-hub .act.small {
   min-width: 36px;

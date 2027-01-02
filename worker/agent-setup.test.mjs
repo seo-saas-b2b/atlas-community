@@ -167,3 +167,68 @@ for (const event of ["pagehide", "atlas-session-end"]) {
     assert.ok(field.hidden && !field.value);
   });
 }
+
+for (const [lang, scopeText, expired, unavailable] of [
+  [
+    "en",
+    "add and update its records",
+    "Expires within 72 hours",
+    "Usage unavailable",
+  ],
+  ["fr", "modifier ses fiches", "Expire sous 72 h", "Suivi indisponible"],
+  [
+    "es",
+    "actualizar registros",
+    "Caduca en 72 h o menos",
+    "Seguimiento no disponible",
+  ],
+]) {
+  test("Database edit preview and grant activity in " + lang, (t) => {
+    const { w, env, ui, root, q } = open(t, lang);
+    const page = { id: "db1", title: "Public <draft>", db: { rows: [] } };
+    const plain = { id: "plain", title: "Simple" };
+    const expires = Date.now() + 60000;
+    ui.connect({
+      ...env,
+      w: { name: "Example", restricted: ["private"] },
+      me: {},
+      p: page,
+      pages: [page, plain, { id: "private", title: "Hidden", db: {} }],
+      keys: [
+        {
+          role: "editor",
+          label: "Robot",
+          scope: "database",
+          pid: page.id,
+          expires,
+          lastUsed: Date.now() - 120000,
+          expiringSoon: true,
+        },
+        {
+          role: "viewer",
+          label: "Older",
+          expires: expires + 604800000,
+          lastUsed: null,
+        },
+        { role: "viewer", label: "Unknown", expires: expires + 864000000 },
+      ],
+    });
+    const edit = q('[data-v="editor"]');
+    assert.ok(!edit.hidden && !edit.disabled);
+    assert.ok(q("#scope-note").textContent.includes(scopeText));
+    assert.equal(q("#keyscope").options.length, 2);
+    assert.equal(q("draft"), null);
+    q("#keyscope").value = plain.id;
+    q("#keyscope").dispatchEvent(new w.Event("change"));
+    assert.ok(edit.hidden && edit.disabled);
+    q('[data-tab="access"]').click();
+    assert.equal(root.querySelectorAll(".agent-expiry").length, 1);
+    assert.equal(q(".agent-expiry").textContent, expired);
+    const usage = [...root.querySelectorAll(".agent-last-used")].map(
+      (x) => x.textContent,
+    );
+    assert.equal(new Set(usage).size, 3);
+    assert.equal(usage[2], unavailable);
+    assert.ok(!root.textContent.includes("Hidden"));
+  });
+}

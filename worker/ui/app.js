@@ -18,7 +18,7 @@ const $ = (s) => document.querySelector(s),
     ),
   id = () => crypto.randomUUID();
 const params = new URLSearchParams(location.hash.slice(1));
-const communityVersion = document.documentElement.dataset.version || "0.5.3";
+const communityVersion = document.documentElement.dataset.version || "0.6.0";
 const shared = false; // Public views are disabled on private installations.
 // Capture this document's session precondition once. Never send it to an
 // external site, an agent transport, persistent storage or another tab.
@@ -740,13 +740,19 @@ function save() {
   timer = setTimeout(flush, 350);
   state(tr("Enregistrement…"));
 }
+let saveFailed = false;
+function pendingButton(el) {
+  el.innerHTML = btn("pending", "lock", tr("Non enregistré"));
+}
 function state(t) {
+  saveFailed = t === tr("Non enregistré");
   window.dispatchEvent(new CustomEvent("atlas-save", { detail: t }));
   const el = $("#state");
   if (!el) return;
   el.textContent = t;
   el.title = t;
   el.toggleAttribute("data-saving", t === tr("Enregistrement…"));
+  if (saveFailed) pendingButton(el);
 }
 // A keystroke on a card in a large database should not resend hundreds of unrelated records.
 function changedPages(pages, baseline, snap) {
@@ -886,7 +892,7 @@ async function flush() {
             ) +
             "</p>" +
             detail +
-            btn("export", "download", tr("Exporter ma copie")) +
+            btn("pending", "lock", tr("Modifications en attente")) +
             btn("reload", "clock", tr("Recharger la version de l’équipe")),
         );
       } else toast(e.message);
@@ -1764,6 +1770,7 @@ function content() {
      .join("")}</div>
   </article>`;
   detachReaders = attachReaders(m.querySelector("header"), p);
+  if (saveFailed && dirty && !shared) pendingButton($("#state"));
   sizeTitle();
   resizeDesc();
   window.AtlasDecoration.bindCover(coverOptions(p));
@@ -2428,6 +2435,9 @@ async function action(a, v, anchor = document.activeElement) {
       box(
         tr("Options de la page"),
         btn("copy-page", "copy", tr("Copier le lien interne")) +
+          (!shared && (dirty || saving)
+            ? btn("pending", "lock", tr("Modifications en attente"), "", "nest")
+            : "") +
           btn("share", "share", tr("Accès"), "", "nest") +
           (shared
             ? ""
@@ -2716,6 +2726,15 @@ async function action(a, v, anchor = document.activeElement) {
       }
       modal.close();
       toast(tr("Lien copié"));
+      break;
+    case "pending":
+      if (!shared && !sessionEnded && w) {
+        const target = w;
+        window.AtlasDrafts.open({
+          pages, baseline, box, modal, esc,
+          retry: () => target === w && !sessionEnded && flush(),
+        });
+      }
       break;
     case "export":
       exportData();
@@ -3402,20 +3421,27 @@ async function makeKey(role) {
     (!scope.value && $("#agent-scope")?.value !== "all") ||
     scope.value === "-" ||
     scope.disabled ||
-    (scope.value && role !== "viewer")
+    !["viewer", "editor"].includes(role)
   )
+    return;
+  const pageId = scope.value || undefined;
+  const databaseEdit = !!pageId && role === "editor";
+  const days = Number($("#keydays").value);
+  if (databaseEdit && !window.AtlasAgentSetup.accessChoices(w, pages).get(pageId)?.db)
     return;
   if (
     role === "editor" &&
     !confirm(
-      tr(
-        "Autoriser cet agent à modifier les pages accessibles de tout l’espace ?",
-      ),
+      databaseEdit
+        ? tr(
+            "Autoriser la lecture et l’ajout ou la modification de fiches dans « {0} » uniquement pendant {1} ?",
+            scope.selectedOptions[0].textContent,
+            days === 1 ? tr("1 jour") : tr("{0} jours", days),
+          )
+        : tr("Autoriser cet agent à modifier les pages accessibles de tout l’espace ?"),
     )
   )
     return;
-  const pageId = scope.value || undefined;
-  const days = Number($("#keydays").value);
   const controls = [...modal.querySelectorAll("#agent-scope,#agent-filter,#keydays,#keylabel,#keyscope")];
   for (const control of controls) control.disabled = true;
   const buttons = modal.querySelectorAll('[data-a="key"]');
@@ -3427,6 +3453,7 @@ async function makeKey(role) {
       role,
       label: $("#keylabel").value.trim() || tr("Agent"),
       pageId,
+      ...(databaseEdit ? { scope: "database" } : {}),
       days,
     }));
   } finally {

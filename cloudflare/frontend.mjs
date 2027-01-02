@@ -35,7 +35,7 @@ export function frontend() {
   const files = {
     "/index.html": read("index.html"),
     "/app.js": read("app.js"),
-    "/vault.js": concatenate(["vault-crypto.js", "vault.js"]),
+    "/vault.js": read("vault.js"),
     "/theme.js": read("theme.js"),
     "/record.css": read("record.css"),
     "/picker.css": read("picker.css"),
@@ -106,6 +106,8 @@ export function frontend() {
       "i18n-views.js",
       "reconcile.js",
       "save-sync.js",
+      "vault-crypto.js",
+      "pending-drafts.js",
       "formulas.js",
       "formula-editor.js",
       "cell-tools.js",
@@ -130,6 +132,7 @@ export function frontend() {
       "import-coordinator.js",
       "import-wizard.js",
       localQRCode(),
+      "recovery-status.js",
       "security.js",
       "send-review.js",
       "screen-privacy.js",
@@ -157,7 +160,7 @@ export function frontend() {
     // Keep global names and script boundaries: the editor is loaded as classic JS.
     files[name] = transformSync(source, {
       loader: name.endsWith(".css") ? "css" : "js",
-      minifyWhitespace: true,
+      minify: true,
       legalComments: "inline",
       target: "es2022",
       charset: "utf8",

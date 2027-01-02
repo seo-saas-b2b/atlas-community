@@ -190,6 +190,40 @@ try {
   await request("/api/me", {}, auth, 401);
   auth = session(await request("/_atlas/login", { password }));
   const privatePage = await request("/", undefined, auth);
+  assert.equal(privatePage.headers.get("etag"), null);
+  for (const file of [
+    "/style.css",
+    "/theme.js",
+    "/app.js",
+    "/atlas-ui.js",
+    "/vault.js",
+  ]) {
+    const asset = await request(file, undefined, auth);
+    const tag = asset.headers.get("etag");
+    assert.match(tag, /^W\/"[a-f0-9]{64}"$/);
+    assert.equal(
+      asset.headers.get("cache-control"),
+      "private, no-cache, must-revalidate",
+    );
+    assert.ok((await asset.text()).length > 0);
+    const validator = { "if-none-match": tag };
+    const cached = await request(
+      file,
+      undefined,
+      { ...auth, ...validator },
+      304,
+    );
+    assert.equal(await cached.text(), "");
+    assert.equal(cached.headers.get("etag"), tag);
+    const denied = await request(file, undefined, validator, 401);
+    assert.match(denied.headers.get("cache-control"), /no-store/);
+    assert.equal(denied.headers.get("etag"), null);
+    const changed = await request(file, undefined, {
+      ...auth,
+      "if-none-match": 'W/"previous"',
+    });
+    assert.equal(changed.headers.get("etag"), tag);
+  }
   const policy = privatePage.headers.get("content-security-policy");
   assert.match(policy, /img-src 'self' blob: data:$/);
   assert.match(policy, /frame-src 'none'/);
@@ -388,6 +422,33 @@ try {
     checkGrant,
   });
   const [entry] = await api("keys");
+  assert.ok(entry.lastUsed > 0 && !entry.expiringSoon);
+  const narrow = await api("agent", {
+    scope: "database",
+    role: "editor",
+    pageId: "projects",
+    days: 1,
+  });
+  assert.equal(narrow.scope, "database");
+  assert.deepEqual(await checkGrant(narrow.token), {
+    version: release,
+    protocol: "2026-07-28",
+    readTools: 6,
+    writeTools: 2,
+  });
+  const currentGrant = async () =>
+    (await api("keys")).find((g) => g.scope === "database");
+  const unopened = await currentGrant();
+  assert.equal(unopened.lastUsed, null);
+  assert.equal(unopened.expiringSoon, true);
+  const narrowHeaders = { authorization: "Bearer " + narrow.token };
+  assert.deepEqual(
+    (await mcp(narrowHeaders, "list_pages")).map((p) => p.id),
+    ["projects"],
+  );
+  assert.ok((await currentGrant()).lastUsed > 0);
+  await api("unkey", { hash: unopened.hash });
+  await request("/v1/list_pages", {}, narrowHeaders, 401);
   const concurrent = await api("agent", {
     label: "Concurrent",
     role: "viewer",

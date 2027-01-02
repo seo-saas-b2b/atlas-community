@@ -1707,3 +1707,34 @@ aside .settings-entry > svg:last-child {
     display: none;
   }
 }
+
+#state:has([data-a="pending"]) {
+  pointer-events: auto;
+}
+#state [data-a="pending"] {
+  color: var(--danger);
+  font-weight: 550;
+  padding: 5px;
+}
+.draft-panel .line {
+  padding: 9px 0;
+  border-top: 1px solid var(--line);
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.draft-panel .line > div {
+  overflow-wrap: anywhere;
+  min-width: 0;
+  flex: 1 1 145px;
+}
+.draft-panel small {
+  display: block;
+}
+.draft-panel button {
+  min-height: 44px;
+  white-space: normal;
+}
+.draft-panel #draft-key {
+  font-family: monospace;
+  font-size: 16px;
+}

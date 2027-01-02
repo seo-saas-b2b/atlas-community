@@ -141,6 +141,52 @@ async function mobileLink(desktop) {
     await page.bringToFront();
     await page.reload();
     await checkEditor(startup);
+    // Deliberately drop a save on this fictional installation. Export must
+    // work with all network access disabled, even before visiting the vault.
+    console.log("• Recover a mobile draft while offline and retry the save");
+    await phone.setOffline(true);
+    title = "Offline project draft";
+    await page.fill("#title", title);
+    await page.tap('#state [data-a="pending"]');
+    await page.tap("#modal [data-draft]");
+    await page.waitForSelector("#modal [data-reveal]");
+    assert.equal(await page.inputValue("#draft-key"), "");
+    const downloadEvent = page.waitForEvent("download");
+    await page.tap("#modal [data-download]");
+    const download = await downloadEvent;
+    assert.equal(download.suggestedFilename(), "atlas-draft.atlas-note");
+    const packet = readFileSync(await download.path(), "utf8");
+    assert.ok(!packet.includes(title));
+    await page.tap("#modal [data-reveal]");
+    const restored = await page.evaluate(async (encrypted) => {
+      const code = document.querySelector("#draft-key").value;
+      const state = JSON.stringify([
+        { ...localStorage },
+        { ...sessionStorage },
+        location.href,
+      ]);
+      const c = window.AtlasVaultCrypto;
+      const note = await c.unpack(encrypted, code);
+      const file = new TextDecoder().decode(c.decode(note.files[0].data));
+      return [
+        !state.includes(code) &&
+          !state.includes(note.title) &&
+          !encrypted.includes(code) &&
+          !document.body.innerHTML.includes(code),
+        note.title,
+        JSON.parse(file).page.title,
+      ];
+    }, packet);
+    assert.deepEqual(restored, [true, title, title]);
+    await page.tap('#modal [data-a="return"]');
+    await phone.setOffline(false);
+    const retry = page.waitForResponse((r) => r.url() === origin + "/api/save");
+    await page.tap("#modal [data-retry]");
+    assert.equal((await retry).status(), 200);
+    await page.waitForSelector("#modal", { state: "hidden" });
+    assert.deepEqual(calls.splice(0), [["/api/save", true, 200]]);
+    await page.reload();
+    await checkEditor(startup);
   } finally {
     server.off("request", observe);
     await phone.close();

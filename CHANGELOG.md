@@ -1,9 +1,17 @@
 # Changelog
 
-## Unreleased
+## 0.6.0 - 2027-01-02
+
+- Give one agent permission to read one database and add or edit its records. Check the effective tools from the connection panel and revoke the grant independently.
+- Show the last recorded tool use and flag credentials expiring within 72 hours. Store a single timestamp on the grant.
+- Record verified external backup and restore drill dates in owner security settings. Highlight missing or overdue checks. Add a disposable restore drill that checks rights, attachments and credential removal.
+- Offer encrypted copies of unsaved pages from the editor. Import them separately in the personal vault, then compare changes before applying them.
+- Reduce initial script size, revalidate generic assets after authentication and evaluate single-target agent permissions along the page ancestry.
 
 - Exercise touch sign-in, a linked page edit, reload and startup recovery in Chromium and WebKit. Check browser request origins on a disposable local server. The same engine selection now works with the navigation benchmark.
-- Test WebKit on macOS and sign-in in Mobile Safari on iPhone Simulator in continuous integration and run both browser suites before release packaging. This update changes tests and documentation only.
+- Test WebKit on macOS and sign-in in Mobile Safari on iPhone Simulator in continuous integration and run both browser suites before release packaging.
+
+Upgrade the application code and reload open tabs. Existing grants keep their permissions. The first activity check can add a nullable `lastUsed` column to `grants`. The recovery panel creates an installation-level table for owner-confirmed dates. No reactivation, invitations or password changes are required. Back up your installation before upgrading.
 
 ## 0.5.3
 

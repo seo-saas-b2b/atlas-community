@@ -567,3 +567,37 @@ test("Inheritance depth is order independent and invalid ancestry never grants a
     );
   }
 });
+
+test("Agent target checks the entire ancestry and indexes page IDs once", async () => {
+  const { agentTarget } = await import("./access.mjs");
+  const data = {
+    pages: Array.from({ length: 82 }, (_, n) => ({
+      id: "p" + n,
+      parent: n ? "p" + (n - 1) : "",
+    })),
+  };
+  const acl = { pages: { p80: { mode: "workspace" } } };
+  const rejected = (pid) =>
+    assert.throws(
+      () => agentTarget(data, acl, pid),
+      (error) => error.status === 403,
+    );
+  assert.equal(agentTarget(data, acl, "p80"), data.pages[80]);
+  rejected("p81");
+  rejected("absent");
+  acl.pages.p0 = { mode: "restricted" };
+  rejected("p80");
+  delete acl.pages.p0;
+  data.pages[0].deleted = true;
+  rejected("p80");
+  delete data.pages[0].deleted;
+  data.pages[0].parent = "missing";
+  rejected("p80");
+  data.pages[0].parent = "p2";
+  rejected("p2");
+  data.pages.push({ id: "p2" });
+  assert.throws(
+    () => agentTarget(data, acl, "p2"),
+    (error) => error.status === 400,
+  );
+});

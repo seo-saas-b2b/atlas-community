@@ -12,6 +12,7 @@ import {
   isAdmin,
   resolveAccess,
   targetAccess,
+  agentTarget,
   projectData,
   mergeScoped,
 } from "./access.mjs";
@@ -27,6 +28,8 @@ import {
 import { discussion } from "./discussion.mjs";
 import { pageReaders } from "./readers.mjs";
 import { agents } from "./agents.mjs";
+import { databaseAgentRole } from "./agent_contract.mjs";
+import { listAgentGrants, recordAgentUse } from "./agent-activity.mjs";
 import { boundedText } from "./request-body.mjs";
 const utf = new TextEncoder(),
   decode = (x) => new TextDecoder().decode(x);
@@ -46,28 +49,18 @@ const json = (data, status = 200) =>
   });
 const role = (r) =>
   ["viewer", "editor"].includes(r) ? r : error("Rôle invalide");
+const agentGrantSQL =
+  "g.hash=? AND g.kind='agent' AND g.wid=? AND g.pid IS ? AND g.role=? AND g.expires>?";
+const agentGrantArgs = (s) => [
+  s.agentHash,
+  s.id,
+  s.agentPage,
+  s.agentRole,
+  Date.now(),
+];
 
-// A page token has no personal identity or team memberships. A restrictive
-// change on the page or a parent takes effect on the next read, even when an
-// open team would otherwise allow access. Never expand to a child or parent.
-function checkAgentPage(space, data, pid) {
-  const acl = getACL(space);
-  const pages = new Map(data.pages.map((p) => [p.id, p]));
-  const denied = () => error("Accès refusé", 403);
-  if (!rank(resolveAccess(data, acl, null, "viewer")[pid])) denied();
-  let page = pages.get(pid);
-  for (let depth = 0; ; depth++) {
-    if (
-      depth > 80 ||
-      !page ||
-      page.deleted ||
-      acl.pages[page.id]?.mode === "restricted"
-    )
-      denied();
-    if (!page.parent) break;
-    page = pages.get(page.parent);
-  }
-}
+const checkAgentPage = (space, data, pid) =>
+  agentTarget(data, getACL(space), pid);
 const valid = (data) => {
   if (!Array.isArray(data?.pages) || data.pages.length > 8000)
     error("Pages invalides");
@@ -277,7 +270,7 @@ export async function atlas(req, env) {
       const updated = await run(
         "UPDATE spaces SET ref=?,version=version+1,name=?,icon=?,acl=coalesce(?,acl),accessVersion=accessVersion+? WHERE id=? AND version=? AND accessVersion=?" +
           (s.agentHash
-            ? " AND EXISTS(SELECT 1 FROM grants WHERE hash=? AND kind='agent' AND role='editor' AND pid IS NULL AND wid=? AND expires>?)"
+            ? ` AND EXISTS(SELECT 1 FROM grants g WHERE ${agentGrantSQL} AND ((g.role='editor' AND g.pid IS NULL) OR (g.role=? AND g.pid IS NOT NULL)))`
             : " AND EXISTS (SELECT 1 FROM members WHERE wid=? AND uid=? AND role=?)" +
               sessionSQL),
         ref,
@@ -289,7 +282,7 @@ export async function atlas(req, env) {
         version,
         s.accessVersion,
         ...(s.agentHash
-          ? [s.agentHash, s.id, Date.now()]
+          ? [...agentGrantArgs(s), databaseAgentRole]
           : [s.id, uid, s.role, ...sessionArgs()]),
       );
       if (!updated.meta.changes) {
@@ -323,29 +316,31 @@ export async function atlas(req, env) {
       if (!/^Bearer [^\s]{24,256}$/i.test(bearer || ""))
         error("Jeton requis", 401);
       const s = await one(
-        "SELECT s.*,g.role AS agentRole,g.hash AS agentHash,g.pid AS agentPage FROM grants g JOIN spaces s ON s.id=g.wid WHERE g.hash=? AND g.kind='agent' AND g.role IN ('editor','viewer') AND g.expires>?",
+        "SELECT s.*,g.role AS agentRole,g.hash AS agentHash,g.pid AS agentPage FROM grants g JOIN spaces s ON s.id=g.wid WHERE g.hash=? AND g.kind='agent' AND (g.role IN ('editor','viewer') OR (g.role=? AND g.pid IS NOT NULL)) AND g.expires>?",
         await digest(bearer.slice(7)),
+        databaseAgentRole,
         Date.now(),
       );
       if (!s) error("Jeton invalide", 401);
+      const databaseEdit = s.agentRole === databaseAgentRole;
       s.role =
-        s.agentPage == null && s.agentRole === "editor" ? "editor" : "viewer";
+        databaseEdit || (s.agentPage == null && s.agentRole === "editor")
+          ? "editor"
+          : "viewer";
       let source, scope;
       return agents(req, {
         id: s.id,
         role: s.role,
+        scope: databaseEdit ? "database" : undefined,
+        recordUse: () => recordAgentUse(db, s.id, s.agentHash),
         load: async (writing = false) => {
           if (writing && s.role !== "editor") error("Accès refusé", 403);
           source = await read(s);
           // Recheck the grant and snapshot after the asynchronous read,
           // including for workspace credentials (where pid IS NULL).
           const active = await one(
-            "SELECT s.version,s.accessVersion FROM grants g JOIN spaces s ON s.id=g.wid WHERE g.hash=? AND g.kind='agent' AND g.wid=? AND g.pid IS ? AND g.role=? AND g.expires>?",
-            s.agentHash,
-            s.id,
-            s.agentPage,
-            s.agentRole,
-            Date.now(),
+            `SELECT s.version,s.accessVersion FROM grants g JOIN spaces s ON s.id=g.wid WHERE ${agentGrantSQL}`,
+            ...agentGrantArgs(s),
           );
           if (!active) error("Jeton invalide", 401);
           if (
@@ -355,19 +350,21 @@ export async function atlas(req, env) {
             error("Conflit de versions", 409);
           if (s.agentPage != null) {
             const pid = s.agentPage;
-            checkAgentPage(s, source, pid);
-            const projected = projectData(source, { [pid]: "viewer" });
-            return {
-              name: s.name,
-              version: s.version,
-              data: projected,
-            };
-          }
+            const page = checkAgentPage(s, source, pid);
+            if (databaseEdit && !Array.isArray(page.db?.rows))
+              error("Accès refusé", 403);
+            const roles = { [pid]: databaseEdit ? "content" : "viewer" };
+            scope = { roles, scoped: projectData(source, roles) };
+          } else scope = limitedData(s, null, source);
           if (writing) before = capture(source);
-          scope = limitedData(s, null, source);
           return { name: s.name, version: s.version, data: scope.scoped };
         },
-        save: (v, d) => save(s, v, mergeScoped(source, d, scope.roles, s.role)),
+        save: (v, d) =>
+          save(
+            s,
+            v,
+            mergeScoped(source, d, scope.roles, databaseEdit ? "viewer" : s.role),
+          ),
       });
     }
     if (path.startsWith("/media/")) {
@@ -925,14 +922,11 @@ export async function atlas(req, env) {
       return json({ text: out, model: model.name });
     }
     if (s.role !== "owner") error("Propriétaire uniquement", 403);
-    if (a === "keys")
-      return json(
-        await all(
-          "SELECT hash,role,label,expires,pid FROM grants WHERE wid=? AND kind='agent' AND expires>?",
-          s.id,
-          Date.now(),
-        ),
-      );
+    if (a === "keys") {
+      const grants = await listAgentGrants(db, s.id);
+      if (!(await current(s))) error("Conflit de versions", 409);
+      return json(grants);
+    }
     if (a === "unkey") {
       // Only remove grants displayed at confirmation time. A new token issued
       // concurrently in another tab must survive. No member or import grants.
@@ -966,31 +960,64 @@ export async function atlas(req, env) {
       return json({ ok: true, revoked: revoked.meta.changes });
     }
     if (a === "agent") {
-      const { days = 7, pageId: pid = null } = b;
+      const { days = 7, pageId: pid = null, scope } = b;
+      const databaseEdit = scope === "database";
       if (![1, 7, 30, 90].includes(days)) error("Durée invalide");
+      if (
+        scope !== undefined &&
+        !(
+          (scope === "workspace" && pid == null) ||
+          (scope === "page" &&
+            pid != null &&
+            (b.role === undefined || b.role === "viewer")) ||
+          (databaseEdit && pid != null && b.role === "editor")
+        )
+      )
+        error("Invalid agent scope.");
       if (pid != null) {
         if (typeof pid !== "string" || !pid || pid.length >= 280)
           error("Page invalide");
-        checkAgentPage(s, await read(s), pid);
+        const page = checkAgentPage(s, await read(s), pid);
+        if (databaseEdit && !Array.isArray(page.db?.rows))
+          error("Select a page that contains a database.");
       }
-      const granted = pid == null ? role(b.role) : "viewer";
+      const granted = pid == null || databaseEdit ? role(b.role) : "viewer";
       const expires = Date.now() + 86400000 * days;
       const t = token();
       const inserted = await run(
-        "INSERT INTO grants(hash,wid,kind,role,pid,expires,label,issuedBy) SELECT ?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM atlas_sessions WHERE hash=? AND expires>?)",
+        "INSERT INTO grants(hash,wid,kind,role,pid,expires,label,issuedBy) SELECT ?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM atlas_sessions WHERE hash=? AND expires>?)" +
+          (databaseEdit ? ` AND EXISTS (${currentSQL})` : ""),
         await digest(t),
         s.id,
         a,
-        granted,
+        databaseEdit ? databaseAgentRole : granted,
         pid,
         expires,
         String(b.label || "Agent").slice(0, 90),
         uid,
         env.ownerSession ?? null,
         Date.now(),
+        ...(databaseEdit ? currentArgs(s) : []),
       );
-      if (inserted.meta.changes !== 1) error("Please sign in again.", 401);
-      return json({ token: t, pid, role: granted, expires });
+      if (inserted.meta.changes !== 1) {
+        if (
+          databaseEdit &&
+          (await one(
+            "SELECT 1 FROM atlas_sessions WHERE hash=? AND expires>?",
+            env.ownerSession ?? null,
+            Date.now(),
+          ))
+        )
+          error("Conflit de versions", 409);
+        error("Please sign in again.", 401);
+      }
+      return json({
+        token: t,
+        pid,
+        role: granted,
+        expires,
+        ...(databaseEdit ? { scope } : {}),
+      });
     }
     error("Introuvable", 404);
   } catch (e) {

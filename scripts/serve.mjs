@@ -183,6 +183,7 @@ function handler(config, worker, bindings, forgetCode) {
       const headers = new Headers();
       for (const name of [
         "accept",
+        "if-none-match",
         "mcp-protocol-version",
         "mcp-method",
         "mcp-name",

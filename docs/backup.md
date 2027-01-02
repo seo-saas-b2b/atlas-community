@@ -2,9 +2,15 @@
 
 [README](../README.md) · [Self-hosting](self-host.md) · [Security](../SECURITY.md)
 
-These Atlas Community 0.5.3 commands use built-in Node.js libraries for the [Node.js and SQLite server](self-host.md). They also support activated installations using the earlier 0.1.1 schema. For [Cloudflare Workers and D1](deploy.md) or [Vercel and Turso libSQL](vercel.md), use your database provider’s backup and restore procedure. The local development emulator has a different layout.
+These Atlas Community 0.6.0 commands use built-in Node.js libraries for the [Node.js and SQLite server](self-host.md). They also support activated installations using the earlier 0.1.1 schema. For [Cloudflare Workers and D1](deploy.md) or [Vercel and Turso libSQL](vercel.md), use your database provider’s backup and restore procedure. The local development emulator has a different layout.
 
 **Keep two things safe.** The backup folder contains private workspace content in clear text. The original `atlas.key` file lives separately. You need both to restore. Keep a second copy of the key in separate protected storage before relying on the backup. Store the backup on an encrypted volume outside your Git checkout. Never put either item into source control, tickets or CI artifacts.
+
+## Record a verified check
+
+In **Settings → Security → Backup and restore**, the installation owner records the UTC date of a verified external backup and the date of a completed restore drill. The panel highlights missing dates and warns after 7 and 90 days respectively. Use **Clear date** to withdraw an incorrect entry. These are in-app reminders. Atlas does not start a provider backup or send email.
+
+Dates travel with a copied installation database. After a move or restore, verify the new target separately. Run `node --test scripts/restore-drill.test.mjs` for a disposable SQLite rehearsal. This never uses your active installation and cannot verify your own backups.
 
 ## What you need to sign in after a restore
 

@@ -87,6 +87,64 @@ async function fits(page, selector) {
 }
 const action = (page, name) => page.click(`[data-security="${name}"]`);
 const submit = (page) => page.click("#atlas-security button[type=submit]");
+async function databaseGrant(page) {
+  step("Preview, confirm and revoke a database-only agent on mobile");
+  await page.evaluate(async () => {
+    const id = "workspace";
+    const { version, accessVersion, data } = await api("load", { id });
+    data.pages.push({
+      id: "test-db",
+      title: "Studio projects",
+      db: { rows: [{ id: "demo", title: "Example" }], properties: [] },
+    });
+    await api("save", { id, version, accessVersion, data });
+    await load(id);
+    await integrations();
+  });
+  await page.selectOption("#keyscope", "test-db");
+  await page.selectOption("#keydays", "1");
+  await page.fill("#keylabel", "Studio record editor");
+  assert.match(
+    await page.textContent("#scope-note"),
+    /add and update its records/,
+  );
+  const prompts = [];
+  for (const approve of [false, true]) {
+    page.once("dialog", (dialog) => {
+      prompts.push(dialog.message());
+      return approve ? dialog.accept() : dialog.dismiss();
+    });
+    await page.click('[data-a="key"][data-v="editor"]');
+    if (!approve) assert.equal(await page.locator("#agent-secret").count(), 0);
+  }
+  await page.waitForSelector("#agent-secret");
+  assert.equal(prompts.length, 2);
+  assert.match(prompts[0], /Studio projects.*1 day/);
+  await page.click("#test-access");
+  await page.locator("#token-result").getByText("MCP read verified").waitFor();
+  assert.equal(
+    await page.textContent(".agent-checks li:nth-child(2) strong"),
+    "8",
+  );
+  assert.equal(
+    await page.textContent(".agent-checks li:nth-child(3) strong"),
+    "Add and edit records",
+  );
+  await page.click('#modal [data-a="return"]');
+  await page
+    .locator(".agent-last-used")
+    .getByText(/Last used around/)
+    .waitFor();
+  assert.equal(
+    await page.textContent(".agent-expiry"),
+    "Expires within 72 hours",
+  );
+  await fits(page, "#modal");
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.click('[data-a="unkey"]');
+  await page.getByText("No active connections").waitFor();
+  await page.click('#modal [data-a="close"]');
+}
 async function agentFlow(page, mobile) {
   step("Set up MCP, confirm read access and revoke synthetic grants");
   await page.click('.home-tips [data-a="agents"]');
@@ -205,6 +263,66 @@ async function settings(page) {
   await page.waitForSelector('[data-security="password"]');
   await fits(page, "#atlas-security");
 }
+async function recoveryFlow(page) {
+  step(
+    "Record and clear an owner backup date with the keyboard on a dark phone",
+  );
+  const viewport = page.viewportSize();
+  assert.equal(viewport.width, 390);
+  assert.equal(await page.locator("html").getAttribute("lang"), "en");
+  assert.ok(
+    await page.evaluate(
+      () => matchMedia("(prefers-color-scheme: dark)").matches,
+    ),
+  );
+  const panel = page.getByRole("region", { name: "Backup and restore" });
+  const backup = panel.locator('[data-recovery-check="backup"]');
+  const drill = panel.locator('[data-recovery-check="drill"]');
+  const summary = backup.locator("summary");
+  const date = backup.getByLabel("Completion date");
+  const message = panel.getByRole("status");
+  await backup.getByText("No date recorded", { exact: true }).waitFor();
+  await drill.getByText("No date recorded", { exact: true }).waitFor();
+  assert.ok(
+    await summary.evaluate(
+      (element) => element.getBoundingClientRect().height >= 44,
+    ),
+  );
+  assert.equal(await backup.locator("input").inputValue(), "");
+  await summary.press("Enter");
+  await date.waitFor();
+  await page.keyboard.press("Tab");
+  assert.ok(await date.evaluate((field) => field === document.activeElement));
+  const today = await date.getAttribute("max");
+  await date.fill(today);
+  await backup.getByRole("button", { name: "Save date" }).press("Enter");
+  await message.getByText("Date saved.", { exact: true }).waitFor();
+  await backup.getByText("Up to date").waitFor();
+  assert.ok(
+    await summary.evaluate((element) => element === document.activeElement),
+  );
+
+  const largeText = await page.addStyleTag({
+    content: `#atlas-security [data-recovery-panel],
+      #atlas-security [data-recovery-panel] :is(small, input) { font-size: 21px; }`,
+  });
+  try {
+    await summary.press("Enter");
+    await date.scrollIntoViewIfNeeded();
+    assert.equal(
+      await date.evaluate((element) => getComputedStyle(element).fontSize),
+      "21px",
+    );
+    await fits(page, "#atlas-security .as-body");
+    await fits(page, "#recovery-status-backup");
+    assert.equal(await date.inputValue(), today);
+    await backup.getByRole("button", { name: "Clear date" }).press("Space");
+    await message.getByText("Date cleared.", { exact: true }).waitFor();
+    await backup.getByText("No date recorded", { exact: true }).waitFor();
+  } finally {
+    await largeText.evaluate((element) => element.remove());
+  }
+}
 async function verifySignedOut(page) {
   const result = await page.request.post(origin + "/api/version", {
     headers: { Origin: origin },
@@ -260,6 +378,7 @@ try {
   const phone = await client(true);
   await signIn(phone, initial);
   await agentFlow(phone, true);
+  await databaseGrant(phone);
   step("Review an external request on mobile without contacting a provider");
   const outbound = [];
   await phone.route("**/api/calm", async (route) => {
@@ -361,6 +480,7 @@ try {
   await phone.click("#submit");
   await phone.waitForSelector("#body.notion-editor");
   await settings(phone);
+  await recoveryFlow(phone);
   await action(phone, "all");
   await action(phone, "confirm");
   await phone.waitForSelector("#toggle:enabled");

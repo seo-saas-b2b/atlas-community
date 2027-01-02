@@ -6,7 +6,7 @@
 
 [Notion import](docs/notion.md) · [Install](#choose-an-installation) · [Releases](docs/releases.md) · [Agent quickstart](docs/agents.md) · [Production review](docs/production-review.md) · [Architecture](docs/architecture.md) · [Account recovery](docs/account.md) · [Backups](docs/backup.md) · [Security](SECURITY.md)
 
-**0.5.3 · MIT · Private team workspaces · English by default**
+**0.6.0 · MIT · Private team workspaces · English by default**
 
 A client brief sits next to internal pricing. An assistant needs the brief to produce a summary. In Atlas, issue a seven-day read token for that one page, check the response and revoke it after delivery. A database token also includes its records. Other pages stay outside that token’s scope.
 
@@ -116,10 +116,16 @@ Use `ATLAS_CHROMIUM` or `ATLAS_WEBKIT` to point to a compatible existing Playwri
 
 On a Mac with Xcode and an iOS Simulator runtime, run `ATLAS_TEST_BROWSER=webkit node scripts/ios-browser.mjs` after the build. The test creates its own temporary iPhone Simulator, opens Mobile Safari and checks the sign-in and workspace requests. The [test setup](docs/production-review.md#iphone-simulator) uses fictional credentials.
 
+## Protect work in progress
+
+- **Agents & apps → Access** shows the approximate last successful tool call and flags tokens expiring within 72 hours.
+- **Settings → Security → Backup and restore** records [operator checks](docs/backup.md). The owner verifies the backup and performs the restore outside Atlas.
+- If a save fails, choose **Not saved** to retry or [export an encrypted draft](docs/vault.md#recover-an-unsaved-page). Keep the tab open until you save or secure a copy.
+
 ## Scope of this release
 
 - One owner per installation and individual member accounts. Anonymous page links and public sign-up are disabled.
-- A token for one page or database is read-only. Write access applies to an entire eligible workspace and requires an explicit choice.
+- A single-page token is read-only. A database editor can add and update records in one selected database. Workspace-wide editing is a separate choice. Both edit options require confirmation.
 - This is an early self-hosted release. It has no password reset by email, live multiplayer editing, automatic Notion synchronization or built-in scheduled backup.
 - Test your own hosted deployment, proxy and database recovery before using critical data. Vercel and Turso remain experimental.
 - Start with non-sensitive data. Read the [security review](docs/security-review.md) and [operating policy](SECURITY.md) before introducing client work.

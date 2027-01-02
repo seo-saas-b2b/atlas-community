@@ -12,7 +12,7 @@ import {
   readDatabase,
   newRow,
 } from "./agent_fields.mjs";
-import { openAPI, validateArgs } from "./agent_contract.mjs";
+import { canWriteAgent, openAPI, validateArgs } from "./agent_contract.mjs";
 import { mcp, rpcError } from "./mcp-transport.mjs";
 const text = (v, max = 20000) => String(v ?? "").slice(0, max);
 const clean = (v) => text(v).replace(/<[^>]*>/g, "");
@@ -53,7 +53,8 @@ const json = (v, status = 200) =>
   });
 async function execute(ctx, name, args = {}) {
   const write = validateArgs(name, args);
-  if (write && ctx.role !== "editor") fail("Modification non autorisée.", 403);
+  if (write && !canWriteAgent(ctx, name))
+    fail("Modification non autorisée.", 403);
   const state = await ctx.load(write);
   if (write && args.ifVersion !== undefined && args.ifVersion !== state.version)
     fail("Conflit de versions. Relisez la page avant de réessayer.", 409);
@@ -313,8 +314,11 @@ export async function agents(request, ctx) {
       fail("Invalid JSON.");
     }
     if (rpc) return await mcp(request, body, ctx, execute);
-    if (url.pathname.startsWith("/v1/"))
-      return json(await execute(ctx, url.pathname.slice(4), body));
+    if (url.pathname.startsWith("/v1/")) {
+      const response = json(await execute(ctx, url.pathname.slice(4), body));
+      await ctx.recordUse?.();
+      return response;
+    }
     return json({ error: "Resource not found." }, 404);
   } catch (e) {
     const clientError = e?.status >= 400 && e.status < 500;

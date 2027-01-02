@@ -315,9 +315,11 @@ function syncFields(next, prior) {
   if (!links.length) return;
   for (const row of next.rows) {
     const old = prior.get(row.id);
-    for (const [key, alias] of links)
-      row[alias] =
-        !old || row[key] !== old[key] ? (row[key] ?? "") : old[alias];
+    for (const [key, alias] of links) {
+      if (!old || row[key] !== old[key]) row[alias] = row[key] ?? "";
+      else if (Object.hasOwn(old, alias)) row[alias] = old[alias];
+      else delete row[alias];
+    }
   }
 }
 
@@ -515,4 +517,29 @@ export function mergeScoped(original, proposed, roles, workspaceRole) {
   }
   pages.push(...original.pages.slice(cursor));
   return { ...original, pages };
+}
+
+// A single-target bearer has no user or team access. Evaluate only this
+// ancestry on each request. An explicit workspace child still cannot cross
+// a restricted ancestor. Never cache decisions between snapshots or grants.
+export function agentTarget(data, acl, pid) {
+  const pages = pageIndex(data);
+  const chain = [];
+  const target = pages.get(pid);
+  for (let page = target; ; page = pages.get(page.parent)) {
+    if (!page || page.deleted || chain.length > 80) denied();
+    if (
+      acl?.pages &&
+      Object.hasOwn(acl.pages, page.id) &&
+      acl.pages[page.id]?.mode === "restricted"
+    )
+      denied();
+    chain.push(page);
+    if (!page.parent) break;
+  }
+  const evaluate = pageRules(acl, null, "viewer");
+  let access = "none";
+  while (chain.length) access = evaluate(chain.pop(), access);
+  if (!rank(access)) denied();
+  return target;
 }

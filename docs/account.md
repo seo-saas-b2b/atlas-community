@@ -2,7 +2,7 @@
 
 [README](../README.md) · [Security policy](../SECURITY.md) · [Node backups](backup.md)
 
-Atlas Community 0.5.3 has one installation owner. Each collaborator signs in with an individual member account. A person's password and authenticator apply across their workspaces on this installation. The owner chooses each member's role separately per workspace.
+Atlas Community 0.6.0 has one installation owner. Each collaborator signs in with an individual member account. A person's password and authenticator apply across their workspaces on this installation. The owner chooses each member's role separately per workspace.
 
 Open the account menu at the bottom of the sidebar to reach **Settings**. On a phone, open the sidebar first.
 

@@ -16,7 +16,8 @@ import {
 } from "./auth.mjs";
 import { d1Bucket } from "./d1-bucket.mjs";
 import { bootstrap, ownerProfile } from "./bootstrap.mjs";
-import { publicBrand, assets, login } from "atlas:release";
+import { recoveryStatus } from "./recovery-status.mjs";
+import { publicBrand, assets, validators, login } from "atlas:release";
 
 const deny = (status = 401) =>
   Response.json(
@@ -38,6 +39,7 @@ const denyActions = new Set([
   "requestAccess",
   "reviewRequest",
 ]);
+const revalidate = "private, no-cache, must-revalidate";
 const editorPolicy = (allowImages) =>
   "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; frame-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'; connect-src 'self'; img-src 'self' blob: data:" +
   (allowImages ? " https:" : "");
@@ -49,7 +51,10 @@ function secure(res, https) {
     "camera=(), microphone=(), geolocation=(), payment=(), usb=(), display-capture=(), browsing-topics=()",
   );
   h.set("X-Content-Type-Options", "nosniff");
-  if (!h.get("Cache-Control")?.startsWith("public,max-age=3600"))
+  if (
+    !h.get("Cache-Control")?.startsWith("public,max-age=3600") &&
+    h.get("Cache-Control") !== revalidate
+  )
     h.set("Cache-Control", "private, no-store");
   h.set("Referrer-Policy", "no-referrer");
   h.set("X-DNS-Prefetch-Control", "off");
@@ -186,6 +191,8 @@ async function dispatch(request, env) {
       legacy?.key ?? env.ATLAS_KEY,
       idle,
     );
+  if (path === "/_atlas/recovery-status")
+    return recoveryStatus(request, db, idle);
   if (path.startsWith("/_atlas/")) {
     if (path === "/_atlas/logout") await memberLogout(request, db);
     return auth(request, db, legacy?.key ?? env.ATLAS_KEY, idle);
@@ -220,7 +227,19 @@ async function dispatch(request, env) {
       );
     if (owner && legacy && path.startsWith("/media/atlas-src"))
       return (await legacyMedia(db, bucket, path)) || deny(404);
-    if (Object.hasOwn(assets, path)) return asset(path, u.origin);
+    if (Object.hasOwn(assets, path)) {
+      if (!Object.hasOwn(validators, path)) return asset(path, u.origin);
+      // Validate the session on every request, even with a matching tag.
+      // The validators map only contains build-time scripts and styles.
+      const tag = validators[path];
+      const same = request.headers.get("if-none-match") === tag;
+      const response = same
+        ? new Response(null, { status: 304 })
+        : await asset(path, u.origin);
+      response.headers.set("ETag", tag);
+      response.headers.set("Cache-Control", revalidate);
+      return response;
+    }
   }
   if (
     !agent &&
@@ -271,6 +290,7 @@ async function dispatch(request, env) {
           "/api/newRestricted",
           "/api/upload",
           "/api/inbox",
+          "/api/keys",
         ].includes(path))
         ? await cookieHash(request)
         : null,

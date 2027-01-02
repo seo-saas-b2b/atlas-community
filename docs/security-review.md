@@ -1,6 +1,6 @@
-# Atlas Community 0.5.3 security review
+# Atlas Community 0.6.0 security review
 
-**Release engineering self-review · 1 January 2027**
+**Release engineering self-review · 2 January 2027**
 
 **Recommendation** — Start with a private installation and fictional accounts. Before adding confidential records, test account recovery, member offboarding and a restore on your chosen platform. For disclosure and support, see [Security](../SECURITY.md).
 
@@ -16,7 +16,7 @@ The review considered unauthorized web requests, overbroad agent permissions, st
 
 ## Controls and changes verified in source
 
-| Area | Behavior in 0.5.3 |
+| Area | Behavior in 0.6.0 |
 | --- | --- |
 | First use | Standard setup requires an empty database, binds it to a key fingerprint and consumes a one-time activation code. Repeating setup cannot reset the owner. |
 | Encrypted vault | Session-bound reads and writes recheck account identity, enforce a size limit and reject stale revisions. Only ciphertext and envelope metadata enter the vault table. The client handles encryption, search, rotation and note transfer. |
@@ -26,13 +26,19 @@ The review considered unauthorized web requests, overbroad agent permissions, st
 | Invitations | The owner issues a single-use code for one workspace, email and role. Codes expire after 24 hours. Reissuing a pending invitation replaces the code. Acceptance authenticates an existing account or assigns a new identity. Atlas sends no email or mailbox challenge. The owner must verify the recipient and deliver the code privately. |
 | Member access | The server checks active membership and restricts collaborator operations. Roles are viewer, commenter and editor. Changing access signs that member out. Removal clears team memberships and direct page grants in that workspace. Removing the last membership retires login credentials, including the authenticator. |
 | [SQLite backups](backup.md) | The installation key authenticates a manifest that includes the snapshot checksum. Restore checks file integrity and access metadata and requires a fresh directory. Active encrypted factors and memberships remain. Sessions, pending enrollment, invitations, recovery codes, agent grants and import credentials are excluded. Content is readable. Use encrypted storage. |
-| Browser requests | The client explicitly sends only the origin as the referrer on same-origin POSTs, with redirects blocked. Other requests keep the document’s no-referrer default. Atlas checks the configured origin and requires a matching origin for session writes. Private responses use `no-store`. Headers restrict framing, content sniffing, camera, microphone, location and payments. HSTS applies on HTTPS. |
-| Agent permissions | Both MCP endpoints and REST require an explicit bearer credential. A browser session gives no fallback access. The default lifetime is seven days. Page tokens are read-only. Only a workspace editor token can write. Credential issuance and import approval recheck the owner session inside the database write. |
+| Browser requests | The client explicitly sends only the origin as the referrer on same-origin POSTs, with redirects blocked. Other requests keep the document’s no-referrer default. Atlas checks the configured origin and requires a matching origin for session writes. Generic build scripts and styles permit private reuse after a fresh session check and content validation. Workspace content, HTML and account responses use `no-store`. Headers restrict framing, content sniffing, camera, microphone, location and payments. HSTS applies on HTTPS. |
+| Agent permissions | Both MCP endpoints and REST require an explicit bearer credential. A browser session gives no fallback access. The default lifetime is seven days. Page tokens are read-only. Database editor tokens allow only record creation and updates on one database. A workspace editor has a wider write scope. Credential issuance and import approval recheck the owner session inside the database write. |
 | Agent reads and writes | Read-only discovery omits write tools. Direct record lookup, search and lists exclude deleted and archived rows. Atlas rechecks grants and workspace revisions after reading a snapshot and verifies editor privileges again when saving. |
 | Request limits | JSON and agent handlers count streamed bytes even without `Content-Length`. Login, normal agent requests and migration batches have separate limits. |
 | Existing installations | The optional `legacy-v18` profile verifies the active owner, membership and snapshot metadata before opening an existing installation. Legacy media requires the owner session. Only files with a WebP signature display inline. |
 
 ## Release-specific controls
+
+Each database editor has a separate stored role and a required database ID. The server checks the target and its ancestors on each document operation. It verifies grant identity, role, scope, expiration, workspace revision and access revision when publishing a change. Older grants keep their previous behavior.
+
+Agent activity consists of one timestamp per grant. The activity field contains no history of prompts, pages or responses. Revocation deletes the grant. Expired entries disappear from the list immediately and timestamp cleanup runs opportunistically during later activity or listing. Protect database copies separately.
+
+The owner can attest to a backup verification and a restore drill. This feature records dates only. An [offline draft](vault.md#recover-an-unsaved-page) is an explicitly downloaded encrypted note. Standard pages remain readable to the host. The draft export keeps its key and plaintext out of persistent browser storage.
 
 The browser includes a per-session document precondition on authenticated UI requests. A document from an earlier login cannot use that precondition with a replacement session. Broadcast notifications contain no account identifier and only trigger a server check. Older tabs and API callers that omit this extra header retain the standard cookie and origin checks. Reload all tabs after upgrading.
 
@@ -72,6 +78,8 @@ Use `ATLAS_CHROMIUM` or `ATLAS_WEBKIT` to select an existing compatible executab
 - [Account controls](../cloudflare/security.test.mjs) cover an expired code, parallel attempts, session revocation, transaction rollback and compatibility with older installations.
 - [Member tests](../cloudflare/members.test.mjs) cover workspace boundaries, invitation replacement, simultaneous claims, role changes, revocation and re-invitation with a fresh identity.
 - [Owner authenticator tests](../cloudflare/totp.test.mjs) and [member authenticator tests](../cloudflare/member-factor.test.mjs) cover enrollment, verification and replay protection.
+- [Database grant checks](../scripts/agent-database-scope.test.mjs) cover scope, access changes, stale writes and revocation. [Activity tests](../worker/agent-activity.test.mjs) cover timestamp updates and removal.
+- [Recovery panel checks](../scripts/recovery-status.test.mjs) cover owner isolation and concurrent updates. The [restore drill](../scripts/restore-drill.test.mjs) checks a recovered document, attachment, permissions and invalidation of old credentials on a disposable installation.
 - [Backup tests](../scripts/backup.test.mjs) cover damaged data, wrong keys, private file handling, credential removal and restoration to a fresh directory.
 - [Browser checks](../scripts/browser-smoke.mjs) use a disposable workspace in Chromium and WebKit, including a dark mobile viewport, a selective Notion ZIP import, a second session, authenticator enrollment, a downloaded recovery code and a password change.
 - [Session checks](../scripts/session-browser.mjs) observe the origin and response status at a local server during touch sign-in, loading, saving and reloading. A separate simulated denial checks that retry keeps the link and requires a user action.

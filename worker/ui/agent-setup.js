@@ -81,6 +81,25 @@
         "¿Revocar los {0} tokens mostrados de este espacio? Esos agentes necesitarán nuevos tokens.",
       ],
     "Accès en écriture": ["Can write", "Puede escribir"],
+    "Ajout et modification de fiches": [
+      "Add and edit records",
+      "Añadir y editar registros",
+    ],
+    "Lecture de cette base. Le jeton d’édition permet aussi d’ajouter et de modifier ses fiches. Schéma et sous-pages exclus de l’édition.":
+      [
+        "Read this database. An edit token can also add and update its records. It cannot edit properties or subpages.",
+        "Lee esta base. Un token de edición también permite añadir y actualizar registros. No puede editar propiedades ni subpáginas.",
+      ],
+    "Dernière utilisation vers {0}": [
+      "Last used around {0}",
+      "Último uso hacia {0}",
+    ],
+    "Aucune utilisation enregistrée": [
+      "No usage recorded",
+      "Sin uso registrado",
+    ],
+    "Suivi indisponible": ["Usage unavailable", "Seguimiento no disponible"],
+    "Expire sous 72 h": ["Expires within 72 hours", "Caduca en 72 h o menos"],
     "Sans accès au coffre chiffré. L’import Notion utilise un jeton distinct.":
       [
         "No access to the encrypted vault. Notion import uses a separate token.",
@@ -220,6 +239,17 @@
     const endpoint = (caption, path) =>
       `<div class="endpoint"><div><b>${caption}</b><code>${esc(origin + path)}</code></div>${mini("copy-url", "copy", t("Copier ") + caption, origin + path)}</div>`;
     const byExpiry = [...keys].sort((a, b) => a.expires - b.expires);
+    const formatTime = new Intl.DateTimeFormat(window.AtlasI18n.locale, {
+      dateStyle: "medium",
+      timeStyle: "short",
+    });
+    const usage = (key) => {
+      if (key.lastUsed === undefined) return t("Suivi indisponible");
+      const last = key.lastUsed;
+      return Number.isSafeInteger(last) && last > 0 && last <= 8640000000000000
+        ? t("Dernière utilisation vers {0}", formatTime.format(last))
+        : t("Aucune utilisation enregistrée");
+    };
     const label = (x) => {
       const parent = eligible.get(x.parent);
       return (
@@ -275,7 +305,9 @@
             .map(
               (k) =>
                 `<div class="line agent-token"><div><strong>${esc(k.label)}</strong><small>${esc(k.pid ? titleOf(eligible.get(k.pid)) : everyone)}</small>
-          <small><span class="agent-role ${k.role === "editor" ? "write" : ""}">${k.role === "editor" ? t("Accès en écriture") : t("Lecture")}</span> · ${t("expire le")} ${esc(new Date(k.expires).toLocaleString(window.AtlasI18n.locale, { dateStyle: "medium", timeStyle: "short" }))}</small></div>
+          <small><span class="agent-role ${k.role === "editor" ? "write" : ""}">${k.scope === "database" && k.role === "editor" ? t("Ajout et modification de fiches") : k.role === "editor" ? t("Accès en écriture") : t("Lecture")}</span> · ${t("expire le")} ${esc(formatTime.format(k.expires))}</small>
+          <small class="agent-last-used">${esc(usage(k))}</small>
+          ${k.expiringSoon ? `<small class="agent-expiry">${t("Expire sous 72 h")}</small>` : ""}</div>
           ${mini("unkey", "trash", t("Révoquer") + " · " + k.label, k.hash)}</div>`,
             )
             .join("") || `<small>${t("Aucune connexion active")}</small>`
@@ -331,7 +363,7 @@
       const editing = get('[data-v="editor"]');
       const all = type.value === "all";
       const chosen = eligible.get(scope.value);
-      editing.disabled = editing.hidden = !all;
+      editing.disabled = editing.hidden = !all && !chosen?.db;
       get('[data-v="viewer"]').disabled = !all && !chosen;
       get("#scope-note").textContent = all
         ? t("Les pages restreintes sont exclues.")
@@ -339,7 +371,7 @@
           ? t("Choisir une page ou une base")
           : chosen.db
             ? t(
-                "Toutes les fiches de cette base seront accessibles en lecture. Les sous-pages restent privées.",
+                "Lecture de cette base. Le jeton d’édition permet aussi d’ajouter et de modifier ses fiches. Schéma et sous-pages exclus de l’édition.",
               )
             : t("Lecture de cette page uniquement, sans ses sous-pages.");
     };
@@ -448,6 +480,17 @@
       tools.some((x) => !x.annotations.readOnlyHint) !== (role === "editor")
     )
       throw Error();
+    if (pageId && role === "editor") {
+      const writes = tools
+        .filter((x) => !x.annotations.readOnlyHint)
+        .map((x) => x.name);
+      if (
+        writes.length !== 2 ||
+        !writes.includes("add_row") ||
+        !writes.includes("update_row")
+      )
+        throw Error();
+    }
     progress(1, tools.length);
     const { content } = await call("tools/call", {
       name: "list_pages",
@@ -459,7 +502,16 @@
       (pageId && (found.length !== 1 || found[0].id !== pageId))
     )
       throw Error();
-    progress(2, t(role === "editor" ? "Accès en écriture" : "Lecture"));
+    progress(
+      2,
+      t(
+        role === "editor"
+          ? pageId
+            ? "Ajout et modification de fiches"
+            : "Accès en écriture"
+          : "Lecture",
+      ),
+    );
   }
 
   function showToken({ token, pageId, role, box, esc, mini, ico, modal }) {

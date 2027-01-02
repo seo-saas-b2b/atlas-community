@@ -2,6 +2,16 @@
 
 A vault holds private text notes and small files for **one Atlas account**. Titles, text, file names and file bytes are encrypted in your browser before they reach Atlas. You can open them on another trusted device with the same account and vault passphrase. The vault is separate from all workspaces on that installation.
 
+## Recover an unsaved page
+
+If a workspace save fails, keep the tab open and choose **Not saved**. The page options menu also shows **Pending changes** while a save is pending.
+
+1. Select **Encrypted copy** beside a page. Check the label first. For databases, a record-only edit includes changed records when the order and schema are unchanged. Structural changes can include the entire database.
+2. Download the `.atlas-note` file. Choose **Show key** and save the one-copy key separately. Anyone holding both can open the copy. Closing the panel discards the key. There is no reset.
+3. When online, use **Retry save**. To recover on another device, unlock **Encrypted vault** and choose **Import encrypted copy**. This creates a separate note with text and an attached JSON file. Copy the edits you need after comparing them with the current page. No shared content is overwritten.
+
+The 1 MiB vault limit includes encoded JSON and existing notes. A large page may not fit. A draft stores references to workspace media. It excludes the media bytes. A reload before saving or completing the download can lose the draft.
+
 ## First use
 
 1. Open **Encrypted vault** in the sidebar. Use a secure browser over HTTPS or local loopback.
