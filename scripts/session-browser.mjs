@@ -62,6 +62,12 @@ async function mobileLink(desktop) {
   assert.equal(params.get("space"), "workspace");
   assert.ok(title && title !== "Home");
 
+  // The observer below counts every request received by the loopback server.
+  // Retire both desktop tabs before measuring the phone. Their collaboration
+  // polls can legitimately reload this page after a mobile save. Keep the
+  // signed-in desktop context for the subsequent startup recovery checks.
+  await Promise.all(desktop.context().pages().map((page) => page.close()));
+
   // Use a fresh cookie jar and the browser's unmodified network stack.
   // Observe only the expected paths, status and Origin match at loopback.
   const phone = await browser.newContext({
