@@ -6,7 +6,7 @@
 
 [Notion import](docs/notion.md) · [Install](#choose-an-installation) · [Releases](docs/releases.md) · [Agent quickstart](docs/agents.md) · [Production review](docs/production-review.md) · [Architecture](docs/architecture.md) · [Account recovery](docs/account.md) · [Backups](docs/backup.md) · [Security](SECURITY.md)
 
-**0.8.0 · MIT · Private team workspaces · English by default**
+**0.9.0 · MIT · Private team workspaces · English by default**
 
 A client brief sits next to internal pricing. An assistant needs the brief to produce a summary. In Atlas, issue a seven-day read token for that one page, check the response and revoke it after delivery. A database token also includes its records. Other pages stay outside that token’s scope.
 
@@ -100,6 +100,10 @@ In a paragraph, press Ctrl + A (Command + A on Mac) once to select its text, the
 
 Menus open below their buttons when space allows. Near the bottom of the screen they can open above. Long menus scroll independently.
 
+## Limit agent edits to specific fields
+
+In **Agents & apps**, choose one database and enable **Restrict writable fields**. For a status updater, select **Status** only. The token can read the database and update status on existing records. Add **Title** only if the agent should also create records. Check the grant with **Test access** and review it in **Access**. See [field permissions](docs/agents.md#delegate-record-updates).
+
 ## Test a connection
 
 Choose **Settings → Agents & apps** in the account menu. Select a page, choose **Create read token**, then **Test read access**. For clients using an external identity provider, see [optional read-only OAuth](docs/oauth.md). The [agent guide](docs/agents.md) covers Codex, VS Code, other HTTP clients and the local stdio adapter. To check a token without reading documents, run `node scripts/read-pages.mjs --check` with the environment variables in the guide.
@@ -124,6 +128,10 @@ Use `ATLAS_CHROMIUM` or `ATLAS_WEBKIT` to point to a compatible existing Playwri
 
 On a Mac with Xcode and an iOS Simulator runtime, run `ATLAS_TEST_BROWSER=webkit node scripts/ios-browser.mjs` after the build. The test creates its own temporary iPhone Simulator, opens Mobile Safari and checks the sign-in and workspace requests. The [test setup](docs/production-review.md#iphone-simulator) uses fictional credentials.
 
+## Check a D1 recovery
+
+Run `npm run d1:verify -- /private/disposable/restored.sqlite` against a standalone, restored copy. Review the [offline verification guide](docs/d1-restore.md) before comparing snapshots or testing a recovery. The command does not create backups or change a remote database.
+
 ## Protect work in progress
 
 - **Agents & apps → Access** shows the approximate last successful tool call and flags tokens expiring within 72 hours.
@@ -133,7 +141,7 @@ On a Mac with Xcode and an iOS Simulator runtime, run `ATLAS_TEST_BROWSER=webkit
 ## Scope of this release
 
 - One owner per installation and individual member accounts. Anonymous page links and public sign-up are disabled.
-- A single-page token is read-only. A database editor can add and update records in one selected database. Workspace-wide editing is a separate choice. Both edit options require confirmation.
+- A single-page token is read-only. Database editors can be limited to selected fields on a single database. This limits writes only. Workspace-wide editing is a separate choice. Both edit options require confirmation.
 - This is an early self-hosted release. It has no password reset by email, live multiplayer editing, automatic Notion synchronization or built-in scheduled backup.
 - Test your own hosted deployment, proxy and database recovery before using critical data. Vercel and Turso remain experimental.
 - Start with non-sensitive data. Read the [security review](docs/security-review.md) and [operating policy](SECURITY.md) before introducing client work.

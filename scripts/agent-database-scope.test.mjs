@@ -223,6 +223,86 @@ test("A database editor reads and edits only the selected database rows", async 
   assert.equal(after.data.__atlasRevisions[0].items[0][0], '["tasks","card"]');
 });
 
+test("A restricted editor advertises and writes only the approved columns", async (t) => {
+  const { api, issue, rest, rpc, mcp, read } = await fixture(t);
+  const writeFields = ["status", "estimate"];
+  const limited = await issue({ scope: "database-fields", writeFields });
+  assert.deepEqual(limited.writeFields, writeFields);
+  const { token } = limited;
+  const [entry] = await api("keys");
+  assert.deepEqual(entry.writeFields, writeFields);
+  assert.equal(entry.scope, "database");
+  assert.equal(entry.role, "editor");
+  assert.equal(entry.token, undefined);
+  const schema = await rest(token, "get_schema", { id: "tasks" });
+  assert.deepEqual(schema.writeFields, writeFields);
+  const before = await read();
+  for (const path of ["/mcp", "/v1/mcp"]) {
+    const { tools } = await rpc(token, path, "tools/list", {});
+    assert.deepEqual(
+      tools.filter((item) => !item.annotations.readOnlyHint).map((item) => item.name),
+      ["update_row"],
+    );
+    const result = await mcp(token, path, "update_row", {
+      ...rowUpdate, row: { estimate: 7, title: "Not approved" },
+    });
+    assert.equal(result.isError, true);
+  }
+  await rest(token, "add_row", { id: "tasks", row: { estimate: 7 } }, 403);
+  await rest(token, "update_row", rowUpdate, 403);
+  assert.deepEqual(await read(), before);
+  await rest(token, "update_row", {
+    ...rowUpdate, row: { status: "Done", estimate: 4 },
+  });
+  const after = await read();
+  const expected = structuredClone(before.data.pages);
+  Object.assign(expected[1].db.rows[0], { status: "Done", source_1: "Done", estimate: 4 });
+  assert.deepEqual(after.data.pages, expected);
+  await api("unkey", { hash: entry.hash });
+  await rest(token, "list_pages", {}, 401);
+  const creator = await issue({ writeFields: ["title"] });
+  await rest(creator.token, "add_row", { id: "tasks", row: { title: "New", estimate: 2 } }, 403);
+  await rest(creator.token, "add_row", { id: "tasks", row: { title: "New" } });
+  assert.equal((await read()).data.pages[1].db.rows.at(-1).title, "New");
+});
+
+test("Field selection cannot silently become a broad grant", async (t) => {
+  const { issue, api, rest, db } = await fixture(t);
+  await issue({ scope: "database-fields" }, 400);
+  for (const writeFields of [null, [], ["estimate", "estimate"], ["unknown"], ["source_1"], ["id"], "status"]) {
+    await issue({ writeFields }, 400);
+  }
+  for (const scope of ["workspace", "page"]) {
+    await api("agent", { scope, pageId: scope === "page" ? "tasks" : null, role: "viewer", writeFields: ["title"] }, 400);
+  }
+  assert.deepEqual(await api("keys"), []);
+  const { token } = await issue({ writeFields: ["estimate"] });
+  const [entry] = await api("keys");
+  for (const policy of [null, "{", "[]", '["estimate",false]']) {
+    await db.prepare("UPDATE grants SET writeFields=? WHERE hash=?").bind(policy, entry.hash).run();
+    await rest(token, "update_row", rowUpdate, 401);
+  }
+  assert.deepEqual((await api("keys"))[0].writeFields, []);
+  await api("unkey", { hash: entry.hash });
+  assert.deepEqual(await api("keys"), []);
+});
+
+test("A field policy is rechecked atomically at the snapshot switch", async (t) => {
+  const { issue, db, read, bucket, objects, rest } = await fixture(t);
+  const { token } = await issue({ writeFields: ["title"] });
+  const before = await read();
+  const put = bucket.put;
+  bucket.put = async (key, value) => {
+    await put(key, value);
+    if (key.startsWith("snap/"))
+      await db.prepare("UPDATE grants SET writeFields=? WHERE kind='agent'").bind('["estimate"]').run();
+  };
+  await rest(token, "update_row", rowUpdate, 409);
+  assert.deepEqual(await read(), before);
+  assert.deepEqual([...objects.keys()], [before.ref]);
+  await rest(token, "update_row", rowUpdate, 403);
+});
+
 test("Database edit credentials require an eligible database and expire or revoke normally", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: 1_800_000_000_000 });
   const { api, issue, rest, rpc, db, id, send } = await fixture(t);

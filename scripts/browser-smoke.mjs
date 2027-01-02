@@ -197,6 +197,14 @@ async function oauthFlow(mobile) {
     await page.evaluate(() => window.openOAuthFixture(false));
     assert.equal(await page.locator(".agent-oauth").count(), 0);
     await page.evaluate(() => window.openOAuthFixture(true));
+    await page.getByLabel("Restrict writable fields").check();
+    assert.ok(await page.locator('[data-v="editor"]').isDisabled());
+    assert.ok(await page.locator('[data-v="viewer"]').isEnabled());
+    await page.locator('.agent-fields-list input[value="status"]').check();
+    assert.ok(await page.locator('[data-v="editor"]').isEnabled());
+    assert.deepEqual(await page.evaluate(() => AtlasAgentSetup.selectedFields(document.querySelector("#modal"))), ["status"]);
+    await fits(page, "#modal");
+    await page.getByLabel("Restrict writable fields").uncheck();
     await page.locator(".agent-oauth summary").click();
     const form = page.getByRole("form", { name: "Approve an OAuth client" });
     const confirm = form.getByRole("checkbox");
@@ -303,6 +311,29 @@ async function databaseGrant(page) {
     await page.textContent(".agent-expiry"),
     "Expires within 72 hours",
   );
+  await fits(page, "#modal");
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.click('[data-a="unkey"]');
+  await page.getByText("No active connections").waitFor();
+  step("Limit an agent to status updates and verify the actual MCP schema on mobile");
+  await page.click('[data-tab="connect"]');
+  await page.selectOption("#keyscope", "test-db");
+  await page.getByLabel("Restrict writable fields").check();
+  assert.ok(await page.locator('[data-v="editor"]').isDisabled());
+  await page.locator('.agent-fields-list input[value="status"]').check();
+  page.once("dialog", async (dialog) => {
+    prompts.push(dialog.message());
+    await dialog.accept();
+  });
+  await page.click('[data-a="key"][data-v="editor"]');
+  await page.waitForSelector("#agent-secret");
+  assert.match(prompts.at(-1), /Writable fields: Status \(status\)/);
+  await page.click("#test-access");
+  await page.locator("#token-result").getByText("MCP read verified").waitFor();
+  assert.equal(await page.textContent(".agent-checks li:nth-child(2) strong"), "7");
+  assert.equal(await page.textContent(".agent-checks li:nth-child(3) strong"), "Edit existing records");
+  await page.click('#modal [data-a="return"]');
+  await page.locator(".agent-token").getByText("Writable fields: Status (status)").waitFor();
   await fits(page, "#modal");
   page.once("dialog", (dialog) => dialog.accept());
   await page.click('[data-a="unkey"]');

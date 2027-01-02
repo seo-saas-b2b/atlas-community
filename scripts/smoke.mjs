@@ -449,6 +449,20 @@ try {
   assert.ok((await currentGrant()).lastUsed > 0);
   await api("unkey", { hash: unopened.hash });
   await request("/v1/list_pages", {}, narrowHeaders, 401);
+  const limited = await api("agent", {
+    scope: "database",
+    role: "editor",
+    pageId: "projects",
+    writeFields: ["status"],
+  });
+  const limitedHeaders = { authorization: "Bearer " + limited.token };
+  assert.equal((await checkGrant(limited.token)).writeTools, 1);
+  assert.deepEqual((await mcp(limitedHeaders, "get_schema", { id: "projects" })).writeFields, ["status"]);
+  await request("/v1/add_row", { id: "projects", row: { title: "Not approved" } }, limitedHeaders, 403);
+  const restricted = await currentGrant();
+  assert.deepEqual(restricted.writeFields, ["status"]);
+  await api("unkey", { hash: restricted.hash });
+  await request("/v1/list_pages", {}, limitedHeaders, 401);
   const concurrent = await api("agent", {
     label: "Concurrent",
     role: "viewer",

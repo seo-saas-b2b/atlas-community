@@ -16,7 +16,7 @@
 | --- | --- |
 | Page | Read the selected page, excluding parent pages and child pages |
 | Database | Read the selected database, its schema and visible records |
-| Database editor | Read the database and add or edit records with `add_row` and `update_row`. No schema edits, page edits or access to subpages. |
+| Database editor | Read the database and edit records with `update_row`. Creating a record with `add_row` requires permission to write its title. No schema edits, page edits or access to subpages. |
 | Workspace reader | Read eligible workspace content, subject to access restrictions |
 | Workspace editor | Six additional operations can change eligible pages, records and properties. This requires explicit confirmation. |
 
@@ -26,7 +26,11 @@ A token has no implicit team membership. A database grant includes all readable 
 
 Select **One page or database**, pick a database and choose **Create edit token**. Confirm the database name, ID suffix and duration. An ordinary page offers only the read option. Existing read tokens keep their original rights. Issue a separate token and revoke the old one after testing.
 
-Read the schema first. Include the latest `ifVersion` on each write. On a conflict, read the updated record and check the intended changes before retrying. The edit scope includes all writable record fields. A filtered view does not restrict the agent to the rows currently on screen.
+Read the schema first. Include the latest `ifVersion` on each write. On a conflict, read the updated record and check the intended changes before retrying. By default, the edit scope includes all writable record fields. A filtered view does not restrict the agent to the rows currently on screen.
+
+To limit edits, enable **Restrict writable fields** before creating the token. Select the permitted fields and check their IDs in the confirmation. The token still reads all eligible rows and columns. For example, a **Status** grant can read a task and update its status, while a request that also changes the title fails in full. An agent permitted to create a record can set only approved fields. Atlas initializes its ID and standard defaults.
+
+For a restricted grant, `get_schema` returns the canonical field IDs in `writeFields`. Use these exact IDs in `row`. A linked import alias mirrors its primary value. Formulas stay read-only. The server validates the policy against the current schema at each write. After a property is removed or changes type, review the grant and replace it as needed. Changing a view does not change rights. The in-app check reads back the schema for a restricted grant and compares field IDs without editing a record.
 
 **Access** sorts connections by expiration. A reminder appears during the last 72 hours. Last use records a successful REST or MCP tool call, including the in-app read check. Discovery and failed calls do not count. Atlas keeps one approximate timestamp, refreshed at most every 15 minutes. A missing timestamp means no use has been recorded since this feature became available. If tracking is unavailable, the grant can still be revoked.
 
@@ -56,7 +60,7 @@ export ATLAS_TOKEN
 node scripts/read-pages.mjs --check
 ```
 
-The check calls `server/discover`, `ping` and `tools/list`. Expect six read tools and zero write tools for a reader, six read and two write tools for a database editor, six of each for a workspace editor, or two of each for a dedicated [Notion import](notion.md) token. Discovery confirms transport and tool scope. It cannot confirm whether a selected page is still readable. To verify actual access, `node scripts/read-pages.mjs` lists up to ten visible titles and IDs. Keep this output private.
+The check calls `server/discover`, `ping` and `tools/list`. Expect six read tools and zero write tools for a reader, six read tools and one or two write tools for a database editor, six of each for a workspace editor, or two of each for a dedicated [Notion import](notion.md) token. Discovery confirms transport and tool scope. It cannot confirm whether a selected page is still readable. To verify actual access, `node scripts/read-pages.mjs` lists up to ten visible titles and IDs. Keep this output private.
 
 ### Transport
 

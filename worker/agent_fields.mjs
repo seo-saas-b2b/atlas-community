@@ -113,6 +113,40 @@ function aliases(db) {
   );
 }
 const plainObject = (x) => x && typeof x === "object" && !Array.isArray(x);
+// Validate grants against the current schema, never against display names.
+export function validateWriteFields(db, value) {
+  if (value == null) return null;
+  if (
+    !Array.isArray(db?.rows) ||
+    !Array.isArray(value) ||
+    !value.length ||
+    new TextEncoder().encode(JSON.stringify(value)).length > 16384
+  )
+    fail("Liste de champs modifiables invalide.");
+  const fields = customFields(db);
+  const ids = new Set([...builtIn, "notes", "emoji", "background"]);
+  const aliasIds = new Set(Object.values(aliases(db)));
+  for (const field of fields) {
+    if (
+      !aliasIds.has(field.id) &&
+      types.includes(field.type) &&
+      field.type !== "formula"
+    )
+      ids.add(field.id);
+  }
+  // Ambiguous or malformed schemas must not grant an unexpected field.
+  const counts = new Map();
+  for (const field of fields)
+    counts.set(field.id, (counts.get(field.id) || 0) + 1);
+  if (
+    value.some(
+      (id) => typeof id !== "string" || !ids.has(id) || counts.get(id) > 1,
+    ) ||
+    new Set(value).size !== value.length
+  )
+    fail("Liste de champs modifiables invalide.");
+  return [...value];
+}
 const optionColor = (c) => (colors.includes(c) ? c : "default");
 function colorValue(c) {
   if (!colors.includes(c))
@@ -408,13 +442,18 @@ function validate(field, value) {
   if (type === "email" && !/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(value))
     invalid("adresse e-mail attendue.");
 }
-export function validateRow(db, row) {
+export function validateRow(db, row, writeFields = null) {
   if (!plainObject(row) || !Object.keys(row).length)
     fail("Une ligne avec au moins une valeur est requise.");
   const fields = new Map(
     [...defaults, ...customFields(db)].map((f) => [f.id, f]),
   );
   const links = aliases(db);
+  if (writeFields != null) {
+    const allowed = new Set(validateWriteFields(db, writeFields));
+    if (Object.keys(row).some((key) => !allowed.has(key)))
+      fail("Modification de ce champ non autorisée.", 403);
+  }
   row = { ...row };
   for (const [primary, alias] of Object.entries(links)) {
     if (!Object.hasOwn(row, alias)) continue;
@@ -446,14 +485,20 @@ export function validateRow(db, row) {
       validate(schemaField, value);
     }
   }
-  return mirror(db, row);
+  return mirror(db, row, writeFields);
 }
-function mirror(db, row) {
+function mirror(db, row, writeFields = null) {
   for (const [primary, alias] of Object.entries(aliases(db)))
-    if (Object.hasOwn(row, primary)) row[alias] = row[primary];
+    if (
+      Object.hasOwn(row, primary) &&
+      (writeFields == null ||
+        customFields(db).find((field) => field.id === alias)?.type !==
+          "formula")
+    )
+      row[alias] = row[primary];
   return row;
 }
-export function newRow(db, row) {
+export function newRow(db, row, writeFields = null) {
   function initial(key, fallback) {
     const values = db.fieldOptions?.[key];
     if (!Array.isArray(values) || !values.length) return fallback;
@@ -464,11 +509,15 @@ export function newRow(db, row) {
         : /^(?:medium|normal|moyenne)$/i;
     return names.find((s) => preferred.test(s)) || names[0] || fallback;
   }
-  return mirror(db, {
-    title: "Sans titre",
-    status: initial("status", "À faire"),
-    priority: initial("priority", "Moyenne"),
-    ...row,
-    id: crypto.randomUUID(),
-  });
+  return mirror(
+    db,
+    {
+      title: "Sans titre",
+      status: initial("status", "À faire"),
+      priority: initial("priority", "Moyenne"),
+      ...row,
+      id: crypto.randomUUID(),
+    },
+    writeFields,
+  );
 }

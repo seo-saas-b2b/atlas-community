@@ -144,7 +144,13 @@ async function execute(ctx, name, args = {}) {
   }
   if (name === "get_schema") {
     const p = page();
-    return { ...schema(p, state.version), ...catalog(p.db) };
+    return {
+      ...schema(p, state.version),
+      ...catalog(p.db),
+      ...(ctx.scope === "database" && ctx.writeFields != null
+        ? { writeFields: ctx.writeFields }
+        : {}),
+    };
   }
   if (name === "fetch" || name === "get_page") {
     if (!pages.some((item) => item.id === args.id)) {
@@ -261,9 +267,10 @@ async function execute(ctx, name, args = {}) {
   } else {
     if (!p.db || !Array.isArray(p.db.rows))
       fail("Cette page ne contient pas de base de données.");
-    const row = validateRow(p.db, args.row);
+    const writeFields = ctx.scope === "database" ? ctx.writeFields : null;
+    const row = validateRow(p.db, args.row, writeFields);
     if (name === "add_row") {
-      const item = newRow(p.db, row);
+      const item = newRow(p.db, row, writeFields);
       p.db.rows.push(item);
       return {
         id: p.id,

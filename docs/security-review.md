@@ -1,4 +1,4 @@
-# Atlas Community 0.8.0 security review
+# Atlas Community 0.9.0 security review
 
 **Release engineering self-review · 2 January 2027**
 
@@ -16,7 +16,7 @@ The review considered unauthorized web requests, overbroad agent permissions, st
 
 ## Controls and changes verified in source
 
-| Area | Behavior in 0.8.0 |
+| Area | Behavior in 0.9.0 |
 | --- | --- |
 | First use | Standard setup requires an empty database, binds it to a key fingerprint and consumes a one-time activation code. Repeating setup cannot reset the owner. |
 | Encrypted vault | Session-bound reads and writes recheck account identity, enforce a size limit and reject stale revisions. Only ciphertext and envelope metadata enter the vault table. The client handles encryption, search, rotation and note transfer. |
@@ -33,6 +33,9 @@ The review considered unauthorized web requests, overbroad agent permissions, st
 | Existing installations | The optional `legacy-v18` profile verifies the active owner, membership and snapshot metadata before opening an existing installation. Legacy media requires the owner session. Only files with a WebP signature display inline. |
 
 ## Release-specific controls
+
+The first field-limited database grant adds one nullable `writeFields` column to `grants`. Only the installation owner can issue these tokens. A distinct stored role prevents a pre-0.9 server from using them as unrestricted editors after a rollback. Invalid policies do not grant writes. The application compares the exact policy at snapshot publication and rejects mixed requests atomically. Revocation removes the grant and field policy together. The restriction applies to writes, including the canonical property and its import mirror. It does not conceal read data, derived values or attachments already accessible through the agent API.
+
 
 Optional [OAuth for MCP](oauth.md) accepts provider-signed JWT access tokens only on the canonical HTTPS resource. The server verifies the token locally with pinned public keys and requires an active, owner-approved, single-target reader grant matching the issuer, resource, client and subject. A fresh grant requires a token issued in a later second. The first approval adds two nullable fields and a partial index to the grant table. Removing the configuration disables token acceptance. Explicit revocation removes the local approval.
 

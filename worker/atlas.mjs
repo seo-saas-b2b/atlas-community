@@ -29,6 +29,8 @@ import { discussion } from "./discussion.mjs";
 import { pageReaders } from "./readers.mjs";
 import { agents } from "./agents.mjs";
 import { databaseAgentRole } from "./agent_contract.mjs";
+import { validateWriteFields } from "./agent_fields.mjs";
+import { ensureFieldGrants, fieldAgentRole, storedFields } from "./agent-field-grants.mjs";
 import { listAgentGrants, recordAgentUse } from "./agent-activity.mjs";
 import {
   oauthRole,
@@ -56,14 +58,21 @@ const json = (data, status = 200) =>
   });
 const role = (r) =>
   ["viewer", "editor"].includes(r) ? r : error("Rôle invalide");
-const agentGrantSQL =
+const activeGrantSQL =
   "g.hash=? AND g.kind='agent' AND g.wid=? AND g.pid IS ? AND g.role=? AND g.expires>?";
-const agentGrantArgs = (s) => [
+const agentGrantSQL = (s) =>
+  activeGrantSQL +
+  (s.agentRole === fieldAgentRole ? " AND g.writeFields=?" : "");
+const activeGrantArgs = (s) => [
   s.agentHash,
   s.id,
   s.agentPage,
   s.agentRole,
   Date.now(),
+];
+const agentGrantArgs = (s) => [
+  ...activeGrantArgs(s),
+  ...(s.agentRole === fieldAgentRole ? [s.writePolicy] : []),
 ];
 
 const checkAgentPage = (space, data, pid) =>
@@ -277,7 +286,7 @@ export async function atlas(req, env) {
       const updated = await run(
         "UPDATE spaces SET ref=?,version=version+1,name=?,icon=?,acl=coalesce(?,acl),accessVersion=accessVersion+? WHERE id=? AND version=? AND accessVersion=?" +
           (s.agentHash
-            ? ` AND EXISTS(SELECT 1 FROM grants g WHERE ${agentGrantSQL} AND ((g.role='editor' AND g.pid IS NULL) OR (g.role=? AND g.pid IS NOT NULL)))`
+            ? ` AND EXISTS(SELECT 1 FROM grants g WHERE ${agentGrantSQL(s)} AND ((g.role='editor' AND g.pid IS NULL) OR (g.role IN (?,?) AND g.pid IS NOT NULL)))`
             : " AND EXISTS (SELECT 1 FROM members WHERE wid=? AND uid=? AND role=?)" +
               sessionSQL),
         ref,
@@ -289,7 +298,7 @@ export async function atlas(req, env) {
         version,
         s.accessVersion,
         ...(s.agentHash
-          ? [...agentGrantArgs(s), databaseAgentRole]
+          ? [...agentGrantArgs(s), databaseAgentRole, fieldAgentRole]
           : [s.id, uid, s.role, ...sessionArgs()]),
       );
       if (!updated.meta.changes) {
@@ -326,13 +335,25 @@ export async function atlas(req, env) {
       const s = oauth
         ? await findApproval(db, oauth, digest)
         : await one(
-            "SELECT s.*,g.role AS agentRole,g.hash AS agentHash,g.pid AS agentPage FROM grants g JOIN spaces s ON s.id=g.wid WHERE g.hash=? AND g.kind='agent' AND (g.role IN ('editor','viewer') OR (g.role=? AND g.pid IS NOT NULL)) AND g.expires>?",
+            "SELECT s.*,g.role AS agentRole,g.hash AS agentHash,g.pid AS agentPage FROM grants g JOIN spaces s ON s.id=g.wid WHERE g.hash=? AND g.kind='agent' AND (g.role IN ('editor','viewer') OR (g.role IN (?,?) AND g.pid IS NOT NULL)) AND g.expires>?",
             await digest(bearer.slice(7)),
             databaseAgentRole,
+            fieldAgentRole,
             Date.now(),
           );
       if (!s) error("Jeton invalide", 401);
-      const databaseEdit = s.agentRole === databaseAgentRole;
+      const restricted = s.agentRole === fieldAgentRole;
+      const databaseEdit = restricted || s.agentRole === databaseAgentRole;
+      let writeFields;
+      if (restricted) {
+        const grant = await one(
+          `SELECT g.writeFields FROM grants g WHERE ${activeGrantSQL}`,
+          ...activeGrantArgs(s),
+        );
+        writeFields = storedFields(grant?.writeFields);
+        if (!writeFields) error("Jeton invalide", 401);
+        s.writePolicy = grant.writeFields;
+      }
       s.role =
         databaseEdit || (s.agentPage == null && s.agentRole === "editor")
           ? "editor"
@@ -342,6 +363,7 @@ export async function atlas(req, env) {
         id: s.id,
         role: s.role,
         scope: databaseEdit ? "database" : undefined,
+        writeFields,
         recordUse: () => recordAgentUse(db, s.id, s.agentHash),
         load: async (writing = false) => {
           if (writing && s.role !== "editor") error("Accès refusé", 403);
@@ -349,7 +371,7 @@ export async function atlas(req, env) {
           // Recheck the grant and snapshot after the asynchronous read,
           // including for workspace credentials (where pid IS NULL).
           const active = await one(
-            `SELECT s.version,s.accessVersion FROM grants g JOIN spaces s ON s.id=g.wid WHERE ${agentGrantSQL}`,
+            `SELECT s.version,s.accessVersion FROM grants g JOIN spaces s ON s.id=g.wid WHERE ${agentGrantSQL(s)}`,
             ...agentGrantArgs(s),
           );
           if (!active || (oauth && Date.now() >= oauth.expires))
@@ -1045,7 +1067,15 @@ export async function atlas(req, env) {
     }
     if (a === "agent") {
       const { days = 7, pageId: pid = null, scope } = b;
-      const databaseEdit = scope === "database";
+      // Older servers reject this scope instead of ignoring writeFields
+      // and accidentally issuing a broad grant to a newer browser.
+      const databaseEdit = scope === "database" || scope === "database-fields";
+      const restricted = Object.hasOwn(b, "writeFields");
+      if (scope === "database-fields" && !restricted)
+        error("Select the writable fields.");
+      if (restricted && (!databaseEdit || !Array.isArray(b.writeFields) || !b.writeFields.length))
+        error("Select at least one writable field for a database editor.");
+      let writePolicy;
       if (![1, 7, 30, 90].includes(days)) error("Durée invalide");
       if (
         scope !== undefined &&
@@ -1064,21 +1094,26 @@ export async function atlas(req, env) {
         const page = checkAgentPage(s, await read(s), pid);
         if (databaseEdit && !Array.isArray(page.db?.rows))
           error("Select a page that contains a database.");
+        if (restricted) {
+          writePolicy = JSON.stringify(validateWriteFields(page.db, b.writeFields));
+          await ensureFieldGrants(db);
+        }
       }
       const granted = pid == null || databaseEdit ? role(b.role) : "viewer";
       const expires = Date.now() + 86400000 * days;
       const t = token();
       const inserted = await run(
-        "INSERT INTO grants(hash,wid,kind,role,pid,expires,label,issuedBy) SELECT ?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM atlas_sessions WHERE hash=? AND expires>?)" +
+        `INSERT INTO grants(hash,wid,kind,role,pid,expires,label,issuedBy${restricted ? ",writeFields" : ""}) SELECT ?,?,?,?,?,?,?,?${restricted ? ",?" : ""} WHERE EXISTS(SELECT 1 FROM atlas_sessions WHERE hash=? AND expires>?)` +
           (databaseEdit ? ` AND EXISTS (${currentSQL})` : ""),
         await digest(t),
         s.id,
         a,
-        databaseEdit ? databaseAgentRole : granted,
+        restricted ? fieldAgentRole : databaseEdit ? databaseAgentRole : granted,
         pid,
         expires,
         String(b.label || "Agent").slice(0, 90),
         uid,
+        ...(restricted ? [writePolicy] : []),
         env.ownerSession ?? null,
         Date.now(),
         ...(databaseEdit ? currentArgs(s) : []),
@@ -1100,7 +1135,8 @@ export async function atlas(req, env) {
         pid,
         role: granted,
         expires,
-        ...(databaseEdit ? { scope } : {}),
+        ...(databaseEdit ? { scope: "database" } : {}),
+        ...(restricted ? { writeFields: b.writeFields } : {}),
       });
     }
     error("Introuvable", 404);

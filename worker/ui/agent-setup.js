@@ -5,6 +5,23 @@
   const protocol = "2026-07-28";
   const t = window.AtlasI18n.t;
   window.AtlasI18n.register({
+    "Limiter les champs modifiables": ["Restrict writable fields", "Restringir campos editables"],
+    "Modifier les fiches existantes": ["Edit existing records", "Editar registros existentes"],
+    "Autorisation invalide · révoquer": ["Invalid grant · revoke", "Permiso no válido · revocar"],
+    "Lecture de toute la base. Seuls les champs sélectionnés sont modifiables.": ["Read the entire database. Only selected fields can be edited.", "Leer toda la base. Solo se pueden editar los campos seleccionados."],
+    "Choisissez au moins un champ. La lecture reste inchangée.": ["Select at least one field. Read access stays the same.", "Selecciona al menos un campo. El acceso de lectura no cambia."],
+    "Champs modifiables : {0}": ["Writable fields: {0}", "Campos editables: {0}"],
+    "Tous les champs modifiables": ["All writable fields", "Todos los campos editables"],
+    "La création de fiches nécessite le champ titre.": ["Adding records requires the title field.", "Para añadir registros se necesita el campo título."],
+    "Notes": ["Notes", "Notas"],
+    "Icône": ["Icon", "Icono"],
+    "Arrière-plan": ["Background", "Fondo"],
+    "Autoriser la lecture de « {0} » et la modification des champs sélectionnés pendant {1} ?": ["Allow reading ‘{0}’ and editing the selected fields for {1}?", "¿Permitir la lectura de «{0}» y la edición de los campos seleccionados durante {1}?"],
+    "Titre": ["Title", "Título"],
+    "Statut": ["Status", "Estado"],
+    "Priorité": ["Priority", "Prioridad"],
+    "Échéance": ["Due date", "Fecha límite"],
+    "Responsable": ["Assignee", "Responsable"],
     "Importer depuis Notion": ["Import from Notion", "Importar desde Notion"],
     Connexion: ["Connect", "Conectar"],
     "Accès actifs": ["Access", "Accesos"],
@@ -340,6 +357,43 @@
     };
   }
 
+  function writableFields(page) {
+    const builtins = [["title", "Titre"], ["status", "Statut"], ["priority", "Priorité"], ["due", "Échéance"], ["assignee", "Responsable"], ["notes", "Notes"], ["emoji", "Icône"], ["background", "Arrière-plan"]];
+    const seen = new Set(builtins.map(([id]) => id));
+    const reserved = new Set(["__proto__", "constructor", "prototype", "id", "deleted", "atlasArchived", "nextOffset", "notesHTML", "notionMedia", "recordSupplement", "comments", "attachments", "notes", "emoji", "icon", "cover", "coverPosition", "coverImage", "coverPhoto", "coverStyle", "cellStyles", "background"]);
+    const fields = builtins.map(([id, name]) => ({ id, name: t(name) }));
+    const aliases = new Set(
+      Object.entries(page?.db?.fieldAliases || {})
+        .filter(([id]) => ["status", "priority", "due", "assignee"].includes(id))
+        .map(([, alias]) => alias),
+    );
+    const types = new Set(["text", "number", "select", "multi_select", "status", "date", "datetime", "person", "checkbox", "url", "email", "phone"]);
+    const properties = Array.isArray(page?.db?.properties) ? page.db.properties : [];
+    const counts = new Map();
+    for (const field of properties) counts.set(field?.id, (counts.get(field?.id) || 0) + 1);
+    for (const field of properties) {
+      if (typeof field?.id !== "string" || seen.has(field.id) || reserved.has(field.id) || aliases.has(field.id) || counts.get(field.id) > 1 || !types.has(field.type)) continue;
+      seen.add(field.id);
+      fields.push({ id: field.id, name: field.name || field.id });
+    }
+    return fields;
+  }
+  function fieldSummary(ids, page) {
+    if (!Array.isArray(ids)) return t("Tous les champs modifiables");
+    if (!ids.length) return t("Autorisation invalide · révoquer");
+    const names = new Map(writableFields(page).map((field) => [field.id, field.name]));
+    return t("Champs modifiables : {0}", ids.map((id) => `${names.get(id) || id} (${id})`).join(", "));
+  }
+  const recordActions = (ids) =>
+    Array.isArray(ids) && !ids.includes("title")
+      ? "Modifier les fiches existantes"
+      : "Ajout et modification de fiches";
+  function selectedFields(root) {
+    const restrict = root.querySelector("#agent-restrict");
+    if (!restrict || restrict.disabled || !restrict.checked) return undefined;
+    return [...root.querySelectorAll(".agent-fields-list input:checked")].map((el) => el.value);
+  }
+
   function connect({
     w,
     pages,
@@ -413,6 +467,12 @@
           <small id="agent-limit" role="status"></small>
         </div>
         <small id="scope-note" aria-live="polite"></small>
+        <div id="agent-field-scope" hidden>
+          <label class="agent-field-option"><input id="agent-restrict" type="checkbox"><span>${t("Limiter les champs modifiables")}</span></label>
+          <div class="agent-field-detail" hidden><small>${t("Choisissez au moins un champ. La lecture reste inchangée.")}</small>
+          <fieldset class="agent-fields-list" aria-label="${esc(t("Champs modifiables : {0}", ""))}"></fieldset>
+          <small>${t("La création de fiches nécessite le champ titre.")}</small></div>
+        </div>
         <label>${t("Durée de l’accès")}<select data-native id="keydays">${durationOptions()}</select></label>
         <div class="agent-buttons">${btn("key", "book", t("Créer un jeton de lecture"), "viewer", "blue")}${btn("key", "pen", t("Créer un jeton d’édition"), "editor")}</div>
         ${oauthEnabled ? oauthSetup(oauth, esc) : ""}
@@ -449,10 +509,11 @@
         const mode = k.oauth === true
           ? t("OAuth en lecture seule")
           : writable
-            ? k.scope === "database" ? t("Ajout et modification de fiches") : t("Accès en écriture")
+            ? k.scope === "database" ? t(recordActions(k.writeFields)) : t("Accès en écriture")
             : t("Lecture");
         return `<div class="line agent-token"><div><strong>${esc(k.label)}</strong><small>${esc(k.pid ? titleOf(eligible.get(k.pid)) : everyone)}</small>
           <small><span class="agent-role ${writable ? "write" : ""}">${mode}</span> · ${t("expire le")} ${esc(formatTime.format(k.expires))}</small>
+          ${writable && k.scope === "database" ? `<small>${esc(fieldSummary(k.writeFields, eligible.get(k.pid)))}</small>` : ""}
           <small class="agent-last-used">${esc(usage(k))}</small>
           ${k.expiringSoon ? `<small class="agent-expiry">${t("Expire sous 72 h")}</small>` : ""}</div>
           ${mini("unkey", "trash", t("Révoquer") + " · " + k.label, k.hash)}</div>`;
@@ -486,6 +547,22 @@
     const type = get("#agent-scope"),
       scope = get("#keyscope"),
       filter = get("#agent-filter");
+    let fieldPage;
+    const restrict = get("#agent-restrict"), fieldScope = get("#agent-field-scope"), detail = get(".agent-field-detail"), fieldList = get(".agent-fields-list");
+    function syncFields(chosen, all) {
+      const available = !all && !!chosen?.db;
+      fieldScope.hidden = !available;
+      restrict.disabled = !available;
+      if (fieldPage !== chosen?.id || !available) {
+        restrict.checked = false;
+        fieldPage = available ? chosen.id : undefined;
+        fieldList.innerHTML = available ? writableFields(chosen).map((f) => `<label class="agent-field-option"><input type="checkbox" value="${esc(f.id)}"><span>${esc(f.name)} <small>(${esc(f.id)})</small></span></label>`).join("") : "";
+      }
+      detail.hidden = !available || !restrict.checked;
+      const selected = selectedFields(root);
+      get('[data-v="editor"]').disabled = !available && !all || Array.isArray(selected) && !selected.length;
+    }
+    fieldList.onchange = () => syncFields(eligible.get(scope.value), type.value === "all");
     const summary = () => {
       const editing = get('[data-v="editor"]');
       const all = type.value === "all";
@@ -493,16 +570,20 @@
       syncOAuth?.(all ? undefined : chosen);
       editing.disabled = editing.hidden = !all && !chosen?.db;
       get('[data-v="viewer"]').disabled = !all && !chosen;
+      syncFields(chosen, all);
       get("#scope-note").textContent = all
         ? t("Les pages restreintes sont exclues.")
         : !chosen
           ? t("Choisir une page ou une base")
+          : chosen.db && restrict.checked
+            ? t("Lecture de toute la base. Seuls les champs sélectionnés sont modifiables.")
           : chosen.db
             ? t(
                 "Lecture de cette base. Le jeton d’édition permet aussi d’ajouter et de modifier ses fiches. Schéma et sous-pages exclus de l’édition.",
               )
             : t("Lecture de cette page uniquement, sans ses sous-pages.");
     };
+    restrict.onchange = summary;
     function populate() {
       const all = type.value === "all";
       get("#agent-picker").hidden = all;
@@ -543,7 +624,7 @@
     if (filter) filter.oninput = populate;
     populate();
   }
-  async function check(token, pageId, role, progress, signal) {
+  async function check(token, pageId, role, progress, signal, writeFields) {
     let n = 0;
     const prefix = "io.modelcontextprotocol/";
     async function call(method, params = {}) {
@@ -612,9 +693,10 @@
       const writes = tools
         .filter((x) => !x.annotations.readOnlyHint)
         .map((x) => x.name);
+      const creating = !Array.isArray(writeFields) || writeFields.includes("title");
       if (
-        writes.length !== 2 ||
-        !writes.includes("add_row") ||
+        writes.length !== (creating ? 2 : 1) ||
+        creating !== writes.includes("add_row") ||
         !writes.includes("update_row")
       )
         throw Error();
@@ -630,24 +712,34 @@
       (pageId && (found.length !== 1 || found[0].id !== pageId))
     )
       throw Error();
+    if (pageId && role === "editor" && Array.isArray(writeFields)) {
+      const schema = await call("tools/call", {
+        name: "get_schema",
+        arguments: { id: pageId },
+      });
+      const actual = JSON.parse(schema.content[0].text).writeFields;
+      if (!Array.isArray(actual) || actual.length !== writeFields.length ||
+        !writeFields.every((id) => actual.includes(id))) throw Error();
+    }
     progress(
       2,
       t(
         role === "editor"
           ? pageId
-            ? "Ajout et modification de fiches"
+            ? recordActions(writeFields)
             : "Accès en écriture"
           : "Lecture",
       ),
     );
   }
 
-  function showToken({ token, pageId, role, box, esc, mini, ico, modal }) {
+  function showToken({ token, pageId, role, writeFields, page, box, esc, mini, ico, modal }) {
     const steps = ["Découverte", "Outils", "Portée"];
     box(
       t("Jeton d’accès"),
       `<div class="connection agent-hub" id="agent-secret">
       <p>${t("Copiez le jeton maintenant. Atlas ne le réaffichera pas.")}</p>
+      ${pageId && role === "editor" ? `<small>${esc(fieldSummary(writeFields, page))}</small>` : ""}
       <button type="button" class="act blue" id="token-only">${ico("copy")}${t("Copier le jeton seul")}</button>
       <button type="button" class="act" id="token-header">${ico("copy")}${t("Copier avec Bearer")}</button>
       <button type="button" class="act" aria-expanded="false" id="token-show">${t("Afficher le jeton")}</button>
@@ -751,6 +843,7 @@
             stage = step + 1;
           },
           abort.signal,
+          writeFields,
         );
         output.textContent = t("Lecture MCP vérifiée");
       } catch {
@@ -771,5 +864,6 @@
     showToken,
     check,
     accessChoices,
+    writableFields, fieldSummary, selectedFields,
   };
 })();

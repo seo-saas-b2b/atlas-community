@@ -18,7 +18,7 @@ const $ = (s) => document.querySelector(s),
     ),
   id = () => crypto.randomUUID();
 const params = new URLSearchParams(location.hash.slice(1));
-const communityVersion = document.documentElement.dataset.version || "0.8.0";
+const communityVersion = document.documentElement.dataset.version || "0.9.0";
 const shared = false; // Public views are disabled on private installations.
 // Capture this document's session precondition once. Never send it to an
 // external site, an agent transport, persistent storage or another tab.
@@ -3670,22 +3670,24 @@ async function makeKey(role) {
   const pageId = scope.value || undefined;
   const databaseEdit = !!pageId && role === "editor";
   const days = Number($("#keydays").value);
-  if (databaseEdit && !window.AtlasAgentSetup.accessChoices(w, pages).get(pageId)?.db)
-    return;
+  const selectedPage = databaseEdit ? window.AtlasAgentSetup.accessChoices(w, pages).get(pageId) : undefined;
+  if (databaseEdit && !selectedPage?.db) return;
+  const writeFields = databaseEdit ? window.AtlasAgentSetup.selectedFields(modal) : undefined;
+  if (Array.isArray(writeFields) && !writeFields.length) return;
   if (
     role === "editor" &&
     !confirm(
       databaseEdit
         ? tr(
-            "Autoriser la lecture et l’ajout ou la modification de fiches dans « {0} » uniquement pendant {1} ?",
+            Array.isArray(writeFields) ? "Autoriser la lecture de « {0} » et la modification des champs sélectionnés pendant {1} ?" : "Autoriser la lecture et l’ajout ou la modification de fiches dans « {0} » uniquement pendant {1} ?",
             scope.selectedOptions[0].textContent,
             days === 1 ? tr("1 jour") : tr("{0} jours", days),
-          )
+          ) + "\n\n" + window.AtlasAgentSetup.fieldSummary(writeFields, selectedPage)
         : tr("Autoriser cet agent à modifier les pages accessibles de tout l’espace ?"),
     )
   )
     return;
-  const controls = [...modal.querySelectorAll("#agent-scope,#agent-filter,#keydays,#keylabel,#keyscope")];
+  const controls = [...modal.querySelectorAll("#agent-scope,#agent-filter,#keydays,#keylabel,#keyscope,#agent-restrict,.agent-fields-list input")];
   for (const control of controls) control.disabled = true;
   const buttons = modal.querySelectorAll('[data-a="key"]');
   for (const button of buttons) button.disabled = true;
@@ -3696,7 +3698,7 @@ async function makeKey(role) {
       role,
       label: $("#keylabel").value.trim() || tr("Agent"),
       pageId,
-      ...(databaseEdit ? { scope: "database" } : {}),
+      ...(databaseEdit ? writeFields ? { scope: "database-fields", writeFields } : { scope: "database" } : {}),
       days,
     }));
   } finally {
@@ -3705,7 +3707,7 @@ async function makeKey(role) {
   }
   if (target !== w || !scope.isConnected || !modal.open) return;
   window.AtlasAgentSetup.showToken({
-    token, role, pageId, modal, box, esc, mini, ico,
+    token, role, pageId, writeFields, page: selectedPage, modal, box, esc, mini, ico,
   });
 }
 function moveNode(source, target, nested) {

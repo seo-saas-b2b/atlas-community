@@ -4,7 +4,13 @@ export const databaseAgentRole = "database-editor";
 const databaseWrites = new Set(["add_row", "update_row"]);
 export const canWriteAgent = (ctx, name) =>
   ctx.role === "editor" &&
-  (ctx.scope !== "database" || databaseWrites.has(name));
+  (ctx.scope !== "database" ||
+    (databaseWrites.has(name) &&
+      (ctx.writeFields == null ||
+        (Array.isArray(ctx.writeFields) &&
+          (name === "add_row"
+            ? ctx.writeFields.includes("title")
+            : ctx.writeFields.length > 0)))));
 
 const id = {
   type: "string",
@@ -233,7 +239,7 @@ export function validateArgs(name, args) {
   return !tool.annotations.readOnlyHint;
 }
 
-export const release = "0.8.0";
+export const release = "0.9.0";
 export const protocols = [
   "2026-07-28",
   "2025-11-25",
@@ -265,6 +271,7 @@ export function openAPI(origin) {
     fields: array(ref("Property")),
     builtins: array(ref("Property")),
     aliases: { type: "object", additionalProperties: string },
+    writeFields: array(string),
     rows: { type: "integer", minimum: 0 },
   };
   const schemas = {
@@ -282,7 +289,17 @@ export function openAPI(origin) {
       ["id", "name", "type", "color"],
     ),
     Summary: obj(page),
-    Database: obj({ id: string, title: string, version, ...fields }),
+    Database: obj({ id: string, title: string, version, ...fields }, [
+      "id",
+      "title",
+      "version",
+      "views",
+      "templates",
+      "fields",
+      "builtins",
+      "aliases",
+      "rows",
+    ]),
     Page: obj(
       {
         ...page,

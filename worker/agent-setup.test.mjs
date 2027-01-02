@@ -399,3 +399,50 @@ test("OAuth approval from an eligible page shows a private-data-free error and r
   assert.ok(!confirmed.checked && button.disabled);
   assert.equal(clientId.value, "client-fixture");
 });
+
+for (const lang of ["en", "fr", "es"]) {
+  test("Restricted database fields require selection and preserve read access in " + lang, (t) => {
+    const { w, env, ui, q, root } = open(t, lang);
+    const page = { id: "db", title: "Tasks", db: { rows: [], fieldAliases: { status: "alias", title: "custom" }, properties: [
+      { id: "alias", name: "Alias", type: "status" },
+      { id: "custom", name: "Custom <field>", type: "datetime" },
+      { id: "calc", name: "Computed", type: "formula" },
+    ] } };
+    ui.connect({ ...env, w: { name: "Workspace" }, me: {}, pages: [page], p: page,
+      keys: [{ role: "editor", scope: "database", pid: "db", label: "Limited", writeFields: ["custom"], expires: Date.now() + 60000 }] });
+    assert.equal(ui.selectedFields(root), undefined);
+    assert.equal(q('[value="alias"]'), null);
+    assert.equal(q('[value="calc"]'), null);
+    assert.ok(q('[value="custom"]'));
+    assert.equal(q("field"), null);
+    q("#agent-restrict").click();
+    assert.deepEqual([...ui.selectedFields(root)], []);
+    assert.ok(q('[data-v="editor"]').disabled);
+    assert.ok(!q('[data-v="viewer"]').disabled);
+    q('[value="custom"]').click();
+    assert.deepEqual([...ui.selectedFields(root)], ["custom"]);
+    assert.ok(!q('[data-v="editor"]').disabled);
+    q('[data-tab="access"]').click();
+    assert.ok(q(".agent-token").textContent.includes("Custom <field> (custom)"));
+    ui.showToken({ ...env, token: "fake", pageId: "db", role: "editor", page, writeFields: ["custom"] });
+    assert.ok(q("#agent-secret").textContent.includes("Custom <field> (custom)"));
+  });
+}
+
+test("Grant check accepts only update_row when title is excluded", async (t) => {
+  const { w, ui } = open(t);
+  const names = ["list_pages", "get_schema", "update_row"];
+  w.fetch = async (_url, request) => {
+    const { id, method, params } = JSON.parse(request.body);
+    const base = { resultType: "complete", _meta: { "io.modelcontextprotocol/serverInfo": { name: "atlas" } } };
+    const result = method === "server/discover" ? { ...base, supportedVersions: ["2026-07-28"], capabilities: { tools: {} } }
+      : method === "tools/list" ? { ...base, tools: names.map((name) => ({ name, annotations: { readOnlyHint: name !== "update_row" } })) }
+      : { ...base, content: [{ text: JSON.stringify(params.name === "get_schema"
+        ? { writeFields: ["status"] }
+        : [{ id: "db" }]) }] };
+    return { ok: true, json: async () => ({ jsonrpc: "2.0", id, result }) };
+  };
+  await ui.check("fake", "db", "editor", () => {}, undefined, ["status"]);
+  await assert.rejects(ui.check("fake", "db", "editor", () => {}, undefined, ["due"]));
+  await assert.rejects(ui.check("fake", "db", "editor", () => {}, undefined, ["title"]));
+});

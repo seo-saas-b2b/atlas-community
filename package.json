@@ -1,6 +1,6 @@
 {
   "name": "atlas-community-workspace",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "private": true,
   "description": "A self-hosted team workspace for pages, databases and scoped AI agents.",
   "license": "MIT",
@@ -25,6 +25,7 @@
     "release:prepare": "node scripts/release.mjs",
     "start": "npm run build && npm run serve",
     "backup": "node scripts/backup.mjs create",
+    "d1:verify": "node scripts/d1-restore-check.mjs",
     "backup:verify": "node scripts/backup.mjs verify",
     "restore": "node scripts/backup.mjs restore",
     "test:browser": "npm run build && node scripts/browser-smoke.mjs && node scripts/member-browser.mjs && node scripts/vault-browser.mjs && node scripts/session-browser.mjs && node scripts/editor-browser.mjs",

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.9.0 - 2027-01-02
+
+- Restrict a database agent to selected writable fields in Agents & apps. A status-only grant can update existing records without creating new ones. Read access is unchanged.
+- Enforce the same field permissions in REST and MCP. Return the allowed IDs in `get_schema` and verify the actual grant in the mobile and desktop interface.
+- Check an isolated D1 recovery with `npm run d1:verify`. Inspect snapshot, membership, history and attachment consistency, compare counts against another restored copy and report totals without including content.
+
+Existing credentials keep their permissions. The first field-restricted grant adds a nullable column. No new external service is required. Review the [agent guide](docs/agents.md) and [restore checks](docs/d1-restore.md) before rollout.
+
 ## 0.8.0 - 2027-01-02
 
 - Highlight selected blocks across their full width and extend a range with the mouse, keyboard or touch. Keep partial text selection and table cell editing separate.

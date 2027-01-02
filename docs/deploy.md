@@ -74,7 +74,7 @@ For an isolated recovery drill, create a new empty D1 database and import a priv
 npx wrangler d1 execute my-atlas-restore --remote --file ../private-backups/atlas-before-upgrade.sql
 ```
 
-Verify the restored content, a representative attachment and sign-in before considering a cutover. A JSON or CSV export from the UI is useful for portability but does not restore all permissions, history, sessions or media. The automated test restores a local D1 copy. Run an actual Cloudflare recovery drill before using the installation for critical data.
+For an additional consistency check on a standalone SQLite copy, use the [offline restore checker](d1-restore.md). Verify the restored content, a representative attachment and sign-in before considering a cutover. A JSON or CSV export from the UI is useful for portability but does not restore all permissions, history, sessions or media. The automated test restores a local D1 copy. Run an actual Cloudflare recovery drill before using the installation for critical data.
 
 ## Troubleshooting
 

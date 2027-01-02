@@ -1,4 +1,5 @@
 import { databaseAgentRole } from "./agent_contract.mjs";
+import { fieldAgentRole, storedFields } from "./agent-field-grants.mjs";
 import { oauthRole } from "./oauth-grants.mjs";
 
 const updateInterval = 15 * 60 * 1000;
@@ -84,11 +85,29 @@ export async function listAgentGrants(db, wid, now = Date.now()) {
     }
   }
   if (!rows) ({ results: rows } = await read(false));
+  const policies = new Map();
+  if (rows.some((row) => row.role === fieldAgentRole)) {
+    const { results } = await db
+      .prepare(
+        "SELECT hash,writeFields FROM grants WHERE wid=? AND kind='agent' AND role=? AND expires>?",
+      )
+      .bind(wid, fieldAgentRole, now)
+      .all();
+    for (const { hash, writeFields } of results)
+      policies.set(hash, storedFields(writeFields));
+  }
   return rows.map((row) => ({
     ...row,
     ...(row.role === oauthRole ? { role: "viewer", oauth: true } : {}),
     ...(row.role === databaseAgentRole
       ? { role: "editor", scope: "database" }
+      : {}),
+    ...(row.role === fieldAgentRole
+      ? {
+          role: "editor",
+          scope: "database",
+          writeFields: policies.get(row.hash) || [],
+        }
       : {}),
     expiringSoon: row.expires - now <= reminderWindow,
   }));
